@@ -381,8 +381,9 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_N_SYSTASKS 2U /* idle + post-processing */
 #define RK_NTHREADS (RK_CONF_N_USRTASKS_MAX + RK_N_SYSTASKS)
 #define RK_CONF_NTASKS RK_NTHREADS
+
 #ifndef RK_RDYQSIZ
-#define RK_RDYQSIZ (RK_CONF_MIN_PRIO + RK_N_SYSTASKS)
+#define RK_RDYQSIZ 33U
 #endif
 
 /*** SERVICE TOKENS  ***/

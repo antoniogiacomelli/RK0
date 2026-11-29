@@ -129,7 +129,7 @@
 
 /* Enables run-time allocation of supported kernel synchronization objects. */
 #ifndef RK_CONF_DYNAMIC_OBJECTS
-#define RK_CONF_DYNAMIC_OBJECTS (OFF)
+#define RK_CONF_DYNAMIC_OBJECTS (ON)
 #endif
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
@@ -191,17 +191,17 @@
 
 /* Builds scheduler-start phase sleep for static tasks through kSleepRelease(). */
 #ifndef RK_CONF_SLEEP_RELEASE
-#define RK_CONF_SLEEP_RELEASE (OFF)
+#define RK_CONF_SLEEP_RELEASE (ON)
 #endif
 
 /* Builds absolute-deadline sleep through kSleepUntil(). */
 #ifndef RK_CONF_SLEEP_UNTIL
-#define RK_CONF_SLEEP_UNTIL (OFF)
+#define RK_CONF_SLEEP_UNTIL (ON)
 #endif
 
 /* Builds the calibrated active-wait service kBusyDelay(). */
 #ifndef RK_CONF_BUSY_DELAY
-#define RK_CONF_BUSY_DELAY (OFF)
+#define RK_CONF_BUSY_DELAY (ON)
 #endif
 
 /******************************************************************************/
@@ -210,7 +210,7 @@
 
 /* Builds application callout timers and their deferred callbacks. */
 #ifndef RK_CONF_CALLOUT_TIMER
-#define RK_CONF_CALLOUT_TIMER (ON)
+#define RK_CONF_CALLOUT_TIMER (OFF)
 #endif
 
 /******************************************************************************/
@@ -317,15 +317,10 @@
 /******************************************************************************/
 
 /* Enables public API argument, state, and ownership validation. */
+#ifndef NDEBUG
 #ifndef RK_CONF_ERR_CHECK
 #define RK_CONF_ERR_CHECK (ON)
 #endif
-
-#ifdef RK_QEMU_UNIT_TEST
-#undef RK_CONF_ERR_CHECK
-#define RK_CONF_ERR_CHECK (ON)
-#endif
-
 
 /* Enables kernel fault capture and fault-handler dispatch. */
 #ifndef RK_CONF_FAULT
@@ -340,7 +335,7 @@
 #define RK_CONF_FAULT_PRINT_STDERR (ON)
 #endif
 #endif
-
+#endif /* NDEBUG */
 
 /*************/
 
@@ -453,6 +448,9 @@
 #define RK_CONF_N_USRTASKS_MAX RK_CONF_UNIT_TEST_TASKS
 #undef RK_CONF_SYSTICK_DIV
 #define RK_CONF_SYSTICK_DIV (1000UL)
+
+#undef RK_CONF_ERR_CHECK
+#define RK_CONF_ERR_CHECK (ON)
 #endif /* RK_QEMU_UNIT_TEST */
 
 #endif /* RK_CONFIG_H */
