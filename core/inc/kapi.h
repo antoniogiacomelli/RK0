@@ -448,7 +448,7 @@ RK_ERR kSemaphoreDestroy(RK_SEMAPHORE_HANDLE *const semaHandlePtr);
  */
 RK_ERR kSemaphorePend(RK_SEMAPHORE *const kobj, const RK_TICK timeout);
 
-#define kP(s, t) kSemaphorePend(s, t)
+#define kSemaP(s, t) do { kSemaphorePend((s), (t)); } while(0)
 
 /**
  * @brief           Signal a semaphore
@@ -464,7 +464,7 @@ RK_ERR kSemaphorePend(RK_SEMAPHORE *const kobj, const RK_TICK timeout);
  *                                   RK_ERR_OBJ_NOT_INIT
  */
 RK_ERR kSemaphorePost(RK_SEMAPHORE *const kobj);
-#define kV(s) kSemaphorePost(s)
+#define kSemaV(s) do { kSemaphorePost((s)); } while(0)
 
 
 /**

@@ -42,7 +42,10 @@ extern volatile UINT RK_gSchLock;
 #define RK_ERR_RESCHED_NOT_NEEDED            ((RK_ERR)901)
 #endif
 #ifndef RK_CONF_MIN_PRIO
-#define RK_CONF_MIN_PRIO 31
+#define RK_CONF_MIN_PRIO (RK_PRIO)31
+#endif
+#ifndef RK_POSTPROC_SYSTASK_PRIO
+#define RK_POSTPROC_SYSTASK_PRIO (RK_PRIO)0
 #endif
 
 VOID kSchLock(VOID);

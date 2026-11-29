@@ -210,7 +210,7 @@
 
 /* Builds application callout timers and their deferred callbacks. */
 #ifndef RK_CONF_CALLOUT_TIMER
-#define RK_CONF_CALLOUT_TIMER (OFF)
+#define RK_CONF_CALLOUT_TIMER (ON)
 #endif
 
 /******************************************************************************/
@@ -220,7 +220,7 @@
 /*** SHARED-STATE MECHANISMS ***/
 /* Builds counting and binary semaphore services. */
 #ifndef RK_CONF_SEMAPHORE
-#define RK_CONF_SEMAPHORE (OFF)
+#define RK_CONF_SEMAPHORE (ON)
 #endif
 
 /* Builds mutexes and the selected priority protocols. */

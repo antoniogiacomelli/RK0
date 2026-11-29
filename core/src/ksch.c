@@ -1088,7 +1088,7 @@ RK_ERR kTaskInit(RK_TASK_HANDLE *taskHandlePtr, const RK_TASKENTRY taskFunc,
         err = kTaskCreateFromPool_
         (
             &RK_gPostProcTaskHandle, PostProcSysTask, RK_NO_ARGS, "PostProc",
-            RK_gPostProcStack, RK_CONF_POSTPROC_STACKSIZE, 0U, RK_NO_PREEMPT
+            RK_gPostProcStack, RK_CONF_POSTPROC_STACKSIZE, RK_POSTPROC_SYSTASK_PRIO, RK_NO_PREEMPT
         );
         if (err != RK_ERR_SUCCESS)
         {
@@ -1512,7 +1512,7 @@ static RK_ERR kInitQueues_(VOID)
 {
     RK_gReadyBitmask = 0U;
     RK_gReadyPos = 0U;
-    for (ULONG i = 0; i < (RK_CONF_MIN_PRIO + RK_N_SYSTASKS); i++)
+    for (ULONG i = 0; i < (RK_RDYQSIZ); i++)
     {
         RK_ERR err = kTCBQInit(&RK_gReadyQueue[i]);
         if (err != RK_ERR_SUCCESS)
