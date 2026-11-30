@@ -10,7 +10,7 @@
 #define CEILING_PRIO 3U
 #define REQUEST RK_EVENT_1
 #define DONE(ID) ((RK_TASK_EVENT)(RK_EVENT_2 << (ID)))
-#define SHORT_WAIT 12UL
+#define SHORT_WAIT 30UL
 #define SYNC_WAIT 500UL
 
 #if defined(QEMU_MACHINE_LM3S6965EVB)
@@ -27,6 +27,13 @@ typedef struct Frame
     ULONG value;
 } Frame;
 
+typedef enum WorkerRequest
+{
+    WORKER_RECEIVE,
+    WORKER_MEMBERSHIP,
+    WORKER_SEND
+} WorkerRequest;
+
 RK_DECLARE_TASK(controlHandle, ControlTask, controlStack, STACKSIZE)
 RK_DECLARE_TASK(receiver1Handle, ReceiverTask, receiver1Stack, STACKSIZE)
 RK_DECLARE_TASK(receiver2Handle, ReceiverTask, receiver2Stack, STACKSIZE)
@@ -40,13 +47,18 @@ static RK_PRIO nominalPrio[N_RECEIVERS] = {5U, 6U, 7U};
 static RK_TASK_HANDLE *const receivers[N_RECEIVERS] = {
     &receiver1Handle, &receiver2Handle, &receiver3Handle
 };
-static volatile RK_BOOL lifecycle[N_RECEIVERS];
+static volatile WorkerRequest requests[N_RECEIVERS];
 static volatile RK_BOOL explicitJoin[N_RECEIVERS];
 static volatile RK_TICK waits[N_RECEIVERS];
 static volatile RK_ERR expected[N_RECEIVERS];
 static volatile RK_ERR results[N_RECEIVERS];
 static Frame received[N_RECEIVERS];
-static RK_BROADCAST_MESG *volatile receiveOn[N_RECEIVERS];
+static RK_BROADCAST_MESG *volatile requestObject[N_RECEIVERS];
+static Frame const senderFrames[N_RECEIVERS] = {
+    {10UL, 0xABCD1234UL}, {11UL, 0x1234ABCDUL}, {12UL, 0xA1B2C3D4UL}
+};
+static volatile UINT sendMinimum[N_RECEIVERS];
+static volatile UINT sendCounts[N_RECEIVERS];
 static volatile RK_BOOL lateProbe;
 #if (RK_CONF_DYNAMIC_TASK == ON)
 static RK_MEM_PARTITION receiverStackPool;
@@ -55,6 +67,7 @@ static Frame irqFrame;
 static volatile RK_BOOL irqDone;
 static volatile RK_BOOL irqWasISR;
 static volatile RK_BOOL irqWaitN;
+static volatile RK_TICK irqTimeout;
 static volatile RK_BOOL irqValidate;
 static volatile RK_ERR irqResult;
 static volatile UINT irqCount;
@@ -104,10 +117,10 @@ static VOID BroadcastIRQ_(VOID)
     else
 #endif
     {
-        UINT count = 0U;
+        UINT count = N_RECEIVERS + 1U;
         irqResult = (irqWaitN == RK_TRUE)
-                        ? kBroadcastMesgSendWaitN(&mailbox, &irqFrame, N_RECEIVERS,
-                                               RK_NO_WAIT, &count)
+                        ? kBroadcastMesgSendWaitN(&mailbox, &irqFrame, N_RECEIVERS - 1U,
+                                                irqTimeout, &count)
                         : kBroadcastMesgSend(&mailbox, &irqFrame, &count);
         irqCount = count;
     }
@@ -138,11 +151,24 @@ static VOID TriggerIRQ_(VOID)
             "external interrupt executed");
 }
 
+static VOID RejectBlockingIRQ_(RK_TICK const timeout)
+{
+    irqValidate = RK_FALSE;
+    irqWaitN = RK_TRUE;
+    irqTimeout = timeout;
+    TriggerIRQ_();
+    irqTimeout = RK_NO_WAIT;
+    Expect_(irqResult, RK_ERR_INVALID_ISR_PRIMITIVE, "blocking ISR WaitN rejected");
+    Check_((RK_BOOL)((irqCount == 0U) && (mailbox.activeReceivers == 0UL) &&
+                     (mailbox.waitingSenders.size == 0UL)),
+            "rejected ISR WaitN clears count and neither sends nor parks");
+}
+
 static VOID StartOn_(UINT const id, RK_BOOL const joined, RK_TICK const timeout,
                       RK_ERR const result, RK_BROADCAST_MESG *const object)
 {
-    receiveOn[id] = object;
-    lifecycle[id] = RK_FALSE;
+    requestObject[id] = object;
+    requests[id] = WORKER_RECEIVE;
     explicitJoin[id] = joined;
     waits[id] = timeout;
     expected[id] = result;
@@ -156,6 +182,38 @@ static VOID Start_(UINT const id, RK_BOOL const joined, RK_TICK const timeout,
                     RK_ERR const result)
 {
     StartOn_(id, joined, timeout, result, &mailbox);
+}
+
+static VOID StartSender_(UINT const id, RK_BROADCAST_MESG *const object,
+                         UINT const minimum, RK_TICK const timeout, RK_ERR const result)
+{
+    requestObject[id] = object;
+    requests[id] = WORKER_SEND;
+    sendMinimum[id] = minimum;
+    sendCounts[id] = 0U;
+    waits[id] = timeout;
+    expected[id] = result;
+    results[id] = RK_ERR_ERROR;
+    Expect_(kEventSet(*receivers[id], REQUEST), RK_ERR_SUCCESS, "start sender");
+}
+
+static VOID WaitDone_(RK_TASK_EVENT const events)
+{
+    Expect_(kEventGet(events, RK_EVENT_ALL, NULL, SYNC_WAIT), RK_ERR_SUCCESS,
+             "worker completion");
+}
+
+static VOID WaitSender_(UINT const id, RK_BROADCAST_MESG const *const object)
+{
+    RK_TASK_HANDLE const task = *receivers[id];
+    for (RK_TICK tick = 0UL; tick < SYNC_WAIT; tick++)
+    {
+        if ((task->status == RK_SENDING) &&
+            (task->waitingQueuePtr == &object->waitingSenders))
+            return;
+        Expect_(kSleep(1UL), RK_ERR_SUCCESS, "wait for sender to park");
+    }
+    Check_(RK_FALSE, "sender parked before deadline");
 }
 
 static VOID WaitReceiversOn_(RK_BROADCAST_MESG *const object, UINT const count)
@@ -189,21 +247,25 @@ static VOID WaitReceivers_(UINT const count)
     WaitReceiversOn_(&mailbox, count);
 }
 
+static VOID CheckFrame_(UINT const id, Frame const *const wanted)
+{
+    Check_((RK_BOOL)((received[id].sequence == wanted->sequence) &&
+                     (received[id].value == wanted->value)),
+            "receiver obtained the selected sender's frame");
+}
+
 static VOID Finish_(UINT const count, Frame const *const wanted)
 {
     RK_TASK_EVENT events = 0UL;
     for (UINT i = 0U; i < count; i++)
         events |= DONE(i);
-    Expect_(kEventGet(events, RK_EVENT_ALL, NULL, SYNC_WAIT), RK_ERR_SUCCESS,
-             "receiver completion");
+    WaitDone_(events);
     for (UINT i = 0U; i < count; i++)
     {
         Expect_(results[i], expected[i], "receiver result");
         Priority_(i, RK_FALSE);
         if (wanted != NULL)
-            Check_((RK_BOOL)((received[i].sequence == wanted->sequence) &&
-                             (received[i].value == wanted->value)),
-                    "every receiver obtained the copied frame");
+            CheckFrame_(i, wanted);
     }
     Check_((RK_BOOL)((mailbox.waitingReceivers.size == 0UL) &&
                      (mailbox.waitingSenders.size == 0UL) &&
@@ -264,6 +326,47 @@ static VOID FillPostProc_(VOID)
     Check_(RK_FALSE, "PostProc queue reached capacity");
 }
 
+static RK_TICK ReceiverDeadline_(RK_TASK_HANDLE const task)
+{
+    RK_CR_AREA
+    RK_CR_ENTER
+    volatile RK_TIMEOUT_NODE const *node = RK_gTimeOutListHeadPtr;
+    RK_TICK remaining = 0UL;
+    while ((node != NULL) && (node != &task->timeoutNode))
+    {
+        remaining += node->dtick;
+        node = node->nextPtr;
+    }
+    Check_((RK_BOOL)((node == &task->timeoutNode) &&
+                     (task->timeoutNode.listRefPtr == &RK_gTimeOutListHeadPtr) &&
+                     (task->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)),
+            "receiver timer remains armed in the task timeout list");
+    RK_TICK const deadline = K_TICK_ADD(kTickGet(), remaining + node->dtick);
+    RK_CR_EXIT
+    return (deadline);
+}
+
+static VOID CheckFullIRQQueue_(VOID)
+{
+    FillPostProc_();
+    Frame const saved = {mailboxStorage[0], mailboxStorage[1]};
+    RK_TICK deadlines[N_RECEIVERS];
+    for (UINT i = 0U; i < N_RECEIVERS; i++)
+        deadlines[i] = ReceiverDeadline_(*receivers[i]);
+
+    TriggerIRQ_();
+    Expect_(irqResult, RK_ERR_NOWAIT, "full ISR queue rejects broadcast");
+    Check_((RK_BOOL)((irqCount == 0U) && (mailbox.activeReceivers == 0UL) &&
+                     (mailboxStorage[0] == saved.sequence) &&
+                     (mailboxStorage[1] == saved.value)),
+            "failed reservation preserves the entire backing frame");
+    WaitReceivers_(N_RECEIVERS);
+    for (UINT i = 0U; i < N_RECEIVERS; i++)
+        Check_((RK_BOOL)((ReceiverDeadline_(*receivers[i]) == deadlines[i]) &&
+                         (received[i].sequence == 0UL) && (received[i].value == 0UL)),
+                "failed reservation preserves each armed deadline and destination");
+}
+
 static VOID Cohort_(RK_BOOL const joined, RK_BOOL const fromISR,
                      RK_BOOL const waitN, ULONG const sequence)
 {
@@ -278,21 +381,17 @@ static VOID Cohort_(RK_BOOL const joined, RK_BOOL const fromISR,
     {
         irqValidate = RK_FALSE;
         irqWaitN = waitN;
+        irqTimeout = RK_NO_WAIT;
         irqFrame = frame;
         kSchLock();
+        if (waitN == RK_TRUE)
+        {
+            RejectBlockingIRQ_(RK_WAIT_FOREVER);
+            WaitReceivers_(N_RECEIVERS);
+        }
         if (sequence == 3UL)
         {
-            FillPostProc_();
-            TriggerIRQ_();
-            Expect_(irqResult, RK_ERR_NOWAIT, "full ISR queue rejects broadcast");
-            Check_((RK_BOOL)((irqCount == 0U) && (mailbox.activeReceivers == 0UL)),
-                    "failed reservation committed no frame");
-            WaitReceivers_(N_RECEIVERS);
-            for (UINT i = 0U; i < N_RECEIVERS; i++)
-                Check_((RK_BOOL)(((*receivers[i])->timeoutNode.timeoutType ==
-                                  RK_TIMEOUT_BLOCKING) &&
-                                 (received[i].sequence == 0UL)),
-                        "failed reservation preserves timeouts and destinations");
+            CheckFullIRQQueue_();
             kSchUnlock();
             kSchLock();
         }
@@ -322,8 +421,8 @@ static VOID Cohort_(RK_BOOL const joined, RK_BOOL const fromISR,
         kSchLock();
         FillPostProc_();
         RK_ERR const err = (waitN == RK_TRUE)
-                               ? kBroadcastMesgSendWaitN(&mailbox, &frame, N_RECEIVERS,
-                                                      RK_NO_WAIT, &count)
+                               ? kBroadcastMesgSendWaitN(&mailbox, &frame, N_RECEIVERS - 1U,
+                                                        RK_NO_WAIT, &count)
                                : kBroadcastMesgSend(&mailbox, &frame, &count);
         Expect_(err, RK_ERR_SUCCESS, "task broadcast with full PostProc queue");
         kSchUnlock();
@@ -368,6 +467,51 @@ static VOID Cohort_(RK_BOOL const joined, RK_BOOL const fromISR,
     Finish_(N_RECEIVERS, &wanted);
 }
 
+#if (RK_CONF_DYNAMIC_OBJECTS == ON) && (RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX > 0U)
+static VOID CheckBusyDestroy_(RK_BROADCAST_MESG_HANDLE *const handle, CHAR const *const reason)
+{
+    RK_BROADCAST_MESG_HANDLE const saved = *handle;
+    Expect_(kBroadcastMesgDestroy(handle), RK_ERR_TASK_INVALID_ST, reason);
+    Check_((RK_BOOL)(*handle == saved), "busy destroy preserves handle");
+}
+
+static VOID BusyCalls_(RK_BROADCAST_MESG_HANDLE *const handle)
+{
+    RK_BROADCAST_MESG_HANDLE const object = *handle;
+    StartSender_(0U, object, 1U, SHORT_WAIT, RK_ERR_TIMEOUT);
+    WaitSender_(0U, object);
+    CheckBusyDestroy_(handle, "waiting sender prevents destroy");
+
+    RK_TCB volatile const *const sender = receiver1Handle;
+    RK_TICK const started = kTickGet();
+    while ((sender->status == RK_SENDING) &&
+           ((RK_TICK)(kTickGet() - started) < SYNC_WAIT)) { }
+    Check_((RK_BOOL)((sender->status == RK_READY) && (sender->timeOut == RK_TRUE) &&
+                     (sender->broadcastWaitingPtr == object) && (object->waitCalls == 1U) &&
+                     (object->waitingSenders.size == 0UL) && (object->waitingReceivers.size == 0UL) &&
+                     (object->activeReceivers == 0UL) && (object->joinedTasks == 0U)),
+            "only an expired call awaiting dispatch retains the object");
+    CheckBusyDestroy_(handle, "retained call prevents destroy with empty wait queues");
+    WaitDone_(DONE(0U));
+    Check_((RK_BOOL)((object->waitCalls == 0U) && (sendCounts[0] == 0U)),
+            "timed-out sender releases the object without committing");
+
+    StartOn_(0U, RK_FALSE, RK_WAIT_FOREVER, RK_ERR_SUCCESS, object);
+    WaitReceiversOn_(object, 1U);
+    CheckBusyDestroy_(handle, "waiting receiver prevents destroy");
+    Frame const frame = {8UL, 0xFEDCBA98UL};
+    UINT count = 0U;
+    Expect_(kBroadcastMesgSend(object, &frame, &count), RK_ERR_SUCCESS, "commit dynamic frame");
+    Check_((RK_BOOL)((count == 1U) && (receiver1Handle->status == RK_READY) &&
+                     (object->activeReceivers == 1UL) && (object->waitingReceivers.size == 0UL)),
+            "committed receiver has yet to copy the frame");
+    CheckBusyDestroy_(handle, "outstanding delivery prevents destroy");
+    Finish_(1U, &frame);
+    Check_((RK_BOOL)((object->activeReceivers == 0UL) && (object->waitCalls == 0U)),
+            "receiving the frame releases the object");
+}
+#endif
+
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
 static VOID DynamicCases_(VOID)
 {
@@ -397,10 +541,7 @@ static VOID DynamicCases_(VOID)
     obj = &mailbox;
     Expect_(kBroadcastMesgDestroy(&obj), RK_ERR_MEM_FREE, "static object rejected");
     Expect_(kBroadcastMesgJoin(objects[0]), RK_ERR_SUCCESS, "join dynamic object");
-    RK_BROADCAST_MESG_HANDLE const saved = objects[0];
-    Expect_(kBroadcastMesgDestroy(&objects[0]), RK_ERR_TASK_INVALID_ST,
-             "membership prevents destroy");
-    Check_((RK_BOOL)(objects[0] == saved), "busy destroy preserves handle");
+    CheckBusyDestroy_(&objects[0], "membership prevents destroy");
     Expect_(kBroadcastMesgLeave(objects[0]), RK_ERR_SUCCESS, "leave dynamic object");
     for (UINT i = 0U; i < RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX; i++)
     {
@@ -412,7 +553,9 @@ static VOID DynamicCases_(VOID)
              RK_ERR_SUCCESS, "reuse pool block");
     Check_((RK_BOOL)((obj->waitCalls == 0U) && (obj->joinedTasks == 0U) &&
                      (obj->activeReceivers == 0UL)), "reused object state reset");
+    BusyCalls_(&obj);
     Expect_(kBroadcastMesgDestroy(&obj), RK_ERR_SUCCESS, "destroy reused object");
+    Check_((RK_BOOL)(obj == NULL), "destroy after outstanding calls clears handle");
 #else
     Expect_(kBroadcastMesgCreate(&obj, storage, RK_BROADCAST_MESG_SIZE(Frame),
                                   CONTROL_PRIO), RK_ERR_MEM_EMPTY, "zero-size pool");
@@ -430,6 +573,63 @@ static VOID Reprioritize_(UINT const id, RK_PRIO const priority)
     (*receivers[id])->prioNominal = priority;
     kTaskUpdateEffectivePrioChain(*receivers[id]);
     RK_CR_EXIT
+}
+
+static VOID SenderOrder_(RK_BOOL const highEligible)
+{
+    UINT const higher = 0U;
+    UINT const lower = 1U;
+    UINT const receiver = 2U;
+    UINT const higherMinimum = (highEligible == RK_TRUE) ? 1U : 2U;
+    UINT const first = (highEligible == RK_TRUE) ? higher : lower;
+    UINT const second = (highEligible == RK_TRUE) ? lower : higher;
+    UINT const secondMinimum = (highEligible == RK_TRUE) ? 1U : higherMinimum;
+    RK_TICK const sendTimeout = 2UL * SHORT_WAIT;
+
+    /* Queue the lower-priority sender first to distinguish priority from FIFO. */
+    StartSender_(lower, &plainMailbox, 1U, sendTimeout, RK_ERR_SUCCESS);
+    WaitSender_(lower, &plainMailbox);
+    StartSender_(higher, &plainMailbox, higherMinimum, sendTimeout, RK_ERR_SUCCESS);
+    WaitSender_(higher, &plainMailbox);
+    Check_((RK_BOOL)((plainMailbox.waitingSenders.size == 2UL) &&
+                     (receiver1Handle->priority < receiver2Handle->priority)),
+            "two senders wait at different priorities");
+
+    StartOn_(receiver, RK_FALSE, RK_WAIT_FOREVER, RK_ERR_SUCCESS, &plainMailbox);
+    RK_TASK_EVENT const senderEvents = DONE(higher) | DONE(lower);
+    ULONG completed = 0UL;
+    Expect_(kEventGet(senderEvents, RK_EVENT_ANY, &completed, sendTimeout), RK_ERR_SUCCESS,
+             "an eligible sender completes");
+    Check_((RK_BOOL)((completed & senderEvents) == DONE(first)),
+            "highest-priority eligible sender completes first");
+    RK_TASK_HANDLE const parked = *receivers[second];
+    Check_((RK_BOOL)((sendCounts[first] == 1U) && (plainMailbox.activeReceivers == 1UL) &&
+                     (plainMailbox.waitingSenders.size == 1UL) &&
+                     (parked->status == RK_SENDING) &&
+                     (parked->waitingQueuePtr == &plainMailbox.waitingSenders) &&
+                     (parked->broadcastMinReceivers == secondMinimum) &&
+                     (parked->timeoutNode.listRefPtr != NULL) &&
+                     (results[second] == RK_ERR_ERROR)),
+            "only the highest-priority eligible sender commits");
+    WaitDone_(DONE(receiver));
+    CheckFrame_(receiver, &senderFrames[first]);
+
+    StartOn_(receiver, RK_FALSE, RK_WAIT_FOREVER, RK_ERR_SUCCESS, &plainMailbox);
+    RK_TASK_EVENT events = DONE(second) | DONE(receiver);
+    if (secondMinimum == 2U)
+    {
+        StartOn_(first, RK_FALSE, RK_WAIT_FOREVER, RK_ERR_SUCCESS, &plainMailbox);
+        events |= DONE(first);
+    }
+    WaitDone_(events);
+    CheckFrame_(receiver, &senderFrames[second]);
+    if (secondMinimum == 2U)
+        CheckFrame_(first, &senderFrames[second]);
+    Check_((RK_BOOL)((sendCounts[second] == secondMinimum) &&
+                     (plainMailbox.waitingSenders.size == 0UL) &&
+                     (plainMailbox.waitingReceivers.size == 0UL) &&
+                     (plainMailbox.activeReceivers == 0UL) && (plainMailbox.waitCalls == 0U)),
+            "second eligible sender commits and both calls drain");
 }
 
 static VOID LateReceiver_(VOID)
@@ -486,7 +686,7 @@ VOID ControlTask(VOID *args)
     Check_((RK_BOOL)((mailbox.prioCeilingEnabled == RK_TRUE) &&
                      (mailbox.prioCeiling == CEILING_PRIO)), "ceiling init");
 
-    lifecycle[0] = RK_TRUE;
+    requests[0] = WORKER_MEMBERSHIP;
     expected[0] = RK_ERR_SUCCESS;
     Expect_(kEventSet(receiver1Handle, REQUEST), RK_ERR_SUCCESS, "lifecycle request");
     Finish_(1U, NULL);
@@ -516,6 +716,7 @@ VOID ControlTask(VOID *args)
     }
     printf("BM parked boost and timeout restoration: PASS\r\n");
 
+    RejectBlockingIRQ_(SHORT_WAIT);
     Cohort_(RK_FALSE, RK_FALSE, RK_FALSE, 1UL);
     Cohort_(RK_TRUE, RK_FALSE, RK_TRUE, 2UL);
     Cohort_(RK_FALSE, RK_TRUE, RK_FALSE, 3UL);
@@ -533,6 +734,9 @@ VOID ControlTask(VOID *args)
     Check_((RK_BOOL)((count == N_RECEIVERS) &&
                      (controlHandle->broadcastMinReceivers == 0U)), "WaitN cleanup");
     Finish_(N_RECEIVERS, &wanted);
+    SenderOrder_(RK_TRUE);
+    SenderOrder_(RK_FALSE);
+    printf("BM highest-priority eligible sender: PASS\r\n");
     LateReceiver_();
 #if (RK_CONF_DYNAMIC_TASK == ON)
     Expect_(kTaskTerminate(&receiver3Handle), RK_ERR_SUCCESS,
@@ -553,13 +757,21 @@ VOID ReceiverTask(VOID *args)
         Expect_(kEventGet(REQUEST, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER),
                  RK_ERR_SUCCESS, "receiver request");
         RK_ERR err = RK_ERR_SUCCESS;
-        if (lifecycle[id] == RK_TRUE)
+        if (requests[id] == WORKER_MEMBERSHIP)
         {
             Lifecycle_(id);
         }
+        else if (requests[id] == WORKER_SEND)
+        {
+            UINT count = N_RECEIVERS + 1U;
+            err = kBroadcastMesgSendWaitN(requestObject[id], &senderFrames[id], sendMinimum[id],
+                                         waits[id], &count);
+            Expect_(err, expected[id], "broadcast send result");
+            sendCounts[id] = count;
+        }
         else
         {
-            RK_BROADCAST_MESG *const object = receiveOn[id];
+            RK_BROADCAST_MESG *const object = requestObject[id];
             if ((lateProbe == RK_TRUE) && (id == 2U))
                 Check_((RK_BOOL)(object->activeReceivers == 2UL),
                         "late receiver arrived while previous frame was active");
@@ -578,7 +790,7 @@ VOID ReceiverTask(VOID *args)
             Priority_(id, RK_FALSE);
         }
         results[id] = err;
-        Expect_(kEventSet(controlHandle, DONE(id)), RK_ERR_SUCCESS, "receiver done");
+        Expect_(kEventSet(controlHandle, DONE(id)), RK_ERR_SUCCESS, "worker done");
     }
 }
 
