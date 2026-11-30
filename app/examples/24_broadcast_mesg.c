@@ -16,7 +16,7 @@
 #if defined(QEMU_MACHINE_LM3S6965EVB)
 #define TEST_IRQ_MASK 1UL /* GPIO, IRQ 0 */
 #elif defined(QEMU_MACHINE_MICROBIT)
-#define TEST_IRQ_MASK (1UL << 2) /* UART0, IRQ 2; trace RX is disabled. */
+#define TEST_IRQ_MASK 1UL /* POWER_CLOCK, IRQ 0. */
 #else
 #error "This regression requires a supported QEMU target"
 #endif
@@ -130,7 +130,7 @@ static VOID BroadcastIRQ_(VOID)
 #if defined(QEMU_MACHINE_LM3S6965EVB)
 VOID GPIO_Handler(VOID)
 #else
-VOID UART0_Handler(VOID)
+VOID POWER_CLOCK_IRQHandler(VOID)
 #endif
 {
     BroadcastIRQ_();

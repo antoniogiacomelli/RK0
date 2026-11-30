@@ -47,7 +47,7 @@
 /***[ KERNEL TRACE CONSOLE ***************************************************/
 /* Builds the trace task, trace records, and interactive trace console. */
 #ifndef RK_CONF_TRACE
-#define RK_CONF_TRACE (OFF)
+#define RK_CONF_TRACE (ON)
 #endif
 
 #if (RK_CONF_TRACE == ON)
@@ -115,7 +115,7 @@
 /* Records effective-priority changes for each traced task. */
 #ifndef RK_CONF_TRACE_TASK_PRIO_HISTORY
 #if ((RK_CONF_TRACE == ON) && (RK_CONF_ARMV6M == OFF))
-#define RK_CONF_TRACE_TASK_PRIO_HISTORY (OFF)
+#define RK_CONF_TRACE_TASK_PRIO_HISTORY (ON)
 #else
 #define RK_CONF_TRACE_TASK_PRIO_HISTORY (OFF)
 #endif
@@ -289,7 +289,7 @@
 
 /* Independent copied broadcast, with optional priority ceilings. */
 #ifndef RK_CONF_BROADCAST_MESG
-#define RK_CONF_BROADCAST_MESG (OFF)
+#define RK_CONF_BROADCAST_MESG (ON)
 #endif
 
 /* Builds task-bound endpoints for owned, pool-backed asynchronous messages

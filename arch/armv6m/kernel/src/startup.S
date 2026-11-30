@@ -74,7 +74,7 @@ g_pfnVectors:
         .word Default_Handler
     .endr
 #else
-    .word Default_Handler    /* IRQ 0: POWER_CLOCK */
+    .word POWER_CLOCK_IRQHandler /* IRQ 0: POWER_CLOCK */
     .word Default_Handler    /* IRQ 1: RADIO */
     .word UART0_Handler      /* IRQ 2: UART0 */
     .rept 29
@@ -139,6 +139,8 @@ Reset_Handler:
     .weak SysTick_Handler
     .weak PendSV_Handler
     .weak SVC_Handler
+    .weak POWER_CLOCK_IRQHandler
+    .thumb_set POWER_CLOCK_IRQHandler, Default_Handler
     .weak UART0_Handler
     .thumb_set UART0_Handler, Default_Handler
     .weak USART2_IRQHandler

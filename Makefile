@@ -196,7 +196,6 @@ endif
 ARCH_DIR   := arch/$(ARCH)/kernel
 CORE_DIR   := core
 APP_DIR    := app
-BUILD_DIR  ?= build/$(ARCH)/$(PLATFORM)/$(BUILD)
 LINKER_DIR := arch/$(ARCH)
 
 INC_DIRS := -I$(ARCH_DIR)/inc -I$(CORE_DIR)/inc -I$(APP_DIR)/inc
@@ -210,6 +209,22 @@ endif
 ifneq ($(filter /%,$(APP_MAIN)),)
 $(error APP_MAIN must be a repository-relative path; absolute APP_MAIN=$(APP_MAIN) is not supported)
 endif
+
+BROADCAST_MESG_APP := $(APP_DIR)/examples/24_broadcast_mesg.c
+ifeq ($(PLATFORM),qemu)
+ifeq ($(patsubst ./%,%,$(APP_MAIN)),$(BROADCAST_MESG_APP))
+# Keep the regression's objects separate from ordinary app builds.
+BUILD_DIR ?= build/$(ARCH)/$(PLATFORM)/$(BUILD)/broadcast_mesg
+ifeq ($(filter -DRK_CONF_BROADCAST_MESG -DRK_CONF_BROADCAST_MESG=%,$(EXTRA_DEFS)),)
+override EXTRA_DEFS += -DRK_CONF_BROADCAST_MESG=ON
+endif
+# Negative cases must return errors from intentionally invalid calls.
+ifeq ($(filter -DRK_CONF_FAULT -DRK_CONF_FAULT=%,$(EXTRA_DEFS)),)
+override EXTRA_DEFS += -DRK_CONF_FAULT=OFF
+endif
+endif
+endif
+BUILD_DIR ?= build/$(ARCH)/$(PLATFORM)/$(BUILD)
 APP_SUPPORT_SRCS := $(filter-out $(APP_DIR)/src/application.c,$(wildcard $(APP_DIR)/src/*.c))
 
 # FOOLCHAIN
@@ -575,10 +590,10 @@ public-qemu-benches: run-broadcast-fanout-regression run-broadcast-fanout-releas
 BROADCAST_MESG_DEFS := -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_BROADCAST_MESG=ON -DRK_CONF_DYNAMIC_OBJECTS=ON -DRK_CONF_DYNAMIC_BROADCAST_MESGS_MAX=2U -DRK_CONF_TRACE=OFF -DRK_CONF_FAULT=OFF
 
 run-broadcast-mesg-regression:
-	$(call RUN_PUBLIC_QEMU_BENCH,broadcast-mesg-regression,build/$(ARCH)_broadcast_mesg,app/examples/24_broadcast_mesg.c,rk0_broadcast_mesg,$(BROADCAST_MESG_DEFS),BM PASS BroadcastMesg ceiling)
+	$(call RUN_PUBLIC_QEMU_BENCH,broadcast-mesg-regression,build/$(ARCH)_broadcast_mesg,$(BROADCAST_MESG_APP),rk0_broadcast_mesg,$(BROADCAST_MESG_DEFS),BM PASS BroadcastMesg ceiling)
 
 run-broadcast-mesg-release-regression:
-	$(call RUN_PUBLIC_QEMU_BENCH,broadcast-mesg-release-regression,build/$(ARCH)_broadcast_mesg_release,app/examples/24_broadcast_mesg.c,rk0_broadcast_mesg,$(BROADCAST_MESG_DEFS),BM PASS BroadcastMesg ceiling,RELEASE)
+	$(call RUN_PUBLIC_QEMU_BENCH,broadcast-mesg-release-regression,build/$(ARCH)_broadcast_mesg_release,$(BROADCAST_MESG_APP),rk0_broadcast_mesg,$(BROADCAST_MESG_DEFS),BM PASS BroadcastMesg ceiling,RELEASE)
 
 .PHONY: run-broadcast-mesg-regression run-broadcast-mesg-release-regression
 public-qemu-benches: run-broadcast-mesg-regression run-broadcast-mesg-release-regression
