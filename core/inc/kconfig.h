@@ -242,7 +242,7 @@
 /* Builds condition variables when mutexes and Sleep Queues are available. */
 #if (RK_CONF_MUTEX == ON) && (RK_CONF_SLEEP_QUEUE == ON)
 #ifndef RK_CONF_CONDVAR
-#define RK_CONF_CONDVAR (OFF)
+#define RK_CONF_CONDVAR (ON)
 #endif
 #endif
 
@@ -250,7 +250,7 @@
 
 /* Builds the public single-slot Exchange Mailbox service. */
 #ifndef RK_CONF_EXCHG
-#define RK_CONF_EXCHG (OFF)
+#define RK_CONF_EXCHG (ON)
 #endif
 
 /* Builds fixed-size copied-message queues. */
@@ -268,12 +268,12 @@
 
 /* Adds non-destructive inspection of the message at the queue head. */
 #ifndef RK_CONF_MESG_QUEUE_PEEK
-#define RK_CONF_MESG_QUEUE_PEEK (OFF)
+#define RK_CONF_MESG_QUEUE_PEEK (ON)
 #endif
 
 /* Adds insertion of messages at the queue head. */
 #ifndef RK_CONF_MESG_QUEUE_JAM
-#define RK_CONF_MESG_QUEUE_JAM (OFF)
+#define RK_CONF_MESG_QUEUE_JAM (ON)
 #endif
 
 /* Adds replacement of the oldest message when a queue is full. */
@@ -425,7 +425,8 @@
 #define RK_CONF_MUTEX (ON)
 #undef RK_CONF_SLEEP_QUEUE
 #define RK_CONF_SLEEP_QUEUE (ON)
-
+#undef RK_CONF_CONDVAR
+#define RK_CONF_CONDVAR (ON)
 #undef RK_CONF_MESG_QUEUE
 #define RK_CONF_MESG_QUEUE (ON)
 #undef RK_CONF_MESG_QUEUE_SEND_CALLBACK
