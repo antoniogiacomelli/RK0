@@ -1,0 +1,75 @@
+# RK0_VIEWER_DEMO — synthetic data for demonstrating the interface.
+# This is not a target recording or benchmark result.
+# Rows follow ktrace.c console formatting at fc0797645e13.
+
+history mem/pool
+TICK     CYCLE    TASK     OP       RET VAL
+100 0 Server ALLOC 0 3
+121 8 Server FREE 0 4
+132 10 Server ALLOC 0 3
+156 18 Server FREE 0 4
+168 20 Server ALLOC 0 3
+193 28 Server FREE 0 4
+
+history channel/control
+TICK     CYCLE    TASK     OP       RET VAL
+     104        0 Client   CALL        0 1
+106 2 Server ACCEPT 0 1
+116 6 Server DONE 0 0
+     136        1 Client   CALL        0 1
+140 12 Server ACCEPT 0 1
+151 16 Server DONE 0 0
+     172        2 Client   CALL        0 1
+177 22 Server ACCEPT 0 1
+187 26 Server DONE 0 0
+
+history mutex/drive
+TICK     CYCLE    TASK     OP       RET VAL
+109 4 Server LOCK 0 0
+113 5 Server UNLOCK 0 0
+144 14 Server LOCK 0 0
+148 15 Server UNLOCK 0 0
+180 24 Server LOCK 0 0
+184 25 Server UNLOCK 0 0
+
+history sema/sample
+TICK     CYCLE    TASK     OP       RET VAL
+     102        0 Sensor   POST        0 1
+     103        0 Control  PEND        0 0
+     134        1 Sensor   POST        0 1
+     135        1 Control  PEND        0 0
+     170        2 Sensor   POST        0 1
+     171        2 Control  PEND        0 0
+
+history task/Server
+TICK     CYCLE    ACTOR    REASON   OLD NEW NOM
+100 1 Server prio 12 7 12
+106 3 Server prio 7 3 12
+119 7 Server prio 3 7 12
+121 9 Server prio 7 12 12
+132 11 Server prio 12 7 12
+140 13 Server prio 7 3 12
+154 17 Server prio 3 7 12
+156 19 Server prio 7 12 12
+168 21 Server prio 12 7 12
+177 23 Server prio 7 3 12
+190 27 Server prio 3 7 12
+193 29 Server prio 7 12 12
+
+ktrace> top
+PID NAME     ST     PRIO NOM RUNS  PCHG OVR   LOST CPU% TICKS OWNMTX STACK     FIRST    LAST     LOWSP    EVCUR    EVREQ    EVOP
+  1 Client   RDY       3   3    12    0     0    0   4    40      0   96/128  20001000 200011fc 20001180 00000000 00000000 -
+  2 Server   SLP      12  12    30   12     0    0  18   180      0  104/160  20002000 2000227c 200021a0 00000000 00000000 -
+  3 Sensor   SLP       5   5    12    0     0    0   8    80      0   88/128  20003000 200031fc 20003160 00000000 00000000 -
+  4 Control  SLP       6   6    12    0     0    0  12   120      0   90/128  20004000 200041fc 20004168 00000000 00000000 -
+
+ktrace> list kmesg
+TYPE  NAME     OWNER    BUF/CAP SEND RECV REQ ACTIVE
+CHAN  control  Server     0/1      0    0   0      0
+
+ktrace> list ksema
+TYPE  NAME     OWNER    LOCK VAL MAX PR WAIT
+MUTEX drive    -           0   0   1  1    0
+SEMA  sample   -           0   0   1  0    0
+
+ktrace>

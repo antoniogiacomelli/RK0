@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,6 +18,7 @@
 
 #include <kapi.h>
 #include <ktrace.h>
+#include <stdarg.h>
 #include <stdio.h>
 
 #if (RK_CONF_TRACE == ON)
@@ -95,6 +96,9 @@ static RK_TASK_HANDLE traceTaskHandle;
 static RK_STACK traceStack[RK_CONF_TRACE_STACKSIZE] K_ALIGN(8);
 static CHAR traceLine[RK_CONF_TRACE_LINE_LEN];
 static UINT traceLineLen;
+static RK_BOOL traceLineFramed;
+static RK_BOOL traceReplyFramed;
+static CHAR traceReply[256];
 #if (RK_CONF_TRACE_OVERFLOW_BACKLOG > 0U)
 static RK_TRACE_OVERFLOW_INFO
     traceOverflowBacklog[RK_CONF_TRACE_OVERFLOW_BACKLOG];
@@ -158,7 +162,7 @@ static RK_BOOL kTraceOverflowFrameBuild_(
 #if (RK_CONF_TRACE_FRAME_BUFFER_DEPTH > 0U)
 static VOID kTraceFrameBufferStore_(BYTE const *const framePtr,
                                     UINT const len);
-static VOID kTraceFrameBufferPrintAndClear_(VOID);
+static VOID kTraceFrameBufferPrint_(RK_BOOL const clear);
 #endif
 #endif
 
@@ -170,6 +174,36 @@ INT RK_FUNC_WEAK kTraceUartGetc(CHAR *const chPtr)
 
 VOID RK_FUNC_WEAK kTraceUartRxEnable(VOID)
 {
+}
+
+VOID RK_FUNC_WEAK kTraceUartWriteReply(CHAR const *bufPtr, UINT len)
+{
+    (void)fwrite(bufPtr, 1U, len, stdout);
+    (void)fflush(stdout);
+}
+
+static VOID kTracePrintf_(CHAR const *format, ...) __attribute__((format(printf, 1, 2)));
+
+static VOID kTracePrintf_(CHAR const *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    if (traceReplyFramed == RK_TRUE)
+    {
+        int const len = vsnprintf(traceReply, sizeof(traceReply), format, args);
+        if ((len > 0) && ((UINT)len < sizeof(traceReply)))
+            kTraceUartWriteReply(traceReply, (UINT)len);
+        else if (len != 0)
+        {
+            static const CHAR error[] = "\r\nktrace: reply formatting failed\r\n";
+            kTraceUartWriteReply(error, sizeof(error) - 1U);
+        }
+    }
+    else
+    {
+        (void)vprintf(format, args);
+    }
+    va_end(args);
 }
 
 VOID kTraceInputSignalFromISR(VOID)
@@ -322,6 +356,10 @@ static const CHAR *kTraceStatusName_(RK_TASK_STATUS const status)
             return ("SLEEP");
         case RK_SLEEPING_EV_FLAG:
             return ("EVFLAG");
+#if (RK_CONF_EXCHG == ON)
+        case RK_PENDING_MAIL:
+            return ("MBOX");
+#endif
         case RK_BLOCKED:
             return ("BLKD");
         case RK_SENDING:
@@ -336,8 +374,8 @@ static const CHAR *kTraceStatusName_(RK_TASK_STATUS const status)
             return ("SLPUNTIL");
         case RK_UNREADY:
             return ("SLPQBLK");
-        case RK_PENDING:
-            return ("PEND");
+        case RK_TASK_TERMINATING:
+            return ("TERMPEND");
         case RK_WAITING_ALLOC:
             return ("ALLOC");
         case RK_SELF_SUSPENDED:
@@ -784,8 +822,18 @@ VOID kTraceRecordTaskPrio(RK_TASK_HANDLE const taskHandle,
                           RK_PRIO const oldPriority,
                           RK_PRIO const newPriority)
 {
+    kTraceRecordTaskPrioFrom(taskHandle, oldPriority, newPriority, RK_gRunPtr);
+}
+
+VOID kTraceRecordTaskPrioFrom(RK_TASK_HANDLE const taskHandle,
+                              RK_PRIO const oldPriority,
+                              RK_PRIO const newPriority,
+                              RK_TASK_HANDLE const actorHandle)
+{
 #if (RK_CONF_TRACE_TASK_PRIO_HISTORY == ON)
     RK_BOOL overflowQueued = RK_FALSE;
+#else
+    K_UNUSE(actorHandle);
 #endif
 
     if ((taskHandle == NULL) || (taskHandle->tid >= RK_NTHREADS) ||
@@ -809,7 +857,7 @@ VOID kTraceRecordTaskPrio(RK_TASK_HANDLE const taskHandle,
 
     recordPtr->tick = RK_gRunTime.globalTick;
     recordPtr->actorPid =
-        (RK_gRunPtr != NULL) ? RK_gRunPtr->tid : UINT8_MAX;
+        (actorHandle != NULL) ? actorHandle->tid : UINT8_MAX;
     if (recordPtr->actorPid < RK_NTHREADS)
     {
         recordPtr->actorCycle = traceTaskCycles[recordPtr->actorPid];
@@ -1481,12 +1529,12 @@ static UINT kTraceFrameChecksum_(BYTE const *const bufPtr, UINT const len)
 
 static VOID kTraceFrameLinePrint_(BYTE const *const bufPtr, UINT const len)
 {
-    printf("\r\nKTRACE_FRAME ");
+    kTracePrintf_("\r\nKTRACE_FRAME ");
     for (UINT i = 0U; i < len; i++)
     {
-        printf("%02x", (unsigned int)bufPtr[i]);
+        kTracePrintf_("%02x", (unsigned int)bufPtr[i]);
     }
-    printf("\r\n");
+    kTracePrintf_("\r\n");
 }
 
 static RK_BOOL kTraceOverflowFrameBuild_(
@@ -1596,7 +1644,7 @@ static VOID kTraceFrameBufferStore_(BYTE const *const framePtr, UINT const len)
         (traceFrameHead + 1U) % RK_CONF_TRACE_FRAME_BUFFER_DEPTH;
 }
 
-static VOID kTraceFrameBufferPrintAndClear_(VOID)
+static VOID kTraceFrameBufferPrint_(RK_BOOL const clear)
 {
     UINT start = 0U;
     UINT count = traceFrameCount;
@@ -1606,7 +1654,7 @@ static VOID kTraceFrameBufferPrintAndClear_(VOID)
         start = traceFrameHead;
     }
 
-    printf("\r\nKTRACE_DUMP frames=%u dropped=%lu\r\n",
+    kTracePrintf_("\r\nKTRACE_DUMP frames=%u dropped=%lu\r\n",
            count, traceFrameDropped);
     for (UINT i = 0U; i < count; i++)
     {
@@ -1614,9 +1662,12 @@ static VOID kTraceFrameBufferPrintAndClear_(VOID)
         kTraceFrameLinePrint_(traceFrameBuffer[idx], traceFrameLen[idx]);
     }
 
-    traceFrameHead = 0U;
-    traceFrameCount = 0U;
-    traceFrameDropped = 0UL;
+    if (clear == RK_TRUE)
+    {
+        traceFrameHead = 0U;
+        traceFrameCount = 0U;
+        traceFrameDropped = 0UL;
+    }
 }
 #endif
 #endif
@@ -2094,7 +2145,7 @@ static RK_BOOL kTraceFillChannelReceiverRow_(
 
 static VOID kTracePrintKipcHeader_(VOID)
 {
-    printf("\r\nPID TASK     ST     IPC       SERVER   SVEF SVNOM PEER     TPR TNOM STATE    BYTES PENDQ WAITQ SENDQ ACT\r\n");
+    kTracePrintf_("\r\nPID TASK     ST     IPC       SERVER   SVEF SVNOM PEER     TPR TNOM STATE    BYTES PENDQ WAITQ SENDQ ACT\r\n");
 }
 
 static VOID kTracePrintKipcRow_(RK_TRACE_IPC_ROW const *const rowPtr)
@@ -2106,7 +2157,7 @@ static VOID kTracePrintKipcRow_(RK_TRACE_IPC_ROW const *const rowPtr)
 
     if (rowPtr->serverValid == RK_TRUE)
     {
-        printf("%3u %-8s %-6s %-9s %-8s %4u %5u %-8s %3u %4u %-8s %5lu %5lu %4lu %5lu %3u\r\n",
+        kTracePrintf_("%3u %-8s %-6s %-9s %-8s %4u %5u %-8s %3u %4u %-8s %5lu %5lu %4lu %5lu %3u\r\n",
                rowPtr->tid, rowPtr->taskName, kTraceStatusName_(rowPtr->status),
                rowPtr->ipcNamePtr, rowPtr->serverName,
                rowPtr->serverPriority, rowPtr->serverNominal,
@@ -2118,7 +2169,7 @@ static VOID kTracePrintKipcRow_(RK_TRACE_IPC_ROW const *const rowPtr)
     }
     else
     {
-        printf("%3u %-8s %-6s %-9s %-8s %4s %5s %-8s %3u %4u %-8s %5lu %5lu %4lu %5lu %3u\r\n",
+        kTracePrintf_("%3u %-8s %-6s %-9s %-8s %4s %5s %-8s %3u %4u %-8s %5lu %5lu %4lu %5lu %3u\r\n",
                rowPtr->tid, rowPtr->taskName, kTraceStatusName_(rowPtr->status),
                rowPtr->ipcNamePtr, rowPtr->serverName, "-", "-",
                rowPtr->peerName, rowPtr->taskPriority,
@@ -2188,49 +2239,50 @@ static VOID kTracePrintKipc_(VOID)
 
     if (any == RK_FALSE)
     {
-        printf("(no task-backed IPC state)\r\n");
+        kTracePrintf_("(no task-backed IPC state)\r\n");
     }
 }
 #endif
 
 static VOID kTracePrintHelp_(VOID)
 {
-    printf("\r\nktrace commands:\r\n");
-    printf("  top\r\n");
-    printf("  list kobjects\r\n");
+    kTracePrintf_("\r\nktrace commands:\r\n");
+    kTracePrintf_("  top\r\n");
+    kTracePrintf_("  list kobjects\r\n");
 #if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
      (RK_CONF_SYNCH_MESG == ON) || \
      (RK_CONF_ASYNCH_MESG == ON))
-    printf("  list kmesg\r\n");
+    kTracePrintf_("  list kmesg\r\n");
 #endif
 #if (RK_TRACE_HAS_IPC == ON)
-    printf("  list kipc\r\n");
+    kTracePrintf_("  list kipc\r\n");
 #endif
 #if ((RK_CONF_SEMAPHORE == ON) || (RK_CONF_MUTEX == ON))
-    printf("  list ksema\r\n");
+    kTracePrintf_("  list ksema\r\n");
 #endif
-    printf("  list kmem\r\n");
+    kTracePrintf_("  list kmem\r\n");
 #if (RK_CONF_SLEEP_QUEUE == ON)
-    printf("  list ksleepq\r\n");
+    kTracePrintf_("  list ksleepq\r\n");
 #endif
 #if (RK_CONF_MRM == ON)
-    printf("  list kmrm\r\n");
+    kTracePrintf_("  list kmrm\r\n");
 #endif
 #if (RK_CONF_CALLOUT_TIMER == ON)
-    printf("  list ktimers\r\n");
-    printf("  list ktimerq\r\n");
+    kTracePrintf_("  list ktimers\r\n");
+    kTracePrintf_("  list ktimerq\r\n");
 #endif
-    printf("  hist [object-name|task/name|task/tid]\r\n");
-    printf("  history [object-name|task/name|task/tid]\r\n");
+    kTracePrintf_("  hist [object-name|task/name|task/tid]\r\n");
+    kTracePrintf_("  history [object-name|task/name|task/tid]\r\n");
 #if (RK_CONF_TRACE_FRAME_BUFFER_DEPTH > 0U)
-    printf("  dump [frames]\r\n");
+    kTracePrintf_("  dump [frames]\r\n");
 #endif
-    printf("  help\r\n");
+    kTracePrintf_("  capture  (frames, task snapshot and retained histories)\r\n");
+    kTracePrintf_("  help\r\n");
 }
 
 static VOID kTracePrintTop_(VOID)
 {
-    printf("\r\nPID NAME     ST     PRIO NOM RUNS  PCHG OVR   LOST CPU%% TICKS OWNMTX STACK     FIRST    LAST     LOWSP    EVCUR    EVREQ    EVOP\r\n");
+    kTracePrintf_("\r\nPID NAME     ST     PRIO NOM RUNS  PCHG OVR   LOST CPU%% TICKS OWNMTX STACK     FIRST    LAST     LOWSP    EVCUR    EVREQ    EVOP\r\n");
     for (UINT i = 0U; i < RK_NTHREADS; i++)
     {
         RK_BOOL valid = RK_FALSE;
@@ -2293,7 +2345,7 @@ static VOID kTracePrintTop_(VOID)
             continue;
         }
 
-        printf("%3u %-8s %-6s %4u %3u %5lu %4lu %5lu %4lu %3u %5lu %6lu %4u/%-4u %08lx %08lx %08lx %08lx %08lx %-4s\r\n",
+        kTracePrintf_("%3u %-8s %-6s %4u %3u %5lu %4lu %5lu %4lu %3u %5lu %6lu %4u/%-4u %08lx %08lx %08lx %08lx %08lx %-4s\r\n",
                info.tid, info.name, kTraceStatusName_(info.status),
                info.priority, info.prioNominal, info.runCnt,
                info.prioChanges, info.overrunCount, info.lostSignals, info.cpuPct,
@@ -2312,7 +2364,7 @@ static VOID kTracePrintTop_(VOID)
      (RK_CONF_ASYNCH_MESG == ON))
 static VOID kTracePrintKmesg_(VOID)
 {
-    printf("\r\nTYPE  NAME     OWNER    BUF/CAP SEND RECV REQ ACTIVE\r\n");
+    kTracePrintf_("\r\nTYPE  NAME     OWNER    BUF/CAP SEND RECV REQ ACTIVE\r\n");
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
         RK_TRACE_OBJECT_INFO info;
@@ -2331,7 +2383,7 @@ static VOID kTracePrintKmesg_(VOID)
             continue;
         }
 
-        printf("%-5s %-8s %-8s %3lu/%-3lu %4lu %4lu %3lu %6u\r\n",
+        kTracePrintf_("%-5s %-8s %-8s %3lu/%-3lu %4lu %4lu %3lu %6u\r\n",
                kTraceObjName_(info.objID), info.objName,
                info.ownerName, info.buffered, info.capacity,
                info.waitingSenders, info.waitingReceivers,
@@ -2342,7 +2394,7 @@ static VOID kTracePrintKmesg_(VOID)
 
 static VOID kTracePrintKobjects_(VOID)
 {
-    printf("\r\nTYPE  NAME     EVENTS LASTOP\r\n");
+    kTracePrintf_("\r\nTYPE  NAME     EVENTS LASTOP\r\n");
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
         RK_OBJ_ID objID = RK_INVALID_KOBJ;
@@ -2373,7 +2425,7 @@ static VOID kTracePrintKobjects_(VOID)
             continue;
         }
 
-        printf("%-5s %-8s %6u %-8s\r\n",
+        kTracePrintf_("%-5s %-8s %6u %-8s\r\n",
                kTraceObjName_(objID), namePtr, count, kTraceOpName_(op));
     }
 }
@@ -2381,9 +2433,9 @@ static VOID kTracePrintKobjects_(VOID)
 static VOID kTracePrintKmem_(VOID)
 {
 #if (RK_CONF_ASYNCH_MESG == ON)
-    printf("\r\nNAME     BLKSZ FREE/MAX WAIT CEIL POOL\r\n");
+    kTracePrintf_("\r\nNAME     BLKSZ FREE/MAX WAIT CEIL POOL\r\n");
 #else
-    printf("\r\nNAME     BLKSZ FREE/MAX WAIT POOL\r\n");
+    kTracePrintf_("\r\nNAME     BLKSZ FREE/MAX WAIT POOL\r\n");
 #endif
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
@@ -2431,18 +2483,18 @@ static VOID kTracePrintKmem_(VOID)
 #if (RK_CONF_ASYNCH_MESG == ON)
         if (ceilingEnabled == RK_TRUE)
         {
-            printf("%-8s %5lu %4lu/%-4lu %4lu %4u %p\r\n",
+            kTracePrintf_("%-8s %5lu %4lu/%-4lu %4lu %4u %p\r\n",
                    name, blkSize, freeBlocks, maxBlocks, waiting, ceiling,
                    poolPtr);
         }
         else
         {
-            printf("%-8s %5lu %4lu/%-4lu %4lu %4s %p\r\n",
+            kTracePrintf_("%-8s %5lu %4lu/%-4lu %4lu %4s %p\r\n",
                    name, blkSize, freeBlocks, maxBlocks, waiting, "-",
                    poolPtr);
         }
 #else
-        printf("%-8s %5lu %4lu/%-4lu %4lu %p\r\n",
+        kTracePrintf_("%-8s %5lu %4lu/%-4lu %4lu %p\r\n",
                name, blkSize, freeBlocks, maxBlocks, waiting, poolPtr);
 #endif
     }
@@ -2451,7 +2503,7 @@ static VOID kTracePrintKmem_(VOID)
 #if ((RK_CONF_SEMAPHORE == ON) || (RK_CONF_MUTEX == ON))
 static VOID kTracePrintKsema_(VOID)
 {
-    printf("\r\nTYPE  NAME     OWNER    LOCK VAL MAX PR WAIT\r\n");
+    kTracePrintf_("\r\nTYPE  NAME     OWNER    LOCK VAL MAX PR WAIT\r\n");
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
         RK_TRACE_SYNC_INFO info;
@@ -2470,7 +2522,7 @@ static VOID kTracePrintKsema_(VOID)
             continue;
         }
 
-        printf("%-5s %-8s %-8s %4u %3u %3u %2u %4lu\r\n",
+        kTracePrintf_("%-5s %-8s %-8s %4u %3u %3u %2u %4lu\r\n",
                kTraceObjName_(info.objID), info.objName,
                info.ownerName, info.locked, info.value,
                info.maxValue, info.protocol, info.waitingTasks);
@@ -2481,7 +2533,7 @@ static VOID kTracePrintKsema_(VOID)
 #if (RK_CONF_SLEEP_QUEUE == ON)
 static VOID kTracePrintKsleepq_(VOID)
 {
-    printf("\r\nNAME     WAIT LOST\r\n");
+    kTracePrintf_("\r\nNAME     WAIT LOST\r\n");
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
         RK_SLEEP_QUEUE const *objPtr = NULL;
@@ -2510,7 +2562,7 @@ static VOID kTracePrintKsleepq_(VOID)
             continue;
         }
 
-        printf("%-8s %4lu %4lu\r\n", name, waiting, lostSignals);
+        kTracePrintf_("%-8s %4lu %4lu\r\n", name, waiting, lostSignals);
     }
 }
 #endif
@@ -2518,7 +2570,7 @@ static VOID kTracePrintKsleepq_(VOID)
 #if (RK_CONF_MRM == ON)
 static VOID kTracePrintKmrm_(VOID)
 {
-    printf("\r\nNAME     WORDS CUR BUF   DATA\r\n");
+    kTracePrintf_("\r\nNAME     WORDS CUR BUF   DATA\r\n");
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
         RK_MRM const *objPtr = NULL;
@@ -2555,7 +2607,7 @@ static VOID kTracePrintKmrm_(VOID)
             continue;
         }
 
-        printf("%-8s %5lu %3u %3lu/%-3lu %3lu/%-3lu\r\n",
+        kTracePrintf_("%-8s %5lu %3u %3lu/%-3lu %3lu/%-3lu\r\n",
                name, words, current, bufFree, bufMax, dataFree, dataMax);
     }
 }
@@ -2564,7 +2616,7 @@ static VOID kTracePrintKmrm_(VOID)
 #if (RK_CONF_CALLOUT_TIMER == ON)
 static VOID kTracePrintKtimers_(VOID)
 {
-    printf("\r\nNAME     ACT RLD PHASE PERIOD REMAIN ARGS\r\n");
+    kTracePrintf_("\r\nNAME     ACT RLD PHASE PERIOD REMAIN ARGS\r\n");
     for (UINT i = 0U; i < RK_CONF_TRACE_MAX_OBJECTS; i++)
     {
         RK_TRACE_TIMER_INFO info;
@@ -2583,7 +2635,7 @@ static VOID kTracePrintKtimers_(VOID)
             continue;
         }
 
-        printf("%-8s %3u %3u %5lu %6lu %6lu %p\r\n",
+        kTracePrintf_("%-8s %3u %3u %5lu %6lu %6lu %p\r\n",
                info.objName, info.active, info.reload,
                info.phase, info.period, info.remainingTicks,
                info.argsPtr);
@@ -2595,7 +2647,7 @@ static VOID kTracePrintKtimerq_(VOID)
     RK_TICK acc = 0UL;
     UINT idx = 0U;
 
-    printf("\r\nIDX NAME     DELTA ACCUM PHASE PERIOD NEXT (TICKS)\r\n");
+    kTracePrintf_("\r\nIDX NAME     DELTA ACCUM PHASE PERIOD NEXT (TICKS)\r\n");
 
     RK_CR_AREA
     RK_CR_ENTER
@@ -2606,7 +2658,7 @@ static VOID kTracePrintKtimerq_(VOID)
         RK_TIMER const *timerPtr =
             K_GET_CONTAINER_ADDR(nodePtr, RK_TIMER, timeoutNode);
         acc += nodePtr->dtick;
-        printf("%3u %-8s %5lu %5lu %5lu %6lu %lu\r\n",
+        kTracePrintf_("%3u %-8s %5lu %5lu %5lu %6lu %lu\r\n",
                idx, timerPtr->objName, nodePtr->dtick, acc,
                timerPtr->phase, timerPtr->period, timerPtr->nextTime);
         nodePtr = nodePtr->nextPtr;
@@ -2639,8 +2691,8 @@ static VOID kTracePrintHistSlot_(RK_TRACE_OBJECT_SLOT const *const slotPtr)
     objID = slotPtr->objID;
     RK_CR_EXIT
 
-    printf("\r\nhistory %s/%s\r\n", kTraceObjName_(objID), namePtr);
-    printf("TICK     CYCLE    TASK     OP       RET VAL\r\n");
+    kTracePrintf_("\r\nhistory %s/%s\r\n", kTraceObjName_(objID), namePtr);
+    kTracePrintf_("TICK     CYCLE    TASK     OP       RET VAL\r\n");
 
     for (UINT i = 0U; i < count; i++)
     {
@@ -2650,7 +2702,7 @@ static VOID kTracePrintHistSlot_(RK_TRACE_OBJECT_SLOT const *const slotPtr)
         record = slotPtr->records[idx];
         RK_CR_EXIT
 
-        printf("%8lu %8lu %-8s %-8s %4d %lu\r\n",
+        kTracePrintf_("%8lu %8lu %-8s %-8s %4d %lu\r\n",
                record.tick, record.actorCycle,
                kTraceActorName_(record.actorPid),
                kTraceOpName_((RK_TRACE_OP)record.op),
@@ -2691,17 +2743,17 @@ static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
 
     if (taskPtr == NULL)
     {
-        printf("\r\nktrace: task '%s' not found\r\n", taskNamePtr);
+        kTracePrintf_("\r\nktrace: task '%s' not found\r\n", taskNamePtr);
         return;
     }
 
-    printf("\r\nhistory task/%s\r\n", name);
-    printf("TICK     CYCLE    ACTOR    REASON   OLD NEW NOM\r\n");
+    kTracePrintf_("\r\nhistory task/%s\r\n", name);
+    kTracePrintf_("TICK     CYCLE    ACTOR    REASON   OLD NEW NOM\r\n");
 
     for (UINT i = 0U; i < count; i++)
     {
         RK_TRACE_PRIO_RECORD_INFO const *const recordPtr = &records[i];
-        printf("%8lu %8lu %-8s %-8s %3u %3u %3u\r\n",
+        kTracePrintf_("%8lu %8lu %-8s %-8s %3u %3u %3u\r\n",
                recordPtr->tick, recordPtr->actorCycle,
                kTraceActorName_(recordPtr->actorPid), "prio",
                recordPtr->oldPriority, recordPtr->newPriority,
@@ -2712,7 +2764,7 @@ static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
 static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
 {
     K_UNUSE(taskNamePtr);
-    printf("\r\nktrace: task priority history disabled\r\n");
+    kTracePrintf_("\r\nktrace: task priority history disabled\r\n");
 }
 #endif
 
@@ -2733,7 +2785,7 @@ static VOID kTracePrintHist_(CHAR const *namePtr)
         RK_CR_EXIT
         if (slotPtr == NULL)
         {
-            printf("\r\nktrace: object '%s' not found\r\n", namePtr);
+            kTracePrintf_("\r\nktrace: object '%s' not found\r\n", namePtr);
             return;
         }
         kTracePrintHistSlot_(slotPtr);
@@ -2757,6 +2809,36 @@ static VOID kTracePrintHist_(CHAR const *namePtr)
     }
 }
 
+static VOID kTracePrintCapture_(VOID)
+{
+    kTracePrintf_("\r\nKTRACE_CAPTURE_BEGIN\r\n");
+#if (RK_CONF_TRACE_FRAME_BUFFER_DEPTH > 0U)
+    kTraceOverflowDrain_();
+    kTraceFrameBufferPrint_(RK_FALSE);
+#else
+    kTracePrintf_("\r\nktrace: frame buffer disabled\r\n");
+#endif
+    kTracePrintTop_();
+    kTracePrintHist_(NULL);
+#if (RK_CONF_TRACE_TASK_PRIO_HISTORY == ON)
+    for (UINT tid = 0U; tid < RK_NTHREADS; tid++)
+    {
+        RK_CR_AREA
+        RK_CR_ENTER
+        RK_BOOL const hasHistory = ((RK_gTcbs[tid].init == RK_TRUE) &&
+                                    (tracePrioRecordCount[tid] != 0U));
+        RK_CR_EXIT
+        if (hasHistory == RK_TRUE)
+        {
+            CHAR selector[12];
+            (void)snprintf(selector, sizeof(selector), "%u", tid);
+            kTracePrintTaskPrioHist_(selector);
+        }
+    }
+#endif
+    kTracePrintf_("\r\nKTRACE_CAPTURE_END\r\n");
+}
+
 static VOID kTraceExec_(CHAR const *linePtr)
 {
     linePtr = kTraceSkipSpaces_(linePtr);
@@ -2764,7 +2846,7 @@ static VOID kTraceExec_(CHAR const *linePtr)
     if ((kTraceStrEq_(linePtr, "source") == RK_TRUE) ||
         (kTraceStrStarts_(linePtr, "source ") == RK_TRUE))
     {
-        printf("\r\nktrace> ");
+        kTracePrintf_("\r\nktrace> ");
         return;
     }
 
@@ -2834,22 +2916,27 @@ static VOID kTraceExec_(CHAR const *linePtr)
              (kTraceStrEq_(linePtr, "dump frames") == RK_TRUE))
     {
 #if (RK_CONF_TRACE_FRAME_BUFFER_DEPTH > 0U)
-        kTraceFrameBufferPrintAndClear_();
+        kTraceFrameBufferPrint_(RK_TRUE);
 #else
-        printf("\r\nktrace: frame buffer disabled\r\n");
+        kTracePrintf_("\r\nktrace: frame buffer disabled\r\n");
 #endif
     }
+    else if (kTraceStrEq_(linePtr, "capture") == RK_TRUE)
+    {
+        kTracePrintCapture_();
+    }
     else if ((kTraceStrEq_(linePtr, "help") == RK_TRUE) ||
+             (kTraceStrEq_(linePtr, "ktrace") == RK_TRUE) ||
              (kTraceStrEq_(linePtr, "?") == RK_TRUE))
     {
         kTracePrintHelp_();
     }
     else if (linePtr[0] != '\0')
     {
-        printf("\r\nktrace: unknown command '%s'\r\n", linePtr);
+        kTracePrintf_("\r\nktrace: unknown command '%s'\r\n", linePtr);
         kTracePrintHelp_();
     }
-    printf("\r\nktrace> ");
+    kTracePrintf_("\r\nktrace> ");
 }
 
 VOID kTracePoll(VOID)
@@ -2861,8 +2948,15 @@ VOID kTracePoll(VOID)
         if ((ch == '\r') || (ch == '\n'))
         {
             traceLine[traceLineLen] = '\0';
+            traceReplyFramed = traceLineFramed;
             kTraceExec_(traceLine);
+            traceReplyFramed = RK_FALSE;
+            traceLineFramed = RK_FALSE;
             traceLineLen = 0U;
+        }
+        else if ((ch == (CHAR)RK_TRACE_CONSOLE_TAG) && (traceLineLen == 0U))
+        {
+            traceLineFramed = RK_TRUE;
         }
         else if ((ch == '\b') || (ch == 0x7FU))
         {
@@ -2890,7 +2984,7 @@ static VOID kTraceTask_(VOID *args)
 {
     RK_UNUSEARGS
 
-    printf("\r\nktrace> ");
+    kTracePrintf_("\r\nktrace> ");
     while (1)
     {
         kTraceOverflowDrain_();

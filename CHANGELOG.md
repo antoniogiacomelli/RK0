@@ -1,5 +1,14 @@
 # CHANGELOG
  
+**0.93.0** (2026-12-09)
+
+- Exchange Mailbox reintroduced.
+- Extended the kernel trace console with `capture` for buffered RKTR frames,
+  a task snapshot and retained histories, and added trace capture demos for
+  QEMU and the Nucleo-F103RB.
+- Included RK0 Trace Studio in `rk0-trace-viewer/` for serial capture, offline
+  analysis and CSV export. See the [Trace Studio guide](docs/Trace-Viewer.md).
+
 **0.92.0** (2026-11-12)
 
 

@@ -2,7 +2,7 @@
 /******************************************************************************/
 /*                                                                            */
 /* RK0 - The Embedded Real-Time Kernel '0'                                    */
-/* VERSION: V0.92.0                                                           */
+/* VERSION: V0.93.0                                                           */
 /* (C) 2026 Antonio Giacomelli <dev@kernel0.org>                              */
 /*                                                                            */
 /******************************************************************************/
@@ -113,6 +113,32 @@ static VOID BenchExpectTaskPrio_(RK_TASK_HANDLE const taskHandle,
     }
 }
 
+#ifdef RK_PIP_TRACE_DEMO
+static VOID BenchExpectTimeoutTrace_(RK_TASK_HANDLE const taskHandle,
+                                     RK_PRIO const restored)
+{
+    RK_TRACE_PRIO_RECORD_INFO records[RK_CONF_TRACE_RECORD_DEPTH];
+    UINT const count = kTraceTaskPrioSnapshot(taskHandle, records,
+                                              RK_CONF_TRACE_RECORD_DEPTH);
+    for (UINT i = 0U; i < count; i++)
+    {
+        if ((records[i].oldPriority == H_PRIO) &&
+            (records[i].newPriority == restored))
+        {
+            if (records[i].actorPid != hHandle->tid)
+            {
+                printf("PI TRACE task=%s expected actor=%u got=%u\r\n",
+                       taskHandle->taskName, (UINT)hHandle->tid,
+                       (UINT)records[i].actorPid);
+                BenchFail_("timeout priority trace actor");
+            }
+            return;
+        }
+    }
+    BenchFail_("missing timeout priority trace");
+}
+#endif
+
 static RK_TASK_HANDLE MutexBWaitAt_(UINT const index)
 {
     RK_TASK_HANDLE ret = NULL;
@@ -154,6 +180,9 @@ static VOID BenchExpectBOrder_(RK_TASK_HANDLE const first,
 
 int main(void)
 {
+#ifdef RK_PIP_TRACE_DEMO
+    (void)setvbuf(stdout, NULL, _IONBF, 0U);
+#endif
     kCoreInit();
     kInit();
 
@@ -162,6 +191,9 @@ int main(void)
 
 VOID kApplicationInit(VOID)
 {
+#ifdef RK_PIP_TRACE_DEMO
+    BenchCheckErr_(kTraceInit(), "trace task");
+#endif
     BenchCheckErr_(kTaskInit(&hHandle, HTask, RK_NO_ARGS, "H", hStack,
                              STACKSIZE, H_PRIO, RK_PREEMPT),
                    "task H");
@@ -181,6 +213,10 @@ VOID kApplicationInit(VOID)
     BenchCheckErr_(kMutexInit(&mutexB, RK_PRIO_INHERITANCE,
                               RK_NO_CEILING),
                    "mutex B");
+#ifdef RK_PIP_TRACE_DEMO
+    BenchCheckErr_(kTraceNameObject(&mutexA, "A"), "trace name A");
+    BenchCheckErr_(kTraceNameObject(&mutexB, "B"), "trace name B");
+#endif
 
     BenchLog_("PI bench: lower priority number means higher priority");
     BenchLog_("PI bench: H->M->L chain with W as remaining B waiter");
@@ -213,8 +249,12 @@ VOID HTask(VOID *args)
     BenchExpectTaskPrio_(mHandle, M_PRIO, "after H timeout M restored");
     BenchExpectTaskPrio_(lHandle, W_PRIO, "after H timeout L inherits W");
     BenchExpectBOrder_(wHandle, mHandle, "after H timeout B W,M");
+#ifdef RK_PIP_TRACE_DEMO
+    BenchExpectTimeoutTrace_(mHandle, M_PRIO);
+    BenchExpectTimeoutTrace_(lHandle, W_PRIO);
+#endif
     BenchLog_("PI: H timed out; expected M eff=%u actual=%u; "
-              "expected L eff=%u actual=%u",
+              "expected L eff=%u actual=%u; B order=W,M",
               (UINT)M_PRIO, (UINT)RK_TASK_PRIO(mHandle),
               (UINT)W_PRIO, (UINT)RK_TASK_PRIO(lHandle));
 
@@ -314,6 +354,10 @@ VOID LTask(VOID *args)
     BenchExpectTaskPrio_(lHandle, W_PRIO, "L drops to W after H timeout");
     BenchExpectBOrder_(wHandle, mHandle, "B restored W,M");
 
+#ifdef RK_PIP_TRACE_DEMO
+    /* Keep the remaining donation visible before L releases B. */
+    BenchCheckErr_(kSleep(RK_MS_TO_TICKS(50UL)), "show retained W donation");
+#endif
     BenchCheckErr_(kMutexUnlock(&mutexB), "L unlock B");
     lReleasedB = 1U;
     BenchStopPass_();

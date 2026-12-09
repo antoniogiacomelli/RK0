@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -389,6 +389,45 @@ RK_ERR kEventQuery(RK_TASK_HANDLE const taskHandle,
  */
 RK_ERR kEventClear(RK_TASK_HANDLE const taskHandle,
                    RK_TASK_EVENT const flagsToClear);
+
+#if (RK_CONF_EXCHG == ON)
+/**
+ * @brief Initialise a zero-initialised, application-owned Exchange Mailbox.
+ * mailPtr may supply an initial message. NULL starts the mailbox empty.
+ * Keep the mailbox storage valid while tasks may access or wait on it.
+ */
+RK_ERR kExchangeInit(RK_EXCHANGE *const kobj, VOID *const mailPtr);
+
+/**
+ * @brief Post a non-NULL reference from task or ISR context without blocking.
+ * A waiting receiver gets the reference directly. Otherwise the mailbox
+ * stores it in its single slot. Returns RK_ERR_BUFFER_FULL if occupied.
+ * Keep the message storage valid until the receiver finishes with it or an
+ * overwrite returns the displaced reference.
+ */
+RK_ERR kExchangePost(RK_EXCHANGE *const kobj, VOID *const mailPtr);
+
+/**
+ * @brief Post a reference and explicitly replace any pending slot contents.
+ * displacedPtr is required. On success it receives the displaced reference,
+ * or NULL if the slot was empty or already held mailPtr. References already
+ * delivered to waiters are independent of the slot. The application manages
+ * the lifetime of the displaced message. Task and ISR callers can overwrite.
+ */
+RK_ERR kExchangeOverwrite(RK_EXCHANGE *const kobj, VOID *const mailPtr,
+                          VOID **const displacedPtr);
+
+/**
+ * @brief Receive a reference from a public Exchange Mailbox.
+ * Task callers can use RK_NO_WAIT, a finite timeout, or RK_WAIT_FOREVER.
+ * ISR callers use RK_NO_WAIT. A post selects the highest-priority waiting
+ * receiver, FIFO among equals, and cancels its timeout before dispatch.
+ * Taking a stored reference frees the slot. A failed receive leaves the
+ * output unchanged. The application manages the message lifetime.
+ */
+RK_ERR kExchangePend(RK_EXCHANGE *const kobj, VOID **const mailPPtr,
+                     RK_TICK const timeout);
+#endif /* RK_CONF_EXCHG */
 
 /******************************************************************************/
 /* SEMAPHORES (COUNTING/BINARY)                                               */

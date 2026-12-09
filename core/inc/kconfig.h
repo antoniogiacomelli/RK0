@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -54,7 +54,8 @@
 /* Stack size, in words, reserved for the trace task. */
 #ifndef RK_CONF_TRACE_STACKSIZE
 #if (RK_CONF_ARMV6M == ON)
-#define RK_CONF_TRACE_STACKSIZE (160U)
+/* Snapshot commands format rows while the trace task is handling a reply. */
+#define RK_CONF_TRACE_STACKSIZE (320U)
 #else
 #define RK_CONF_TRACE_STACKSIZE (480U)
 #endif
@@ -129,7 +130,7 @@
 
 /* Enables run-time allocation of supported kernel synchronization objects. */
 #ifndef RK_CONF_DYNAMIC_OBJECTS
-#define RK_CONF_DYNAMIC_OBJECTS (ON)
+#define RK_CONF_DYNAMIC_OBJECTS (OFF)
 #endif
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
@@ -170,7 +171,7 @@
 
 /* Maximum number of application tasks present at the same time. */
 #ifndef RK_CONF_N_USRTASKS_MAX
-#define RK_CONF_N_USRTASKS_MAX (4U)
+#define RK_CONF_N_USRTASKS_MAX (5)
 #endif
 
 /***[ CLOCK AND TIMING *******************************************************/
@@ -181,17 +182,17 @@
 
 /* Tick frequency in Hz: 1000 = 1 ms, 500 = 2 ms, 100 = 10 ms. */
 #ifndef RK_CONF_SYSTICK_DIV
-#define RK_CONF_SYSTICK_DIV (100UL)
+#define RK_CONF_SYSTICK_DIV (1000UL)
 #endif
 
 /* Rounds non-integral millisecond conversions up instead of down. */
 #ifndef RK_CONF_ROUND_UP_MS_TO_TICKS
-#define RK_CONF_ROUND_UP_MS_TO_TICKS (OFF)
+#define RK_CONF_ROUND_UP_MS_TO_TICKS (ON)
 #endif
 
 /* Builds scheduler-start phase sleep for static tasks through kSleepRelease(). */
 #ifndef RK_CONF_SLEEP_RELEASE
-#define RK_CONF_SLEEP_RELEASE (ON)
+#define RK_CONF_SLEEP_RELEASE (OFF)
 #endif
 
 /* Builds absolute-deadline sleep through kSleepUntil(). */
@@ -230,26 +231,31 @@
 
 /* Builds Sleep Queues for application-defined wait conditions. */
 #ifndef RK_CONF_SLEEP_QUEUE
-#define RK_CONF_SLEEP_QUEUE (OFF)
+#define RK_CONF_SLEEP_QUEUE (ON)
 #endif
 
 /* Builds the reusable kernel barrier service. */
 #ifndef RK_CONF_BARRIER
-#define RK_CONF_BARRIER (OFF)
+#define RK_CONF_BARRIER (ON)
 #endif
 
 /* Builds condition variables when mutexes and Sleep Queues are available. */
 #if (RK_CONF_MUTEX == ON) && (RK_CONF_SLEEP_QUEUE == ON)
 #ifndef RK_CONF_CONDVAR
-#define RK_CONF_CONDVAR (ON)
+#define RK_CONF_CONDVAR (OFF)
 #endif
 #endif
 
 /*** MESSAGE-PASSING MECHANISMS ***/
 
+/* Builds the public single-slot Exchange Mailbox service. */
+#ifndef RK_CONF_EXCHG
+#define RK_CONF_EXCHG (OFF)
+#endif
+
 /* Builds fixed-size copied-message queues. */
 #ifndef RK_CONF_MESG_QUEUE
-#define RK_CONF_MESG_QUEUE (OFF)
+#define RK_CONF_MESG_QUEUE (ON)
 #endif
 
 #if (RK_CONF_MESG_QUEUE == ON)
@@ -262,12 +268,12 @@
 
 /* Adds non-destructive inspection of the message at the queue head. */
 #ifndef RK_CONF_MESG_QUEUE_PEEK
-#define RK_CONF_MESG_QUEUE_PEEK (ON)
+#define RK_CONF_MESG_QUEUE_PEEK (OFF)
 #endif
 
 /* Adds insertion of messages at the queue head. */
 #ifndef RK_CONF_MESG_QUEUE_JAM
-#define RK_CONF_MESG_QUEUE_JAM (ON)
+#define RK_CONF_MESG_QUEUE_JAM (OFF)
 #endif
 
 /* Adds replacement of the oldest message when a queue is full. */
@@ -309,7 +315,7 @@
 
 /* Builds the Most-Recent Message publication service. */
 #ifndef RK_CONF_MRM
-#define RK_CONF_MRM (OFF)
+#define RK_CONF_MRM (ON)
 #endif
 
 /******************************************************************************/
@@ -366,6 +372,7 @@
      !RK_CONFIG_BOOL_VALID(RK_CONF_SLEEP_QUEUE) ||                          \
      !RK_CONFIG_BOOL_VALID(RK_CONF_BARRIER) ||                              \
      !RK_CONFIG_BOOL_VALID(RK_CONF_CONDVAR) ||                              \
+     !RK_CONFIG_BOOL_VALID(RK_CONF_EXCHG) ||                                 \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE) ||                           \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_SEND_CALLBACK) ||             \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_PEEK) ||                      \

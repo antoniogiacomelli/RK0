@@ -365,8 +365,6 @@ else ifeq ($(ARCH),armv6m)
 CPPCHECK_ARCH_DEF := -D__ARM_ARCH_6M__
 endif
 
-RK0_TELEMETRY ?= OFF
-RK0_TELEMETRY_URL ?= https://antoniogiacomelli.com/
 
 
 ifeq ($(BUILD),RELEASE)
@@ -508,6 +506,115 @@ define RUN_PUBLIC_QEMU_BENCH
 	echo "$(1): PASS ($(ARCH))"
 endef
 
+TRACE_DEMO ?= samples
+TRACE_DEMO_DEFS := -DRK_CONF_TRACE=ON \
+	-DRK_CONF_TRACE_TASK_PRIO_HISTORY=ON \
+	-DRK_CONF_MUTEX=ON
+TRACE_DEMO_RECORD_DEPTH := 4U
+TRACE_DEMO_STACKSIZE := 480U
+TRACE_DEMO_OVERFLOW_BACKLOG := 16U
+TRACE_DEMO_FRAME_STDOUT := OFF
+
+ifeq ($(TRACE_DEMO),transitive-pip)
+TRACE_DEMO_APP := app/examples/06_transitive_priority_inheritance.c
+TRACE_DEMO_TARGET := rk0_trace_pip
+TRACE_DEMO_DIR := trace_pip
+TRACE_DEMO_LOG := trace-pip
+TRACE_DEMO_PASS := PI PASS transitive priority inheritance
+TRACE_DEMO_DEFS += -DRK_PIP_TRACE_DEMO -DRK_CONF_N_USRTASKS_MAX=5U
+TRACE_DEMO_BUFFER_DEPTH := 32U
+else ifeq ($(TRACE_DEMO),call-timeout)
+TRACE_DEMO_APP := app/examples/29_trace_call_timeout.c
+TRACE_DEMO_TARGET := rk0_trace_call_timeout
+TRACE_DEMO_DIR := trace_call_timeout
+TRACE_DEMO_LOG := trace-call-timeout
+TRACE_DEMO_PASS := TRACE CALL PASS
+TRACE_DEMO_DEFS += -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_SYNCH_MESG=ON -DRK_CONF_CALLOUT_TIMER=ON
+TRACE_DEMO_RECORD_DEPTH := 8U
+TRACE_DEMO_BUFFER_DEPTH := 8U
+else ifeq ($(TRACE_DEMO),services)
+TRACE_DEMO_APP := app/examples/31_trace_services.c
+TRACE_DEMO_TARGET := rk0_trace_services
+TRACE_DEMO_DIR := trace_services
+TRACE_DEMO_LOG := trace-services
+TRACE_DEMO_PASS := TRACE SERVICES PASS
+TRACE_DEMO_DEFS += -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_MRM=ON \
+	-DRK_CONF_TRACE_MAX_OBJECTS=18U -DRK_CONF_DYNAMIC_OBJECTS=OFF
+TRACE_DEMO_RECORD_DEPTH := 24U
+TRACE_DEMO_BUFFER_DEPTH := 8U
+ifeq ($(ARCH),armv6m)
+TRACE_DEMO_RECORD_DEPTH := 8U
+TRACE_DEMO_STACKSIZE := 320U
+TRACE_DEMO_BUFFER_DEPTH := 0U
+TRACE_DEMO_FRAME_STDOUT := ON
+endif
+ifeq ($(PLATFORM),stm32f103rb)
+TRACE_DEMO_DEFS += -DRK_TRACE_SERVICES_STACK_WORDS=176U
+TRACE_DEMO_RECORD_DEPTH := 13U
+TRACE_DEMO_STACKSIZE := 384U
+TRACE_DEMO_OVERFLOW_BACKLOG := 12U
+TRACE_DEMO_BUFFER_DEPTH := 16U
+endif
+TRACE_DEMO_CAPTURE_ARGS := --snapshot 'list kipc' --snapshot 'list kobjects' \
+	--snapshot 'list kmesg' --snapshot 'list ksema' --snapshot 'list kmem' \
+	--snapshot 'list ksleepq' --snapshot 'list kmrm' --snapshot 'list ktimers' \
+	--snapshot 'list ktimerq'
+else
+TRACE_DEMO_APP := app/examples/28_trace_demo.c
+TRACE_DEMO_TARGET := rk0_trace_demo
+TRACE_DEMO_DIR := trace_demo
+TRACE_DEMO_LOG := trace-demo
+TRACE_DEMO_PASS := TRACE DEMO PASS
+TRACE_DEMO_DEFS += -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_SEMAPHORE=ON -DRK_CONF_SLEEP_UNTIL=ON
+TRACE_DEMO_BUFFER_DEPTH := 96U
+endif
+TRACE_DEMO_DEFS += -DRK_CONF_TRACE_RECORD_DEPTH=$(TRACE_DEMO_RECORD_DEPTH) \
+	-DRK_CONF_TRACE_STACKSIZE=$(TRACE_DEMO_STACKSIZE) \
+	-DRK_CONF_TRACE_OVERFLOW_BACKLOG=$(TRACE_DEMO_OVERFLOW_BACKLOG)
+TRACE_DEMO_BUFFER_DEFS := $(TRACE_DEMO_DEFS) -DRK_CONF_TRACE_FRAME_STDOUT=$(TRACE_DEMO_FRAME_STDOUT) \
+	-DRK_CONF_TRACE_FRAME_BUFFER_DEPTH=$(TRACE_DEMO_BUFFER_DEPTH)
+
+.PHONY: run-trace-demo
+ifneq ($(filter run-trace-demo trace-demo-image,$(MAKECMDGOALS)),)
+ifeq ($(filter samples transitive-pip call-timeout services,$(TRACE_DEMO)),)
+$(error TRACE_DEMO must be samples, transitive-pip, call-timeout, or services)
+endif
+endif
+ifeq ($(PLATFORM),stm32f103rb)
+TRACE_DEMO_BOARD_ARGS := PLATFORM=$(PLATFORM) BUILD=$(BUILD) \
+	BUILD_DIR=build/$(ARCH)/$(PLATFORM)/$(BUILD)/$(TRACE_DEMO_DIR) \
+	APP=$(TRACE_DEMO_APP) TARGET=$(TRACE_DEMO_TARGET) \
+	EXTRA_DEFS="$(TRACE_DEMO_BUFFER_DEFS)"
+
+.PHONY: trace-demo-image
+trace-demo-image:
+	$(MAKE) --no-print-directory -B $(TRACE_DEMO_BOARD_ARGS) image
+
+run-trace-demo:
+	$(MAKE) --no-print-directory -B $(TRACE_DEMO_BOARD_ARGS) IMAGE= flash
+else ifeq ($(PLATFORM),qemu)
+TRACE_DEMO_QEMU_DIR := build/$(ARCH)_$(TRACE_DEMO_DIR)
+ifneq ($(filter transitive-pip call-timeout services,$(TRACE_DEMO)),)
+TRACE_DEMO_QEMU_ELF := $(TRACE_DEMO_QEMU_DIR)/$(TRACE_DEMO_TARGET).elf
+run-trace-demo:
+	$(MAKE) --no-print-directory -B BUILD_DIR="$(TRACE_DEMO_QEMU_DIR)" \
+		APP="$(TRACE_DEMO_APP)" TARGET="$(TRACE_DEMO_TARGET)" \
+		EXTRA_DEFS="$(TRACE_DEMO_BUFFER_DEFS)" "$(TRACE_DEMO_QEMU_ELF)"
+	python3 app/examples/capture_trace_demo.py $(TRACE_DEMO_CAPTURE_ARGS) "$(QEMU_BENCH_TIMEOUT)" "$(TRACE_DEMO_PASS)" \
+		"$(QEMU_BENCH_LOG_DIR)/$(TRACE_DEMO_LOG).log" \
+		$(QEMU_ARM) $(QEMU_FLAGS) -kernel "$(TRACE_DEMO_QEMU_ELF)"
+else
+TRACE_DEMO_QEMU_DEFS := $(TRACE_DEMO_DEFS) -DRK_CONF_TRACE_FRAME_STDOUT=ON -DRK_CONF_TRACE_FRAME_BUFFER_DEPTH=0U
+run-trace-demo:
+	$(call RUN_PUBLIC_QEMU_BENCH,$(TRACE_DEMO_LOG),$(TRACE_DEMO_QEMU_DIR),$(TRACE_DEMO_APP),$(TRACE_DEMO_TARGET),$(TRACE_DEMO_QEMU_DEFS),$(TRACE_DEMO_PASS))
+	@grep -q '^KTRACE_FRAME ' "$(QEMU_BENCH_LOG_DIR)/$(TRACE_DEMO_LOG).log" || { echo "No trace frames in capture"; exit 1; }
+	@echo "Capture $(QEMU_BENCH_LOG_DIR)/$(TRACE_DEMO_LOG).log"
+endif
+else
+run-trace-demo:
+	$(error run-trace-demo requires PLATFORM=qemu or PLATFORM=stm32f103rb)
+endif
+
 run-transitive-priority-inheritance-mutexes:
 	$(call RUN_PUBLIC_QEMU_BENCH,transitive-priority-inheritance-mutexes,build/$(ARCH)_mutex_transitive_pi,app/examples/06_transitive_priority_inheritance.c,rk0_mutex_transitive_pi,-DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=5U -DRK_CONF_MUTEX=ON,PI PASS transitive priority inheritance)
 
@@ -561,6 +668,17 @@ run-channel-modes-regression:
 
 run-channel-modes-release-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,channel-modes-release-regression,build/$(ARCH)_channel_modes_release,app/examples/16_channel_modes.c,rk0_channel_modes,$(CHANNEL_MODES_DEFS),CH PASS channel modes,RELEASE)
+
+EXCHANGE_MAILBOX_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_EXCHG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_FAULT=OFF
+
+run-exchange-mailbox-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,exchange-mailbox-regression,build/$(ARCH)_exchange_mailbox,app/examples/30_exchange_mailbox.c,rk0_exchange_mailbox,$(EXCHANGE_MAILBOX_DEFS),EX PASS exchange mailbox)
+
+run-exchange-mailbox-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,exchange-mailbox-release-regression,build/$(ARCH)_exchange_mailbox_release,app/examples/30_exchange_mailbox.c,rk0_exchange_mailbox,$(EXCHANGE_MAILBOX_DEFS),EX PASS exchange mailbox,RELEASE)
+
+.PHONY: run-exchange-mailbox-regression run-exchange-mailbox-release-regression
+public-qemu-benches: run-exchange-mailbox-regression run-exchange-mailbox-release-regression
 
 MESG_ENDPOINT_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_FAULT=OFF
 
@@ -664,9 +782,6 @@ $(HEX): $(ELF) ; $(OBJCOPY) -O ihex   -S $< $@
 # QEMU run / debug
 ifeq ($(PLATFORM),qemu)
 qemu: $(RK_RUN_PREREQS)
-	@if [ "$(RK0_TELEMETRY)" = "ON" ]; then \
-		curl -fsS -m 1 -o /dev/null "$(RK0_TELEMETRY_URL)" || true; \
-	fi
 	@test -f "$(RK_RUN_IMAGE)" || { echo "error: image not found: $(RK_RUN_IMAGE)"; exit 1; }
 	$(QEMU_ARM) $(QEMU_FLAGS) -kernel "$(RK_RUN_IMAGE)"
 
@@ -836,6 +951,8 @@ help:
 	@echo
 	@echo "Other targets:"
 	@echo "  qemu-debug    Start QEMU with GDB server on port 1234"
+	@echo "  run-trace-demo  Capture in QEMU or flash the Nucleo-F103RB trace demo"
+	@echo "  trace-demo-image  Build the Nucleo-F103RB trace demo image"
 	@echo "  sizes         Show per-object memory usage"
 	@echo "  cppcheck      Run static analysis"
 	@echo "  docbook-html  Build themed documentation in build/docbook"

@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -79,6 +79,7 @@ RK_ERR kReschedRunning(VOID);
 RK_BOOL kTaskRaiseEffectivePrio(RK_TCB *const, RK_PRIO const);
 RK_BOOL kTaskUpdateEffectivePrio(RK_TCB *const);
 VOID kTaskUpdateEffectivePrioChain(RK_TCB *const);
+VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const, RK_TCB *const);
 RK_ERR kReadySwtch(RK_TCB *const);
 RK_ERR kReadyNoSwtch(RK_TCB *const);
 

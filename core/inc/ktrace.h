@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -193,6 +193,8 @@ RK_ERR kTraceObjectNameSet(VOID *const, CHAR const *const);
 VOID kTraceRecordObject(VOID *const, RK_TRACE_OP const, RK_ERR const,
                         ULONG const);
 VOID kTraceRecordTaskPrio(RK_TASK_HANDLE const, RK_PRIO const, RK_PRIO const);
+VOID kTraceRecordTaskPrioFrom(RK_TASK_HANDLE const, RK_PRIO const,
+                              RK_PRIO const, RK_TASK_HANDLE const);
 VOID kTraceRecordTaskOverrun(RK_TRACE_OVERRUN_KIND const, RK_TICK const,
                              RK_TICK const, ULONG const);
 VOID kTraceOverflowPersist(RK_TRACE_OVERFLOW_INFO const *const);
@@ -217,6 +219,9 @@ VOID kTraceUnregisterObject(VOID *const);
 
 INT kTraceUartGetc(CHAR *const);
 VOID kTraceUartRxEnable(VOID);
+/* Prefix a command with RS to request framed console replies on shared UARTs. */
+#define RK_TRACE_CONSOLE_TAG 0x1EU
+VOID kTraceUartWriteReply(CHAR const *, UINT);
 
 #define kTraceNameObject(OBJ_PTR, NAME_PTR)                                    \
     kTraceObjectNameSet((VOID *)(OBJ_PTR), (NAME_PTR))
@@ -265,6 +270,17 @@ RK_TRACE_INLINE_ VOID kTraceRecordTaskPrio(RK_TASK_HANDLE const taskHandle,
     K_UNUSE(taskHandle);
     K_UNUSE(oldPriority);
     K_UNUSE(newPriority);
+}
+
+RK_TRACE_INLINE_ VOID kTraceRecordTaskPrioFrom(RK_TASK_HANDLE const taskHandle,
+                                               RK_PRIO const oldPriority,
+                                               RK_PRIO const newPriority,
+                                               RK_TASK_HANDLE const actorHandle)
+{
+    K_UNUSE(taskHandle);
+    K_UNUSE(oldPriority);
+    K_UNUSE(newPriority);
+    K_UNUSE(actorHandle);
 }
 
 RK_TRACE_INLINE_ VOID kTraceRecordTaskOverrun(RK_TRACE_OVERRUN_KIND const kind,

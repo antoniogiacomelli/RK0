@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -224,6 +224,10 @@ typedef RK_MESG_QUEUE RK_MBOX;
 typedef RK_MESG_QUEUE *RK_MESG_QUEUE_HANDLE;
 typedef RK_MBOX *RK_MBOX_HANDLE;
 #endif
+#endif
+
+#if (RK_CONF_EXCHG == ON)
+typedef struct RK_OBJ_EXCHANGE RK_EXCHANGE;
 #endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
@@ -451,6 +455,11 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 /* elapsed waiting on synchronous message invocation reply */
 #define RK_TIMEOUT_SYNCH_CALL ((UINT)0x40)
 
+#if (RK_CONF_EXCHG == ON)
+/* Exchange waitInfo tag once the stack-local receive result is committed. */
+#define RK_EXCHG_DELIVERED ((UINTPTR)0xE001U)
+#endif
+
 /*** Task Events ***/
 
 #if (RK_CONF_ASYNCH_MESG == ON)
@@ -660,8 +669,8 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_UNREADY ((RK_TASK_STATUS)0x48)
 #define RK_SLEEPQ_BLOCKED RK_UNREADY /* compatibility with uts */
 
-/* Task pending on a deferred termination signal */
-#define RK_PENDING ((RK_TASK_STATUS)0x49)
+/* Task waiting for a message on an Exchange Mailbox. */
+#define RK_PENDING_MAIL ((RK_TASK_STATUS)0x49)
 
 /* Task waiting for an asynchronous message-pool allocation */
 #define RK_WAITING_ALLOC ((RK_TASK_STATUS)0x4A)
@@ -671,6 +680,9 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 
 /* Task suspended itself until another task or ISR resumes it */
 #define RK_SELF_SUSPENDED ((RK_TASK_STATUS)0x4C)
+
+/* Task awaiting cleanup by the post-processing task. */
+#define RK_TASK_TERMINATING ((RK_TASK_STATUS)0x4D)
 
 /***  KERNEL OBJECT IDS ***/
 
@@ -683,8 +695,8 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 
 #define RK_MESGQQUEUE_KOBJ_ID ((RK_OBJ_ID)0xD01FFF01)
 #define RK_MESG_KOBJ_ID ((RK_OBJ_ID)0xD01FFF04)
-#define RK_ASR_KOBJ_ID ((RK_OBJ_ID)0xD01FFF03) /* legacy placeholder */
 #define RK_MRM_KOBJ_ID ((RK_OBJ_ID)0xD01FFF02)
+#define RK_EXCHG_KOBJ_ID ((RK_OBJ_ID)0xD01FFF05)
 #define RK_CHANNEL_KOBJ_ID ((RK_OBJ_ID)0xD01FFF06)
 #define RK_MESG_ENDPOINT_KOBJ_ID ((RK_OBJ_ID)0xD01FFF07)
 #define RK_BROADCAST_MESG_KOBJ_ID ((RK_OBJ_ID)0xD01FFF08)

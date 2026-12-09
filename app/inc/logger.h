@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,12 +18,12 @@
 #include <kconfig.h>
 
 #ifndef CONF_LOGGER
-#define CONF_LOGGER 1
+#define CONF_LOGGER 0
 #endif
 
 
 #if (CONF_LOGGER == 1)
-#if defined(QEMU_MACHINE_MICROBIT)
+#if defined(QEMU_MACHINE_MICROBIT) || defined(RK_MCU_F030R8)
 #define LOGLEN 48         /* Max length of a single log message */
 #define LOGPOOLSIZ 4      /* Fixed-pool records and pointer-ring capacity */
 #define LOG_STACKSIZE 160 /* Size of the stack. */

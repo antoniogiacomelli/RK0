@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -35,7 +35,7 @@ struct  RK_STRUCT_TIMEOUT_NODE
     UINT timeoutType;
     RK_TICK timeout;
     RK_TICK dtick;
-    UINT waitInfo;    /* object-specific wake context */
+    UINTPTR waitInfo;    /* object-specific wake context: tag or address */
 } K_ALIGN(4);
 
 struct RK_STRUCT_LIST_NODE
@@ -105,7 +105,6 @@ struct  RK_OBJ_TCB
     RK_TASK_EVENT flagsCurr; /* events signalled to this task */
     RK_OPTION flagsOpt;  /* a task expects ANY or ALL of */
     RK_TASK_EVENT flagsReq;  /* the events set here */
-
 
 #if (RK_CONF_MESG_QUEUE == ON)
     VOID *mesgQueueRecvBufPtr;
@@ -261,6 +260,15 @@ struct RK_OBJ_MESG_QUEUE
 #endif
 } K_ALIGN(4);
 #endif /* RK_CONF_MESG_QUEUE */
+
+#if (RK_CONF_EXCHG == ON)
+struct RK_OBJ_EXCHANGE
+{
+    RK_OBJ_ID objID;
+    VOID *mailPtr;
+    struct RK_STRUCT_LIST waitingReceivers;
+} K_ALIGN(4);
+#endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
 struct RK_OBJ_BROADCAST_MESG

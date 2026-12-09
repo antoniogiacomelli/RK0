@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -567,7 +567,8 @@ static RK_PRIO kTaskCalcEffectivePrio_(RK_TCB *const taskPtr)
 }
 
 static RK_BOOL kTaskApplyEffectivePrio_(RK_TCB *const tcbPtr,
-                                        RK_PRIO const newPrio)
+                                        RK_PRIO const newPrio,
+                                        RK_TCB *const actorPtr)
 {
     if (tcbPtr->priority == newPrio)
     {
@@ -584,7 +585,7 @@ static RK_BOOL kTaskApplyEffectivePrio_(RK_TCB *const tcbPtr,
         K_ASSERT(err == RK_ERR_SUCCESS);
 
         tcbPtr->priority = newPrio;
-        kTraceRecordTaskPrio(tcbPtr, oldPrio, newPrio);
+        kTraceRecordTaskPrioFrom(tcbPtr, oldPrio, newPrio, actorPtr);
 
         err = kTCBQEnq(&RK_gReadyQueue[tcbPtr->priority], tcbPtr);
         K_ASSERT(err == RK_ERR_SUCCESS);
@@ -601,7 +602,7 @@ static RK_BOOL kTaskApplyEffectivePrio_(RK_TCB *const tcbPtr,
         K_ASSERT(err == RK_ERR_SUCCESS);
 
         tcbPtr->priority = newPrio;
-        kTraceRecordTaskPrio(tcbPtr, oldPrio, newPrio);
+        kTraceRecordTaskPrioFrom(tcbPtr, oldPrio, newPrio, actorPtr);
 
         err = kWaitQEnqByPrio(waitQueuePtr, tcbPtr);
         K_ASSERT(err == RK_ERR_SUCCESS);
@@ -610,7 +611,7 @@ static RK_BOOL kTaskApplyEffectivePrio_(RK_TCB *const tcbPtr,
     {
         /* FIFO waiters keep their position when their effective priority changes. */
         tcbPtr->priority = newPrio;
-        kTraceRecordTaskPrio(tcbPtr, oldPrio, newPrio);
+        kTraceRecordTaskPrioFrom(tcbPtr, oldPrio, newPrio, actorPtr);
         if ((tcbPtr->status == RK_RUNNING) && (RK_gRunPtr != NULL))
         {
             kReschedRunning();
@@ -632,13 +633,14 @@ RK_BOOL kTaskRaiseEffectivePrio(RK_TCB *const tcbPtr,
     RK_CR_ENTER
 
     RK_PRIO const newPrio = kTaskMinPrio_(tcbPtr->priority, priority);
-    RK_BOOL const changed = kTaskApplyEffectivePrio_(tcbPtr, newPrio);
+    RK_BOOL const changed = kTaskApplyEffectivePrio_(tcbPtr, newPrio, RK_gRunPtr);
 
     RK_CR_EXIT
     return (changed);
 }
 
-RK_BOOL kTaskUpdateEffectivePrio(RK_TCB *const tcbPtr)
+static RK_BOOL kTaskUpdateEffectivePrioFrom_(RK_TCB *const tcbPtr,
+                                             RK_TCB *const actorPtr)
 {
     if ((tcbPtr == NULL) || (tcbPtr->init != RK_TRUE))
     {
@@ -649,19 +651,30 @@ RK_BOOL kTaskUpdateEffectivePrio(RK_TCB *const tcbPtr)
     RK_CR_ENTER
 
     RK_PRIO const newPrio = kTaskCalcEffectivePrio_(tcbPtr);
-    RK_BOOL const changed = kTaskApplyEffectivePrio_(tcbPtr, newPrio);
+    RK_BOOL const changed = kTaskApplyEffectivePrio_(tcbPtr, newPrio, actorPtr);
 
     RK_CR_EXIT
     return (changed);
 }
 
+RK_BOOL kTaskUpdateEffectivePrio(RK_TCB *const tcbPtr)
+{
+    return (kTaskUpdateEffectivePrioFrom_(tcbPtr, RK_gRunPtr));
+}
+
 VOID kTaskUpdateEffectivePrioChain(RK_TCB *const tcbPtr)
+{
+    kTaskUpdateEffectivePrioChainFrom(tcbPtr, RK_gRunPtr);
+}
+
+VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const tcbPtr,
+                                       RK_TCB *const actorPtr)
 {
     RK_TCB *currTcbPtr = tcbPtr;
 
     while (currTcbPtr != NULL)
     {
-        RK_BOOL const changed = kTaskUpdateEffectivePrio(currTcbPtr);
+        RK_BOOL const changed = kTaskUpdateEffectivePrioFrom_(currTcbPtr, actorPtr);
         if (changed == RK_FALSE)
         {
             break;
@@ -979,6 +992,11 @@ static RK_BOOL kTaskReferencedByAsynchMesg_(RK_TCB const *taskPtr)
 static RK_BOOL kTaskHasDependents_(RK_TCB const *taskPtr)
 {
     (VOID)taskPtr;
+
+#if (RK_CONF_EXCHG == ON)
+    if (taskPtr->timeoutNode.waitInfo == RK_EXCHG_DELIVERED)
+        return (RK_TRUE);
+#endif
 
 #if (RK_CONF_SYNCH_MESG == ON)
     /* Server bindings and pending transactions retain the task identity. */
@@ -1354,7 +1372,7 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
             *taskHandlePtr = NULL;
         }
 
-        taskPtr->status = RK_PENDING; /* pending deferred termination */
+        taskPtr->status = RK_TASK_TERMINATING;
         kPendCtxSwtch();
         RK_CR_EXIT
         return (RK_ERR_SUCCESS);
@@ -1375,6 +1393,18 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
         case RK_SLEEPING_RELEASE:
         case RK_SLEEPING_UNTIL:
         case RK_SLEEPING_EV_FLAG:
+#if (RK_CONF_EXCHG == ON)
+        case RK_PENDING_MAIL:
+            if (taskPtr->status == RK_PENDING_MAIL)
+            {
+                RK_ERR const err = kWaitQRemove(taskPtr->waitingQueuePtr, taskPtr);
+                if (err != RK_ERR_SUCCESS)
+                {
+                    RK_CR_EXIT
+                    return (err);
+                }
+            }
+#endif
             if (kTimeoutNodeIsArmed(&taskPtr->timeoutNode) == RK_TRUE)
             {
                 RK_ERR err = kRemoveTimeoutNode(&taskPtr->timeoutNode);
@@ -1386,7 +1416,7 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
             }
             break;
 
-        case RK_PENDING: /* deferred self-termination path */
+        case RK_TASK_TERMINATING:
         case RK_SELF_SUSPENDED:
             break;
 

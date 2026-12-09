@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.92.0                                                          */
+/** VERSION: V0.93.0                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -30,15 +30,16 @@ MICROBIT (BBC Cortex-M0), and for the supported STM32 USART2 consoles.
 */
 
 #if ((RK_CONF_TRACE == ON) &&                                                \
-     (defined(QEMU_MACHINE_LM3S6965EVB) || defined(QEMU_MACHINE_MICROBIT)))
+     (defined(QEMU_MACHINE_LM3S6965EVB) || defined(QEMU_MACHINE_MICROBIT) ||  \
+      defined(STM32F103xB) || defined(RK_MCU_F103RB)))
 #if defined(QEMU_MACHINE_MICROBIT)
 #define TRACE_UART_RX_BUF_SIZE 32U
 #else
 #define TRACE_UART_RX_BUF_SIZE 64U
 #endif
 #define TRACE_UART_RX_BUF_MASK (TRACE_UART_RX_BUF_SIZE - 1U)
-#define NVIC_ISER0 (*(volatile unsigned long *)0xE000E100UL)
-#define NVIC_ICPR0 (*(volatile unsigned long *)0xE000E280UL)
+#define NVIC_ISER ((volatile unsigned long *)0xE000E100UL)
+#define NVIC_ICPR ((volatile unsigned long *)0xE000E280UL)
 
 static volatile unsigned traceUartRxHead;
 static volatile unsigned traceUartRxTail;
@@ -76,8 +77,10 @@ static int traceUartRxPop_(char *const chPtr)
 
 static void traceUartNvicEnable_(unsigned const irqNum)
 {
-    NVIC_ICPR0 = (1UL << irqNum);
-    NVIC_ISER0 = (1UL << irqNum);
+    unsigned const bank = irqNum / 32U;
+    unsigned long const mask = 1UL << (irqNum % 32U);
+    NVIC_ICPR[bank] = mask;
+    NVIC_ISER[bank] = mask;
 }
 #endif
 
@@ -117,12 +120,15 @@ static void uart_init_once(void)
     (*(volatile unsigned long *)(STM32F103_USART2_BASE + 0x10UL))
 #define STM32F103_USART2_CR3                                                 \
     (*(volatile unsigned long *)(STM32F103_USART2_BASE + 0x14UL))
+#define STM32F103_USART_SR_ORE (1UL << 3)
 #define STM32F103_USART_SR_RXNE (1UL << 5)
 #define STM32F103_USART_SR_TXE (1UL << 7)
 #define STM32F103_USART_CR1_RE (1UL << 2)
 #define STM32F103_USART_CR1_TE (1UL << 3)
+#define STM32F103_USART_CR1_RXNEIE (1UL << 5)
 #define STM32F103_USART_CR1_UE (1UL << 13)
 #define STM32F103_USART2_BAUD (115200UL)
+#define STM32F103_USART2_IRQN 38U
 
 #define STM32F103_RCC_BASE (0x40021000UL)
 #define STM32F103_RCC_CFGR                                                   \
@@ -514,19 +520,29 @@ int kTraceUartGetc(char *chPtr)
         return (0);
     }
 
-    stm32f103rb_uart_init_once();
-    if ((STM32F103_USART2_SR & STM32F103_USART_SR_RXNE) == 0UL)
-    {
-        return (0);
-    }
-
-    *chPtr = (char)(STM32F103_USART2_DR & 0xFFUL);
-    return (1);
+    return traceUartRxPop_(chPtr);
 }
 
 void kTraceUartRxEnable(void)
 {
     stm32f103rb_uart_init_once();
+    STM32F103_USART2_CR1 |= STM32F103_USART_CR1_RXNEIE;
+    traceUartNvicEnable_(STM32F103_USART2_IRQN);
+}
+
+void USART2_IRQHandler(void)
+{
+    unsigned long const status = STM32F103_USART2_SR;
+    if ((status & (STM32F103_USART_SR_RXNE | STM32F103_USART_SR_ORE)) != 0UL)
+    {
+        /* The status read followed by a data read clears an overrun. */
+        char const ch = (char)(STM32F103_USART2_DR & 0xFFUL);
+        if ((status & STM32F103_USART_SR_RXNE) != 0UL)
+        {
+            traceUartRxPush_(ch);
+            kTraceInputSignalFromISR();
+        }
+    }
 }
 #elif defined(STM32F401xE) || defined(RK_MCU_F401RE)
 int kTraceUartGetc(char *chPtr)
@@ -583,6 +599,24 @@ void kTraceUartRxEnable(void)
 {
 }
 #endif
+
+void kTraceUartWriteReply(char const *ptr, UINT len)
+{
+    /* A frame carries one piece of command output. Keep it contiguous on UART. */
+    RK_CR_AREA
+    RK_CR_ENTER
+    kPutc((char)RK_TRACE_CONSOLE_TAG);
+    kPutc('K');
+    kPutc('T');
+    kPutc('R');
+    kPutc((char)(len & 0xFFU));
+    kPutc((char)(len >> 8U));
+    for (UINT i = 0U; i < len; ++i)
+    {
+        kPutc(ptr[i]);
+    }
+    RK_CR_EXIT
+}
 #endif /* RK_CONF_TRACE */
 
 int _write(int file, char const *ptr, int len)
