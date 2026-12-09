@@ -142,50 +142,6 @@ static inline RK_ERR kInitStack_(UINT *const stackBufPtr, UINT const stackSize,
 }
 
 
-/**
- * @brief Core-internal single-word compare-exchange.
- *
- * Atomically changes *ptr from oldValue to newValue. Returns RK_TRUE only when
- * the store happened.
- */
-RK_FORCE_INLINE
-static inline RK_BOOL kCoreAtomicCompareExchange_(volatile UINT *const ptr,
-                                                  UINT const oldValue,
-                                                  UINT const newValue)
-{
-    UINT loaded;
-    UINT status;
-    if (ptr == NULL)
-    {
-        #if (RK_CONF_ERR_CHECK == ON)
-        RK_ABORT
-        #endif
-    }
-    RK_DMB
-    do
-    {
-        status = 1U;
-        RK_ASM volatile(
-            "ldrex %[loaded], [%[addr]]       \n"
-            "cmp   %[loaded], %[oldValue]     \n"
-            "bne   1f                         \n"
-            "strex %[status], %[newValue], [%[addr]]\n"
-            "1:                               \n"
-            : [loaded] "=&r"(loaded), [status] "+r"(status)
-            : [addr] "r"(ptr), [oldValue] "r"(oldValue),
-              [newValue] "r"(newValue)
-            : "cc", "memory");
-
-        if (loaded != oldValue)
-        {
-            RK_ASM volatile("CLREX" ::: "memory");
-            return (RK_FALSE);
-        }
-    } while (status != 0U);
-
-    RK_DMB
-    return (RK_TRUE);
-}
 
 
 #ifdef __cplusplus
