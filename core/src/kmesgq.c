@@ -163,31 +163,24 @@ static RK_BOOL kMesgQueueSenderEligible_(RK_MESG_QUEUE const *const kobj,
 static RK_ERR kMesgQueueDeqNormalReceiver_(RK_MESG_QUEUE *const kobj,
                                            RK_TCB **const recvTaskPPtr)
 {
-    RK_NODE *nodePtr = NULL;
-
     if ((kobj == NULL) || (recvTaskPPtr == NULL))
     {
         return (RK_ERR_OBJ_NULL);
     }
 
-    nodePtr = kobj->waitingReceivers.listDummy.nextPtr;
-    while (nodePtr != &kobj->waitingReceivers.listDummy)
+    if (kobj->waitingReceivers.size == 0U)
     {
-        RK_TCB *taskPtr = K_GET_TCB_ADDR(nodePtr);
-        {
-            RK_ERR err = kWaitQRemove(&kobj->waitingReceivers, taskPtr);
-            if (err == RK_ERR_SUCCESS)
-            {
-                taskPtr->timeoutNode.waitInfo = RK_MESGQ_RECV_WAIT_NORMAL;
-                *recvTaskPPtr = taskPtr;
-            }
-            return (err);
-        }
-        nodePtr = nodePtr->nextPtr;
+        *recvTaskPPtr = NULL;
+        return (RK_ERR_EMPTY_WAITING_QUEUE);
     }
 
-    *recvTaskPPtr = NULL;
-    return (RK_ERR_EMPTY_WAITING_QUEUE);
+    RK_ERR const err = kWaitQDeq(&kobj->waitingReceivers, recvTaskPPtr);
+    if (err == RK_ERR_SUCCESS)
+    {
+        (*recvTaskPPtr)->timeoutNode.waitInfo = RK_MESGQ_RECV_WAIT_NORMAL;
+    }
+
+    return (err);
 }
 
 
