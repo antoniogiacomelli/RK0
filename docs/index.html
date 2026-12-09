@@ -5,9 +5,9 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.92.0 | DocBook: 0920.0.0.5">
+<meta name="author" content="System: V0.93.0 | DocBook: 0930.0.0.1">
+<a href="https://doi.org/10.5281/zenodo.24819312"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24819312.svg" alt="DOI"></a>
 <title>RK0: The Real-Time Kernel '0'</title>
-<a href="https://doi.org/10.5281/zenodo.24819243"><img src="https://zenodo.org/badge/github/954389533.svg" alt="DOI"></a>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
 /*! Asciidoctor default stylesheet | MIT License | https://asciidoctor.org */
@@ -444,7 +444,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <div id="header">
 <h1>RK0: The Real-Time Kernel '0'</h1>
 <div class="details">
-<span id="author" class="author">System: V0.92.0 | DocBook: 0920.0.0.5</span><br>
+<span id="author" class="author">System: V0.93.0 | DocBook: 0930.0.0.1</span><br>
 </div>
 <div id="toc" class="toc2">
 <div id="toctitle">Table of Contents</div>
@@ -558,52 +558,63 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </li>
 <li><a href="#message_based_itc_message_passing">9.2. Message-based ITC (Message Passing)</a>
 <ul class="sectlevel3">
-<li><a href="#message_passing_taxonomy">9.2.1. Message Passing Taxonomy</a></li>
-<li><a href="#message_queue">9.2.2. Public Message Queue</a>
+<li><a href="#message_passing_taxonomy">9.2.1. Message Passing Taxonomy</a>
 <ul class="sectlevel4">
-<li><a href="#size_of_a_message">9.2.2.1. Size of a Message</a></li>
-<li><a href="#usual_operations">9.2.2.2. Usual Operations:</a></li>
-<li><a href="#message_queue_as_mailbox">9.2.2.3. Message queue as MailBox</a>
-<ul class="sectlevel5">
-<li><a href="#overwrite_mailbox">9.2.2.3.1. Overwrite Mailbox</a></li>
+<li><a href="#synchronous_vs_asynchronous_message_passing">9.2.1.1. Synchronous vs Asynchronous Message Passing</a></li>
 </ul>
 </li>
-<li><a href="#send_to_front_jam">9.2.2.4. Send to Front (Jam)</a></li>
-<li><a href="#notify_callback">9.2.2.5. Notify callback</a></li>
-<li><a href="#usage_examples">9.2.2.6. Usage Examples</a>
-<ul class="sectlevel5">
-<li><a href="#queue_select_using_notify_callback">9.2.2.6.1. Queue Select using Notify Callback</a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li><a href="#broadcast_mesg">9.2.3. Broadcast Messenger</a>
+<li><a href="#capacity_and_size_of_a_message">9.2.2. Capacity and Size of a Message</a></li>
+<li><a href="#exchange_mailbox">9.2.3. Exchange Mailbox</a>
 <ul class="sectlevel4">
-<li><a href="#priority_ceilings">9.2.3.1. Priority ceilings</a></li>
-<li><a href="#query_and_dynamic_lifetime">9.2.3.2. Query and dynamic lifetime</a></li>
+<li><a href="#a_lightweight_fifo">9.2.3.1. A Lightweight FIFO</a></li>
+<li><a href="#send_receive_with_one_message_buffer">9.2.3.2. Send-receive with one message buffer</a></li>
 </ul>
 </li>
-<li><a href="#task_to_task_message_passing">9.2.4. Task-to-task Message Passing</a>
+<li><a href="#message_queue">9.2.4. Public Message Queue</a>
 <ul class="sectlevel4">
-<li><a href="#channel_binding_and_lifetime">9.2.4.1. Channels</a>
+<li><a href="#size_of_a_message">9.2.4.1. Size of a Message</a></li>
+<li><a href="#usual_operations">9.2.4.2. Usual Operations:</a></li>
+<li><a href="#message_queue_as_mailbox">9.2.4.3. Message queue as MailBox</a>
 <ul class="sectlevel5">
-<li><a href="#synchronous_rendezvous">9.2.4.1.1. Synchronous Send (Rendezvous)</a></li>
-<li><a href="#invocation_extended_rendezvous">9.2.4.1.2. Invocation (Extended Rendezvous)</a></li>
+<li><a href="#overwrite_mailbox">9.2.4.3.1. Overwrite Mailbox</a></li>
 </ul>
 </li>
-<li><a href="#asynchronous_direct_message">9.2.4.2. Asynchronous Named Message-Passing</a>
+<li><a href="#send_to_front_jam">9.2.4.4. Send to Front (Jam)</a></li>
+<li><a href="#notify_callback">9.2.4.5. Notify callback</a></li>
+<li><a href="#usage_examples">9.2.4.6. Usage Examples</a>
 <ul class="sectlevel5">
-<li><a href="#immediate_priority_ceiling">9.2.4.2.1. Immediate Priority Ceiling</a></li>
+<li><a href="#queue_select_using_notify_callback">9.2.4.6.1. Queue Select using Notify Callback</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li><a href="#mrm">9.2.5. Most-Recent Message Protocol (MRM)</a>
+<li><a href="#broadcast_mesg">9.2.5. Broadcast Messenger</a>
 <ul class="sectlevel4">
-<li><a href="#functional_description">9.2.5.1. Functional Description</a></li>
-<li><a href="#mrm_control_block_configuration">9.2.5.2. MRM Control Block Configuration</a></li>
-<li><a href="#usage_example_immediate_state_transfer_car_speed">9.2.5.3. Usage Example: Immediate state transfer (Car Speed)</a></li>
-<li><a href="#usage_example_cascaded_robot_servo_loop">9.2.5.4. Usage Example: Cascaded Robot Servo Loop</a></li>
+<li><a href="#priority_ceilings">9.2.5.1. Priority ceilings</a></li>
+<li><a href="#query_and_dynamic_lifetime">9.2.5.2. Query and dynamic lifetime</a></li>
+</ul>
+</li>
+<li><a href="#task_to_task_message_passing">9.2.6. Task-to-task Message Passing</a>
+<ul class="sectlevel4">
+<li><a href="#channel_binding_and_lifetime">9.2.6.1. Channels</a>
+<ul class="sectlevel5">
+<li><a href="#synchronous_rendezvous">9.2.6.1.1. Synchronous Send (Rendezvous)</a></li>
+<li><a href="#invocation_extended_rendezvous">9.2.6.1.2. Invocation (Extended Rendezvous)</a></li>
+</ul>
+</li>
+<li><a href="#asynchronous_direct_message">9.2.6.2. Asynchronous Named Message-Passing</a>
+<ul class="sectlevel5">
+<li><a href="#immediate_priority_ceiling">9.2.6.2.1. Immediate Priority Ceiling</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a href="#mrm">9.2.7. Most-Recent Message Protocol (MRM)</a>
+<ul class="sectlevel4">
+<li><a href="#functional_description">9.2.7.1. Functional Description</a></li>
+<li><a href="#mrm_control_block_configuration">9.2.7.2. MRM Control Block Configuration</a></li>
+<li><a href="#usage_example_immediate_state_transfer_car_speed">9.2.7.3. Usage Example: Immediate state transfer (Car Speed)</a></li>
+<li><a href="#usage_example_cascaded_robot_servo_loop">9.2.7.4. Usage Example: Cascaded Robot Servo Loop</a></li>
 </ul>
 </li>
 </ul>
@@ -2480,22 +2491,22 @@ VOID PutItem(ITEM_t const * const insertItemPtr)
     RK_ERR err = -1;
 
     /* wait for room */
-    err = kSemaphorePend(&amp;slotSema, RK_WAIT_FOREVER);
+    err = kSemaP(&amp;slotSema, RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* wait for availability */
-    err = kSemaphorePend(&amp;mutexSema,  RK_WAIT_FOREVER);
+    err = kSemaP(&amp;mutexSema,  RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
     buf[putIdx] = *insertItemPtr;
     putIdx += 1U;
     putIdx %= BUFSIZ;
 
     /* signal availability */
-    err = kSemaphorePost(&amp;mutexSema);
+    err = kSemaV(&amp;mutexSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* signal item */
-    err = kSemaphorePost(&amp;itemSema);
+    err = kSemaV(&amp;itemSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 }
 
@@ -2504,11 +2515,11 @@ VOID PutItem(ITEM_t const * const insertItemPtr)
 {
     RK_ERR err = -1;
     /* wait for an item */
-    err = kSemaphorePend(&amp;itemSema, RK_WAIT_FOREVER);
+    err = kSemaP(&amp;itemSema, RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* wait for availability */
-    err = kSemaphorePend(&amp;mutexSema,  RK_WAIT_FOREVER);
+    err = kSemaP(&amp;mutexSema,  RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     *extractItemPtr = buf[getIdx];
@@ -2516,11 +2527,11 @@ VOID PutItem(ITEM_t const * const insertItemPtr)
     getIdx %= BUFSIZ;
 
     /* signal availability */
-    err = kSemaphorePost(&amp;mutexSema);
+    err = kSemaV(&amp;mutexSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* signal room */
-    err = kSemaphorePost(&amp;slotSema);
+    err = kSemaV(&amp;slotSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 }</code></pre>
 </div>
@@ -3910,7 +3921,7 @@ provides coordination plus information exchange altogether.</p>
 </div>
 <div class="paragraph">
 <p>Coordinating the access to a memory region using signal-based mechanisms is
-not the same as <em>Message Passing</em>, even if it can behave 'as if it was'.</p>
+not the same as <em>Message Passing</em>, even if it can behave 'as if'.</p>
 </div>
 <div class="admonitionblock note">
 <table>
@@ -3935,21 +3946,36 @@ and Message <em>is not a detail</em>.
 other part, directly (the task name) or indirectly (an object name); and
 if they are <em>blocking</em> or <em>non-blocking</em>&#8201;&#8212;&#8201;for <code>send</code> and <code>recv</code> operations.</p>
 </div>
+<div class="sect4">
+<h5 id="synchronous_vs_asynchronous_message_passing">9.2.1.1. Synchronous vs Asynchronous Message Passing</h5>
 <div class="paragraph">
-<p>Without further claims, in <em>RK0</em> we never <em>classify</em>
-a buffered messsage passing, despite blocking or non-blocking
-operations as <em>Synchronous</em>.</p>
+<p>Without further claims, in <em>RK0</em> a message-passing is considered synchronous
+when the sender is <em>blocked</em> until the receiver has <em>consumed</em> the <em>deposited</em>
+message. This is different from part of the literature that considers a message-
+passing to be synchronous if the sender can <em>eventually</em> block, if the receiver
+is not able to consume at the rate of the producer. In RK0, the <em>eventually</em>
+blocking is a property of the <em>buffered</em> message-passing,
+and it is not considered synchronous, because by the time the receiver is able
+to consume, it will be reading a message that might has been deposited a long
+time before.</p>
 </div>
 <div class="paragraph">
-<p><em>Synchronous</em> means <em>Rendezvous</em>: the sender waits for message to be consumed.
-Or <em>Extended Rendezvous</em>&#8201;&#8212;&#8201;the sender waits for a reply from the receiver,
-that by its turn wait for the reply to be retrieved.</p>
+<p><em>Synchronous</em> thus is logically a zero-buffer, or <em>Rendezvous</em>:
+the sender waits for message to be consumed. The receiver knows that the sender
+has not processed anything further until it grabs the message.</p>
 </div>
 <div class="paragraph">
-<p>We could say that a message sent to a blocked receiver (on an empty buffer )
-behaves as
-synchronous if the mechanism by-pass the buffering and deliver it directly
-to receiver&#8217;s storage. But the general classification here is:</p>
+<p>An <em>Extended Rendezvous</em>&#8201;&#8212;&#8201;is like two synchronous messages,
+one from the sender to the receiver, and another from the receiver to the sender.
+Whoever deposits the message waits for the other to consume it.</p>
+</div>
+<div class="paragraph">
+<p>In practice, whenever a receiver is faster than a producer and the consumer is
+always blocked waiting for a message, the message-passing <em>happens to be
+synchronous</em>, but it is not a property of the mechanism itself.</p>
+</div>
+<div class="paragraph">
+<p>So, in RK0, we can say that:</p>
 </div>
 <div class="ulist">
 <ul>
@@ -3959,11 +3985,268 @@ to receiver&#8217;s storage. But the general classification here is:</p>
 <li>
 <p>Unbuffered, or zero-buffer is Synchronous</p>
 </li>
+<li>
+<p>Messages that are an address, need to have its lifecycle managed by
+the application.</p>
+</li>
 </ul>
 </div>
 </div>
+</div>
 <div class="sect3">
-<h4 id="message_queue">9.2.2. Public Message Queue</h4>
+<h4 id="capacity_and_size_of_a_message">9.2.2. Capacity and Size of a Message</h4>
+<div class="paragraph">
+<p>A Message Queue has a capacity of <code><em>C</em> = N x S</code>, where <code>N</code> is the number
+of messages and S is the size of each message in words.</p>
+</div>
+<div class="paragraph">
+<p>A <em>Mailbox</em> is a message queue with N=1. A message queue with N=1 is a Mailbox.
+The <em>Exchange</em> kernel object, is the classic RTOS mailbox: <code>C=1x1</code> word.
+Application is responsible for managing lifetime of the payload and
+the format of the message.
+The <em>Exchange</em> is an option for a <em>public</em> message passing mechanism, (there is
+no ownership), and can be considered when a Message Queue is too expensive, or
+when it is enough. Enabling both is not reasonable.</p>
+</div>
+</div>
+<div class="sect3">
+<h4 id="exchange_mailbox">9.2.3. Exchange Mailbox</h4>
+<div class="paragraph">
+<p>The Exchange has three operations: <em>post</em>, <em>overwrite</em> and <em>pend</em>. It is enough
+or it is limited.</p>
+</div>
+<div class="paragraph">
+<p><code>kExchangePost()</code> delivers to the highest-priority waiting receiver, FIFO
+among equals. When the wait queue is empty, the reference goes in the slot.
+A full slot gives <code>RK_ERR_BUFFER_FULL</code>. <code>kExchangeOverwrite()</code> can replace
+the slot and returns the displaced reference.
+If a task is pending on an empty Exchange,
+reference into the waiting <code>kExchangePend()</code> call&#8217;s stack frame. The shared
+slot stays available for the next post.
+Both posting operations are nonblocking. Receives support <code>RK_NO_WAIT</code>, a
+finite timeout, and <code>RK_WAIT_FOREVER</code>. ISR callers can post and overwrite.
+An ISR can also receive with <code>RK_NO_WAIT</code>.</p>
+</div>
+<div class="paragraph">
+<p>An application can dedicate an Exchange to one receiver and use it as that
+task&#8217;s mailbox. In this case accessing to the Exchange benefits from a Mutex
+with ceiling.
+The slot carries a reference to application-owned storage.
+That said, functionally, having both enabled is a waste of memory and code size.</p>
+</div>
+<div class="paragraph">
+<p>The regular usage cases for the <code>EXCHANGE MAILBOX</code> are straightforward.</p>
+</div>
+<div class="paragraph">
+<p>The philosopher said a man is a man and its circunstamces.
+Below
+we show cases when <em>pragmatism</em> beats purism, since the RAM couldn&#8217;t
+care less about the <em>RK0 Communication Model</em>.</p>
+</div>
+<div class="sect4">
+<h5 id="a_lightweight_fifo">9.2.3.1. A Lightweight FIFO</h5>
+<div class="paragraph">
+<p>Use a memory partition for message blocks and link the occupied blocks in an
+application-owned FIFO. The producer posts the FIFO&#8217;s address when it appends
+the first block to an empty FIFO. The receiver detaches the pending burst under
+the scheduler lock, then drains it outside the lock while a new batch can form.</p>
+</div>
+<div class="paragraph">
+<p>This example uses one producer and one receiver in task context. Call
+<code>FifoInit()</code> before starting either task. The producer calls <code>FifoSend()</code>
+for each value and runs at higher priority so it can fill the pool. The
+receiver calls <code>FifoDrain()</code> in a loop, passing the producer&#8217;s task handle
+and a function that consumes one value.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">#include &lt;kapi.h&gt;
+
+#define N_BLOCKS 4U
+#define FIFO_DRAINED RK_EVENT_1
+
+struct fifoItem
+{
+    VOID *nextPtr; /* The partition uses this field while the block is free. */
+    ULONG value;
+};
+
+struct fifo
+{
+    struct fifoItem *headPtr;
+    struct fifoItem *tailPtr;
+};
+
+typedef struct fifo FIFO_t;
+typedef struct fifoItem ITEM_t;
+
+static RK_EXCHANGE mailbox;
+static RK_MEM_PARTITION pool;
+static ITEM_t storage[N_BLOCKS] K_ALIGN(4);
+static FIFO_t pending;
+
+
+VOID FifoInit(VOID)
+{
+   kMemPartitionInit(&amp;pool, storage, sizeof(storage[0]), N_BLOCKS);
+   kExchangeInit(&amp;mailbox, NULL);
+}
+
+VOID FifoSend(ULONG const value)
+{
+    ITEM_t *itemPtr;
+    while ((itemPtr = kMemPartitionAlloc(&amp;pool)) == NULL)
+        kEventGet(FIFO_DRAINED, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER);
+
+    itemPtr-&gt;value = value;
+    itemPtr-&gt;nextPtr = NULL;
+
+    kSchLock();
+    RK_BOOL const wasEmpty = (pending.head == NULL);
+    if (wasEmpty)
+    {
+        pending.head = itemPtr;
+    }
+    else
+    {
+        pending.tail-&gt;nextPtr = itemPtr;
+        pending.tail = itemPtr;
+    }
+    /* One mailbox reference announces the whole pending batch. */
+    RK_ERR const err = wasEmpty ? kExchangePost(&amp;mailbox, &amp;pending)
+                                : RK_ERR_SUCCESS;
+    kSchUnlock();
+ }
+
+VOID FifoDrain(RK_TASK_HANDLE producer, VOID (*consume)(ULONG))
+{
+    VOID *reference = NULL;
+    kExchangePend(&amp;mailbox, &amp;reference, RK_WAIT_FOREVER));
+    FIFO_t *queuePtr = reference;
+
+    kSchLock();
+    ITEM_t *itemPtr = queuePtr-&gt;headPtr;
+    queuePtr-&gt;headPtr = NULL;
+    queuePtr-&gt;tailPtr = NULL;
+    kSchUnlock();
+
+    while (itemPtr != NULL)
+    {
+        ITEM_t *nextPtr = itemPtr-&gt;nextPtr;
+        consume(itemPtr-&gt;value);
+        kMemPartitionFree(&amp;pool, itemPtr);
+        itemPtr = nextPtr;
+    }
+    kEventSet(producer, FIFO_DRAINED);
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The pool bounds the backlog. The event wakes the producer after the whole
+batch has been returned. To wake it as soon as a block becomes free, use a
+counting semaphore initialised with <code>kSemaphoreInit(&amp;freeBlocks, N_BLOCKS,
+N_BLOCKS, RK_WAIT_FIFO)</code>. Replace the allocation loop with
+<code>kSemaP(&amp;freeBlocks, RK_WAIT_FOREVER)</code> followed by one allocation.
+In <code>FifoDrain()</code>, post <code>kSemaV(&amp;freeBlocks)</code> after each successful
+<code>kMemPartitionFree()</code> and omit the <code>FIFO_DRAINED</code> event.</p>
+</div>
+</div>
+<div class="sect4">
+<h5 id="send_receive_with_one_message_buffer">9.2.3.2. Send-receive with one message buffer</h5>
+<div class="paragraph">
+<p>One client and one server can share a single Exchange and pass the same
+<code>struct mesg</code> buffer in both directions. The client posts the request and
+sets <code>REQUEST_READY</code> on the server. The server receives the request, changes
+the active union member to the response pointer, and posts the same reference
+back before setting <code>REPLY_READY</code> on the client.</p>
+</div>
+<div class="paragraph">
+<p>Each task waits for its event before receiving. The sender posts before
+signalling, so the receiver can use <code>RK_NO_WAIT</code> to take the reference. This
+ordering prevents either task from taking its own post. With dummy messages,
+you are simply creating a rendezvous.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">#include &lt;kapi.h&gt;
+
+#define REQUEST_READY RK_EVENT_1
+#define REPLY_READY RK_EVENT_2
+
+struct request;
+struct response;
+
+struct mesg
+{
+    union payload
+    {
+        struct request *req;
+        struct response *resp;
+    } payload;
+};
+
+static RK_EXCHANGE mailbox;
+static struct mesg message;
+
+static void RequestReplyCheck(RK_ERR err)
+{
+    if (err != RK_ERR_SUCCESS)
+    {
+        kErrHandler(RK_FAULT_APP_CRASH);
+        for (;;) { RK_NOP }
+    }
+}
+
+void RequestReplyInit(void)
+{
+    RequestReplyCheck(kExchangeInit(&amp;mailbox, NULL));
+}
+
+struct response *SendRequest(RK_TASK_HANDLE server, struct request *request)
+{
+    message.payload.req = request;
+    RequestReplyCheck(kExchangePost(&amp;mailbox, &amp;message));
+    RequestReplyCheck(kEventSet(server, REQUEST_READY));
+
+    RequestReplyCheck(kEventGet(REPLY_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
+    VOID *reference = NULL;
+    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;reference, RK_NO_WAIT));
+    struct mesg *reply = reference;
+    return (reply-&gt;payload.resp);
+}
+
+void ServeRequest(RK_TASK_HANDLE client,
+                  struct response *(*handleRequest)(struct request *))
+{
+    RequestReplyCheck(kEventGet(REQUEST_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
+    VOID *reference = NULL;
+    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;reference, RK_NO_WAIT));
+
+    struct mesg *msg = reference;
+    struct response *response = handleRequest(msg-&gt;payload.req);
+    msg-&gt;payload.resp = response;
+    RequestReplyCheck(kExchangePost(&amp;mailbox, msg));
+    RequestReplyCheck(kEventSet(client, REPLY_READY));
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Call <code>RequestReplyInit()</code> before starting the tasks. The server calls
+<code>ServeRequest()</code> in a loop with an application-supplied request handler. The
+client calls <code>SendRequest()</code> and consumes the response before starting the
+next request. The protocol allows one request in flight.</p>
+</div>
+<div class="paragraph">
+<p>Keep the pointed-to request valid until the server finishes reading it and
+the response valid until the client finishes reading it. If the client uses a
+finite event wait, a timeout can leave the request queued or in progress.
+Collect the late reply or complete a cancellation that reclaims the buffer
+before reusing it.</p>
+</div>
+</div>
+</div>
+<div class="sect3">
+<h4 id="message_queue">9.2.4. Public Message Queue</h4>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
 <col style="width: 100%;">
@@ -4025,7 +4308,7 @@ to receiver&#8217;s storage. But the general classification here is:</p>
 <p>Rule of thumb: long-term throughput equals the slowest stage; buffers only absorb short-term mismatch and jitter.</p>
 </div>
 <div class="sect4">
-<h5 id="size_of_a_message">9.2.2.1. Size of a Message</h5>
+<h5 id="size_of_a_message">9.2.4.1. Size of a Message</h5>
 <div class="paragraph">
 <p>Each declared queue has a <em>fixed message-size</em> at initialisation, and can assume 1, 2, 4 or 8 WORDs (4, 8, 16, 32 BYTEs). This constraint is intentional. Word-aligned copies are faster, predictable and safer for type casting.</p>
 </div>
@@ -4034,7 +4317,7 @@ to receiver&#8217;s storage. But the general classification here is:</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="usual_operations">9.2.2.2. Usual Operations:</h5>
+<h5 id="usual_operations">9.2.4.2. Usual Operations:</h5>
 <div class="ulist">
 <ul>
 <li>
@@ -4053,14 +4336,14 @@ to receiver&#8217;s storage. But the general classification here is:</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="message_queue_as_mailbox">9.2.2.3. Message queue as MailBox</h5>
+<h5 id="message_queue_as_mailbox">9.2.4.3. Message queue as MailBox</h5>
 <div class="paragraph">
 <p>Traditionally we call <code>Mailboxes</code> objects that capacity is a single-message.
 <code>RK_MBOX</code> is an alias
 for <code>RK_MESG_QUEUE</code>. A Mailbox accepts messages of 1, 2, 4 or 8 words.</p>
 </div>
 <div class="sect5">
-<h6 id="overwrite_mailbox">9.2.2.3.1. Overwrite Mailbox</h6>
+<h6 id="overwrite_mailbox">9.2.4.3.1. Overwrite Mailbox</h6>
 <div class="ulist">
 <ul>
 <li>
@@ -4079,21 +4362,21 @@ A common pattern for many receivers is that they use a <code>peek()</code>.</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="send_to_front_jam">9.2.2.4. Send to Front (Jam)</h5>
+<h5 id="send_to_front_jam">9.2.4.4. Send to Front (Jam)</h5>
 <div class="paragraph">
 <p>A normal <code>send()</code> deposits the message on the queue’s tail. A <code>jam()</code> deposits the message on the queue’s head. In a Mailbox, both operations target the single slot.</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="notify_callback">9.2.2.5. Notify callback</h5>
+<h5 id="notify_callback">9.2.4.5. Notify callback</h5>
 <div class="paragraph">
 <p>A callback can be registered to be triggered when a queue sends a message successfully. This is a means of notification. This callback must be short, non-blocking, and normally will be a signalling a semaphore or a setting an event on a task.</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="usage_examples">9.2.2.6. Usage Examples</h5>
+<h5 id="usage_examples">9.2.4.6. Usage Examples</h5>
 <div class="sect5">
-<h6 id="queue_select_using_notify_callback">9.2.2.6.1. Queue Select using Notify Callback</h6>
+<h6 id="queue_select_using_notify_callback">9.2.4.6.1. Queue Select using Notify Callback</h6>
 <div class="paragraph">
 <p>A task is receiving from many queues and needs to know which one has been able to complete.</p>
 </div>
@@ -4251,7 +4534,7 @@ VOID ConsumerTask(VOID *args)
 </div>
 </div>
 <div class="sect3">
-<h4 id="broadcast_mesg">9.2.3. Broadcast Messenger</h4>
+<h4 id="broadcast_mesg">9.2.5. Broadcast Messenger</h4>
 <div class="paragraph">
 <p>Broadcast is an independent one-to-many, blocking, by-copy message passing.</p>
 </div>
@@ -4291,7 +4574,7 @@ preserves the uncommitted waiters and their timers. Task sends work even when th
 PostProc queue is full.</p>
 </div>
 <div class="sect4">
-<h5 id="priority_ceilings">9.2.3.1. Priority ceilings</h5>
+<h5 id="priority_ceilings">9.2.5.1. Priority ceilings</h5>
 <div class="paragraph">
 <p><code>kBroadcastMesgInitCeiling()</code> accepts the highest priority required by a cohort,
 or <code>RK_BROADCAST_MESG_PRIO_CEILING_NONE</code> for no ceiling. A receiver that calls
@@ -4310,7 +4593,7 @@ raised to the receiver ceiling.</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="query_and_dynamic_lifetime">9.2.3.2. Query and dynamic lifetime</h5>
+<h5 id="query_and_dynamic_lifetime">9.2.5.2. Query and dynamic lifetime</h5>
 <div class="paragraph">
 <p><code>kBroadcastMesgQuery()</code> snapshots uncommitted parked receivers, waiting
 threshold senders, and active recipients of the current frame. Active recipients
@@ -4334,11 +4617,11 @@ and leave first.</p>
 </div>
 </div>
 <div class="sect3">
-<h4 id="task_to_task_message_passing">9.2.4. Task-to-task Message Passing</h4>
+<h4 id="task_to_task_message_passing">9.2.6. Task-to-task Message Passing</h4>
 <div class="paragraph">
 <p>Task-to-task messaging delivers data to a specific receiving task.
-They either use <em>Channels</em> that is synchronous send or call-reply communication,
-or <em>Endpoints</em> which are buffered messages with a single receiver.</p>
+RK0 provides <em>Channels</em> for rendezvous and call-reply, and <em>Endpoints</em> for
+queued asynchronous messages.</p>
 </div>
 <div class="dlist">
 <dl>
@@ -4375,7 +4658,7 @@ A request-and-reply exchange through a channel configured with SYNCH_INVOCATION.
 <p>Channel transaction state and asynchronous endpoint lists are stored outside the TCB. When these features are enabled, each TCB keeps its server-channel binding, temporary references for outgoing transactions, and a pointer to its messaging endpoint.</p>
 </div>
 <div class="sect4">
-<h5 id="channel_binding_and_lifetime">9.2.4.1. Channels</h5>
+<h5 id="channel_binding_and_lifetime">9.2.6.1. Channels</h5>
 <div class="paragraph">
 <p>A task can be bound as the server for only one synchronous channel, configured with either SYNCH_SEND or SYNCH_INVOCATION. The two flags cannot be combined. If the task is already bound to a channel, another server binding returns RK_ERR_HAS_OWNER, even if the new channel uses the same mode. Destroy the existing channel before binding the task to another one.</p>
 </div>
@@ -4389,7 +4672,7 @@ A request-and-reply exchange through a channel configured with SYNCH_INVOCATION.
 <p>Channel operations can only run in task context, including operations using RK_NO_WAIT. Initialisation and destruction can also run during application initialisation. A server cannot send to or invoke its own channel.</p>
 </div>
 <div class="sect5">
-<h6 id="synchronous_rendezvous">9.2.4.1.1. Synchronous Send (Rendezvous)</h6>
+<h6 id="synchronous_rendezvous">9.2.6.1.1. Synchronous Send (Rendezvous)</h6>
 <div class="paragraph">
 <p>The producer waits until the controller copies each sample before offering
 another one:</p>
@@ -4469,7 +4752,7 @@ VOID ControllerTask(VOID *args)
 </div>
 </div>
 <div class="sect5">
-<h6 id="invocation_extended_rendezvous">9.2.4.1.2. Invocation (Extended Rendezvous)</h6>
+<h6 id="invocation_extended_rendezvous">9.2.6.1.2. Invocation (Extended Rendezvous)</h6>
 <div class="paragraph">
 <p>Invocation uses a channel initialised with <code>SYNCH_INVOCATION</code>, extending the
 rendezvous with server acceptance and a reply copied back to the caller.
@@ -4579,7 +4862,8 @@ retains that one transaction; competing callers receive
 <code>RK_ERR_CHANNEL_BUSY</code> rather than joining another wait queue.</p>
 </div>
 <div class="paragraph">
-<p>The adopted priority is kept until the reply is committed. The server then
+<p>The adopted priority is kept until the reply is retrieved by the client&#8201;&#8212;&#8201;like it were two rendezvous <code>send()</code>.
+The server then
 clears the active call, restores its priority from the remaining relations, and
 can accept another invocation. If an accepted caller times out, it no longer
 contributes adopted priority; the server may still close the abandoned
@@ -4667,7 +4951,7 @@ VOID ServerTask(VOID *args)
 </div>
 </div>
 <div class="sect4">
-<h5 id="asynchronous_direct_message">9.2.4.2. Asynchronous Named Message-Passing</h5>
+<h5 id="asynchronous_direct_message">9.2.6.2. Asynchronous Named Message-Passing</h5>
 <div class="paragraph">
 <p>Asynchronous Named message passing passes message pointers from a pool of
 <code>RK_MESG</code> objects. Each participating task supplies a zero-initialised,
@@ -4848,7 +5132,7 @@ application-owned endpoint objects; message blocks live in application-owned
 pools.</p>
 </div>
 <div class="sect5">
-<h6 id="immediate_priority_ceiling">9.2.4.2.1. Immediate Priority Ceiling</h6>
+<h6 id="immediate_priority_ceiling">9.2.6.2.1. Immediate Priority Ceiling</h6>
 <div class="paragraph">
 <p>Unlike its synchronous counterparts, an Asynchronous Direct Message pool may
 apply an immediate priority ceiling while its blocks are owned or awaited. A
@@ -5021,7 +5305,7 @@ VOID RxTask(VOID *args)
 </div>
 </div>
 <div class="sect3">
-<h4 id="mrm">9.2.5. Most-Recent Message Protocol (MRM)</h4>
+<h4 id="mrm">9.2.7. Most-Recent Message Protocol (MRM)</h4>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
 <col style="width: 100%;">
@@ -5109,7 +5393,7 @@ VOID RxTask(VOID *args)
 <p>As owner-bound queues, the <em>MRM</em> is a high-level mechanism. It was chosen to be provided as a kernel service, given its distinctive nature and suitability for <em>RK0</em> applications.</p>
 </div>
 <div class="sect4">
-<h5 id="functional_description">9.2.5.1. Functional Description</h5>
+<h5 id="functional_description">9.2.7.1. Functional Description</h5>
 <div class="paragraph">
 <p>An <em>MRM</em> works as a <em>1-to-many asynchronous Mailbox</em> - that enables several readers to get the most recent deposited message with no integrity issues. Whenever a reader reads an MRM buffer, it will find the most recent data transmitted. It can also be seen as an extension of the Double Buffer pattern for a 1:N communication.</p>
 </div>
@@ -5146,7 +5430,7 @@ VOID RxTask(VOID *args)
 </div>
 </div>
 <div class="sect4">
-<h5 id="mrm_control_block_configuration">9.2.5.2. MRM Control Block Configuration</h5>
+<h5 id="mrm_control_block_configuration">9.2.7.2. MRM Control Block Configuration</h5>
 <div class="paragraph">
 <p>What might lead to some confusion when initialising an MRM Control Block is the need for two different pools:</p>
 </div>
@@ -5182,7 +5466,7 @@ destroy a dynamic MRM. A non-owner publish or destroy returns
 </div>
 </div>
 <div class="sect4">
-<h5 id="usage_example_immediate_state_transfer_car_speed">9.2.5.3. Usage Example: Immediate state transfer (Car Speed)</h5>
+<h5 id="usage_example_immediate_state_transfer_car_speed">9.2.7.3. Usage Example: Immediate state transfer (Car Speed)</h5>
 <div class="paragraph">
 <p>Consider a modern car - speed changes is an event of interest for many modules. Let us consider three modules and how they should react when speed varies:</p>
 </div>
@@ -5411,7 +5695,7 @@ VOID RadioTask(VOID *args)
 </div>
 </div>
 <div class="sect4">
-<h5 id="usage_example_cascaded_robot_servo_loop">9.2.5.4. Usage Example: Cascaded Robot Servo Loop</h5>
+<h5 id="usage_example_cascaded_robot_servo_loop">9.2.7.4. Usage Example: Cascaded Robot Servo Loop</h5>
 <div class="paragraph">
 <p>This code illustrates a robot control system capable of exploring unknown objects by integrating visual and tactile information. In order to do so, the robot has to apply forces on the object surface and follow its contour by means of visual feedback.</p>
 </div>
@@ -5771,8 +6055,8 @@ So I kept the <em>MRM</em> name.
 <div class="literalblock">
 <div class="content">
 <pre>core/src/ksema.c:34:8:kSemaphoreInit 88  static
-core/src/ksema.c:74:8:kSemaphorePend    96  static
-core/src/ksema.c:189:8:kSemaphorePost   88  static
+core/src/ksema.c:74:8:kSemaP    96  static
+core/src/ksema.c:189:8:kSemaV   88  static
 core/src/ksema.c:306:5:kSemaphoreQuery  40  static
 core/src/kmutex.c:128:8:kMutexInit  16  static
 core/src/kmutex.c:165:8:kMutexLock  120 static
@@ -5927,7 +6211,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-24 04:37:03 -0300
+Last updated 2026-12-09 15:59:19 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
