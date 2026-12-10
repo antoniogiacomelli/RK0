@@ -258,6 +258,9 @@ struct RK_OBJ_MESG_QUEUE
 #if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON)
     VOID (*sendNotifyCbk)(struct RK_OBJ_MESG_QUEUE *const);
 #endif
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+    VOID (*recvNotifyCbk)(struct RK_OBJ_MESG_QUEUE *const);
+#endif
 } K_ALIGN(4);
 #endif /* RK_CONF_MESG_QUEUE */
 
@@ -265,8 +268,17 @@ struct RK_OBJ_MESG_QUEUE
 struct RK_OBJ_EXCHANGE
 {
     RK_OBJ_ID objID;
-    VOID *mailPtr;
+#if (RK_CONF_TRACE == ON)
+    CHAR objName[RK_NAME_SIZE];
+#endif
+    VOID *bufferPtr;
+    ULONG mesgBytes;
+    RK_BOOL full;
     struct RK_STRUCT_LIST waitingReceivers;
+    struct RK_STRUCT_LIST waitingSenders;
+    RK_EXCHANGE_CALLBACK postCbk;
+    RK_EXCHANGE_CALLBACK pendCbk;
+    VOID *callbackContext;
 } K_ALIGN(4);
 #endif
 

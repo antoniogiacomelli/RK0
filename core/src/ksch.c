@@ -994,7 +994,8 @@ static RK_BOOL kTaskHasDependents_(RK_TCB const *taskPtr)
     (VOID)taskPtr;
 
 #if (RK_CONF_EXCHG == ON)
-    if (taskPtr->timeoutNode.waitInfo == RK_EXCHG_DELIVERED)
+    /* Keep the woken Exchange task until it rechecks the slot. */
+    if (taskPtr->timeoutNode.waitInfo == RK_EXCHG_WOKEN)
         return (RK_TRUE);
 #endif
 

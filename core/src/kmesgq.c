@@ -108,6 +108,9 @@ static RK_ERR kMesgQueueInit_(RK_MESG_QUEUE *const kobj, VOID *const bufPtr,
     kobj->sendNotifyCbk = NULL;
 
 #endif
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+    kobj->recvNotifyCbk = NULL;
+#endif
 
     RK_CR_EXIT
 
@@ -285,41 +288,61 @@ static VOID kMesgQueueWakeSenderIfAny_(RK_MESG_QUEUE *const kobj)
     kReadySwtch(freeTaskPtr);
 }
 
-#if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON)
-
-RK_ERR kMesgQueueInstallSendCbk(RK_MESG_QUEUE *const kobj,
-                                VOID (*cbk)(RK_MESG_QUEUE *))
-
+#if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON) || \
+    (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+static RK_ERR kMesgQueueCheckCbk_(RK_MESG_QUEUE const *const kobj)
 {
-    RK_CR_AREA
-    RK_CR_ENTER
-
 #if (RK_CONF_ERR_CHECK == ON)
 
     if (kobj == NULL)
     {
         K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
-        RK_CR_EXIT
         return (RK_ERR_OBJ_NULL);
     }
 
     if (kobj->objID != RK_MESGQQUEUE_KOBJ_ID)
     {
         K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
-        RK_CR_EXIT
         return (RK_ERR_INVALID_OBJ);
     }
 
     if (kobj->init == RK_FALSE)
     {
         K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
-        RK_CR_EXIT
         return (RK_ERR_OBJ_NULL);
     }
+#else
+    (VOID)kobj;
 #endif
-    kobj->sendNotifyCbk = cbk;
-    RK_CR_EXIT
     return (RK_ERR_SUCCESS);
+}
+#endif
+
+#if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON)
+RK_ERR kMesgQueueInstallSendCbk(RK_MESG_QUEUE *const kobj,
+                                VOID (*cbk)(RK_MESG_QUEUE *))
+{
+    RK_CR_AREA
+    RK_CR_ENTER
+    RK_ERR const err = kMesgQueueCheckCbk_(kobj);
+    if (err == RK_ERR_SUCCESS)
+        kobj->sendNotifyCbk = cbk;
+    RK_CR_EXIT
+    return (err);
+}
+#endif
+
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+RK_ERR kMesgQueueInstallRecvCbk(RK_MESG_QUEUE *const kobj,
+                                VOID (*cbk)(RK_MESG_QUEUE *))
+{
+    RK_CR_AREA
+    RK_CR_ENTER
+    RK_ERR const err = kMesgQueueCheckCbk_(kobj);
+    if (err == RK_ERR_SUCCESS)
+        kobj->recvNotifyCbk = cbk;
+    RK_CR_EXIT
+    return (err);
 }
 #endif
 
@@ -571,6 +594,10 @@ RK_ERR kMesgQueueRecv(RK_MESG_QUEUE *const kobj, VOID *const recvPtr,
                 }
                 kTraceRecordObject(kobj, RK_TRACE_OP_RECV, RK_ERR_SUCCESS,
                                    kobj->ringBuf.nFull);
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+                if (kobj->recvNotifyCbk != NULL)
+                    kobj->recvNotifyCbk(kobj);
+#endif
                 RK_CR_EXIT
                 return (RK_ERR_SUCCESS);
             }
@@ -583,6 +610,10 @@ RK_ERR kMesgQueueRecv(RK_MESG_QUEUE *const kobj, VOID *const recvPtr,
                        kobj->ringBuf.nFull);
     /* unlock a writer, if any */
     kMesgQueueWakeSenderIfAny_(kobj);
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+    if (kobj->recvNotifyCbk != NULL)
+        kobj->recvNotifyCbk(kobj);
+#endif
     RK_CR_EXIT
     return (RK_ERR_SUCCESS);
 }

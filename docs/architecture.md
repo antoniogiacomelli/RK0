@@ -180,6 +180,7 @@ or architecture macros.
 | Module and files | Responsibility | Core symbol providers |
 | --- | --- | --- |
 | [kmesgq.c](../core/src/kmesgq.c) + [kmesgq.h](../core/inc/kmesgq.h) | Copied queues / mailboxes | `kerr`, `klist`, `kringbuf`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
+| [kexchg.c](../core/src/kexchg.c) | Independent depth-one copied mailbox | `ksch`, `ktimer`, `ktrace`† |
 | [kbroadcastmesg.c](../core/src/kbroadcastmesg.c) + [kbroadcastmesg.h](../core/inc/kbroadcastmesg.h) | Independent copied broadcast cohorts / ceilings | `kerr`, `klist`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
 | [kmesg.c](../core/src/kmesg.c) + [kmesg.h](../core/inc/kmesg.h) | Owned asynchronous messages | `kerr`, `klist`, `kmem`, `ksch`, `ktimer`, `ktrace`† |
 | [kchannel.c](../core/src/kchannel.c) + [kchannel.h](../core/inc/kchannel.h) | Synchronous channels | `klist`, `ksch`, `ktimer`, `ktrace`† |

@@ -669,7 +669,7 @@ run-channel-modes-regression:
 run-channel-modes-release-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,channel-modes-release-regression,build/$(ARCH)_channel_modes_release,app/examples/16_channel_modes.c,rk0_channel_modes,$(CHANNEL_MODES_DEFS),CH PASS channel modes,RELEASE)
 
-EXCHANGE_MAILBOX_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_EXCHG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_FAULT=OFF
+EXCHANGE_MAILBOX_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_EXCHG=ON -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_FAULT=OFF
 
 run-exchange-mailbox-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,exchange-mailbox-regression,build/$(ARCH)_exchange_mailbox,app/examples/30_exchange_mailbox.c,rk0_exchange_mailbox,$(EXCHANGE_MAILBOX_DEFS),EX PASS exchange mailbox)

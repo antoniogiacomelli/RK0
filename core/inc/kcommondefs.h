@@ -228,6 +228,8 @@ typedef RK_MBOX *RK_MBOX_HANDLE;
 
 #if (RK_CONF_EXCHG == ON)
 typedef struct RK_OBJ_EXCHANGE RK_EXCHANGE;
+typedef VOID (*RK_EXCHANGE_CALLBACK)(RK_EXCHANGE *kobj, VOID const *messagePtr,
+                                      VOID *context);
 #endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
@@ -456,8 +458,8 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_TIMEOUT_SYNCH_CALL ((UINT)0x40)
 
 #if (RK_CONF_EXCHG == ON)
-/* Exchange waitInfo tag once the stack-local receive result is committed. */
-#define RK_EXCHG_DELIVERED ((UINTPTR)0xE001U)
+/* Exchange waitInfo tag until a woken task rechecks the slot. */
+#define RK_EXCHG_WOKEN ((UINTPTR)0xE001U)
 #endif
 
 /*** Task Events ***/
@@ -669,7 +671,7 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_UNREADY ((RK_TASK_STATUS)0x48)
 #define RK_SLEEPQ_BLOCKED RK_UNREADY /* compatibility with uts */
 
-/* Task waiting for a message on an Exchange Mailbox. */
+/* Task waiting for a message or space on an Exchange Mailbox. */
 #define RK_PENDING_MAIL ((RK_TASK_STATUS)0x49)
 
 /* Task waiting for an asynchronous message-pool allocation */

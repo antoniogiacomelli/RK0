@@ -91,6 +91,11 @@ RK_ERR kMesgQueueInstallSendCbk(RK_MESG_QUEUE *const kobj,
                                 VOID (*cbk)(RK_MESG_QUEUE *));
 #endif
 
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+RK_ERR kMesgQueueInstallRecvCbk(RK_MESG_QUEUE *const kobj,
+                                VOID (*cbk)(RK_MESG_QUEUE *));
+#endif
+
 /* Message Queue Helpers */
 #ifndef RK_MESGQ_MESG_SIZE
 #define RK_MESGQ_MESG_SIZE(MESG_TYPE)\

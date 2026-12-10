@@ -2,6 +2,7 @@
 import csv
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,18 @@ class TraceTests(unittest.TestCase):
         self.assertEqual((event.subject, event.operation, event.result, event.value),
                          ("mutex/drive", "LOCK", -7, 3))
         self.assertEqual((event.address, event.actor_pid, event.frame_seq), (0x20001234, 2, 40))
+
+    def test_exchange_object_and_operations(self):
+        frame = bytearray(self.frames[0])
+        frame[20:28] = b"mailbox\0"
+        struct.pack_into("<I", frame, 28, 0xD01FFF05)
+        for code, name in ((35, "PEEK"), (36, "OVERWRITE"),
+                           (37, "POSTBLK"), (38, "PEEKBLK")):
+            with self.subTest(operation=name):
+                frame[46] = code
+                struct.pack_into("<H", frame, 56, sum(frame[:56]) & 0xFFFF)
+                event = decode_frame(frame)
+                self.assertEqual((event.subject, event.operation), ("exchg/mailbox", name))
 
     def test_priority_target_differs_from_actor(self):
         event = decode_frame(self.frames[1])

@@ -42,6 +42,13 @@
 #define RK_TRACE_HAS_IPC (OFF)
 #endif
 
+#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
+     (RK_CONF_EXCHG == ON) || (RK_TRACE_HAS_IPC == ON))
+#define RK_TRACE_HAS_MESG_OBJECTS (ON)
+#else
+#define RK_TRACE_HAS_MESG_OBJECTS (OFF)
+#endif
+
 typedef struct
 {
     VOID *objPtr;
@@ -118,9 +125,7 @@ static ULONG traceFrameDropped;
 #endif
 
 static VOID kTraceTask_(VOID *args);
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if (RK_TRACE_HAS_MESG_OBJECTS == ON)
 static RK_BOOL kTraceMesgInfoFromSlot_(
     RK_TRACE_OBJECT_SLOT const *const slotPtr,
     RK_TRACE_OBJECT_INFO *const outPtr);
@@ -260,10 +265,8 @@ static VOID kTraceNameWithSuffix_(CHAR *const dstPtr, CHAR const *srcPtr,
 }
 #endif
 
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SEMAPHORE == ON) || (RK_CONF_MUTEX == ON) ||                   \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if ((RK_TRACE_HAS_MESG_OBJECTS == ON) || (RK_CONF_SEMAPHORE == ON) || \
+     (RK_CONF_MUTEX == ON))
 static VOID kTraceOwnerNameCopy_(CHAR *const dstPtr,
                                  RK_TCB const *const ownerPtr)
 {
@@ -306,6 +309,10 @@ static CHAR *kTraceObjNameBuf_(VOID *const objPtr, RK_OBJ_ID const objID)
 #if (RK_CONF_MESG_QUEUE == ON)
         case RK_MESGQQUEUE_KOBJ_ID:
             return (((RK_MESG_QUEUE *)objPtr)->objName);
+#endif
+#if (RK_CONF_EXCHG == ON)
+        case RK_EXCHG_KOBJ_ID:
+            return (((RK_EXCHANGE *)objPtr)->objName);
 #endif
 #if (RK_CONF_BROADCAST_MESG == ON)
         case RK_BROADCAST_MESG_KOBJ_ID:
@@ -422,6 +429,10 @@ static const CHAR *kTraceObjName_(RK_OBJ_ID const objID)
         case RK_MESGQQUEUE_KOBJ_ID:
             return ("mesgq");
 #endif
+#if (RK_CONF_EXCHG == ON)
+        case RK_EXCHG_KOBJ_ID:
+            return ("exchg");
+#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
         case RK_BROADCAST_MESG_KOBJ_ID:
             return ("bcast");
@@ -523,6 +534,14 @@ static const CHAR *kTraceOpName_(RK_TRACE_OP const op)
             return ("expire");
         case RK_TRACE_OP_OVERRUN:
             return ("overrun");
+        case RK_TRACE_OP_PEEK:
+            return ("peek");
+        case RK_TRACE_OP_OVERWRITE:
+            return ("overwrite");
+        case RK_TRACE_OP_POST_BLOCK:
+            return ("postblk");
+        case RK_TRACE_OP_PEEK_BLOCK:
+            return ("peekblk");
         default:
             return ("?");
     }
@@ -995,9 +1014,7 @@ UINT kTraceTaskSnapshot(RK_TRACE_TASK_INFO *const infoPtr, UINT const maxInfo)
 UINT kTraceMesgSnapshot(RK_TRACE_OBJECT_INFO *const infoPtr,
                         UINT const maxInfo)
 {
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if (RK_TRACE_HAS_MESG_OBJECTS == ON)
     UINT count = 0U;
 
     if ((infoPtr == NULL) || (maxInfo == 0U))
@@ -1717,9 +1734,7 @@ static RK_TRACE_OBJECT_SLOT *kTraceFindSlotByName_(CHAR const *const namePtr)
     return (NULL);
 }
 
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if (RK_TRACE_HAS_MESG_OBJECTS == ON)
 static RK_BOOL kTraceMesgInfoFromSlot_(
     RK_TRACE_OBJECT_SLOT const *const slotPtr,
     RK_TRACE_OBJECT_INFO *const outPtr)
@@ -1764,6 +1779,26 @@ static RK_BOOL kTraceMesgInfoFromSlot_(
         outPtr->ownerPtr = NULL;
         outPtr->buffered = objPtr->ringBuf.nFull;
         outPtr->capacity = objPtr->ringBuf.maxBuf;
+        outPtr->waitingSenders = objPtr->waitingSenders.size;
+        outPtr->waitingReceivers = objPtr->waitingReceivers.size;
+        outPtr->waitingRequesters = 0UL;
+        outPtr->active = 0U;
+        return (RK_TRUE);
+    }
+#endif
+#if (RK_CONF_EXCHG == ON)
+    if (slotPtr->objID == RK_EXCHG_KOBJ_ID)
+    {
+        RK_EXCHANGE const *objPtr = slotPtr->objPtr;
+        if ((objPtr == NULL) || (objPtr->objID != RK_EXCHG_KOBJ_ID))
+            return (RK_FALSE);
+        outPtr->objID = slotPtr->objID;
+        kTraceNameCopy_(outPtr->objName, objPtr->objName);
+        outPtr->objPtr = objPtr;
+        kTraceOwnerNameCopy_(outPtr->ownerName, NULL);
+        outPtr->ownerPtr = NULL;
+        outPtr->buffered = (objPtr->full == RK_TRUE) ? 1UL : 0UL;
+        outPtr->capacity = 1UL;
         outPtr->waitingSenders = objPtr->waitingSenders.size;
         outPtr->waitingReceivers = objPtr->waitingReceivers.size;
         outPtr->waitingRequesters = 0UL;
@@ -2249,9 +2284,7 @@ static VOID kTracePrintHelp_(VOID)
     kTracePrintf_("\r\nktrace commands:\r\n");
     kTracePrintf_("  top\r\n");
     kTracePrintf_("  list kobjects\r\n");
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if (RK_TRACE_HAS_MESG_OBJECTS == ON)
     kTracePrintf_("  list kmesg\r\n");
 #endif
 #if (RK_TRACE_HAS_IPC == ON)
@@ -2359,9 +2392,7 @@ static VOID kTracePrintTop_(VOID)
     }
 }
 
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if (RK_TRACE_HAS_MESG_OBJECTS == ON)
 static VOID kTracePrintKmesg_(VOID)
 {
     kTracePrintf_("\r\nTYPE  NAME     OWNER    BUF/CAP SEND RECV REQ ACTIVE\r\n");
@@ -2858,9 +2889,7 @@ static VOID kTraceExec_(CHAR const *linePtr)
     {
         kTracePrintKobjects_();
     }
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+#if (RK_TRACE_HAS_MESG_OBJECTS == ON)
     else if (kTraceStrEq_(linePtr, "list kmesg") == RK_TRUE)
     {
         kTracePrintKmesg_();

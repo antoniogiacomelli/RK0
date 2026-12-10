@@ -392,41 +392,60 @@ RK_ERR kEventClear(RK_TASK_HANDLE const taskHandle,
 
 #if (RK_CONF_EXCHG == ON)
 /**
- * @brief Initialise a zero-initialised, application-owned Exchange Mailbox.
- * mailPtr may supply an initial message. NULL starts the mailbox empty.
- * Keep the mailbox storage valid while tasks may access or wait on it.
+ * @brief Initialise an empty, zero-initialised Exchange with one copied slot.
+ * mesgWords is 1, 2, 4, or 8. Supply that many words of application-owned,
+ * word-aligned storage in bufPtr and keep it available to the Exchange.
+ * Trace builds register the control block. Unregister a temporary Exchange
+ * with kTraceUnregisterObject() before its control block leaves scope.
  */
-RK_ERR kExchangeInit(RK_EXCHANGE *const kobj, VOID *const mailPtr);
+RK_ERR kExchangeInit(RK_EXCHANGE *const kobj, VOID *const bufPtr,
+                     ULONG const mesgWords);
 
 /**
- * @brief Post a non-NULL reference from task or ISR context without blocking.
- * A waiting receiver gets the reference directly. Otherwise the mailbox
- * stores it in its single slot. Returns RK_ERR_BUFFER_FULL if occupied.
- * Keep the message storage valid until the receiver finishes with it or an
- * overwrite returns the displaced reference.
+ * @brief Set callbacks for successful kExchangePost() and kExchangePend().
+ * Pass NULL for either callback to disable it. Each runs after the slot
+ * changes, inside the Exchange critical section, in the caller's context.
+ * Callbacks must be short and non-blocking. They may signal other objects.
+ * messagePtr is the caller's source or receive buffer, valid during the call.
+ * Only post and pend invoke these callbacks.
  */
-RK_ERR kExchangePost(RK_EXCHANGE *const kobj, VOID *const mailPtr);
+RK_ERR kExchangeInstallCallbacks(RK_EXCHANGE *const kobj,
+                                 RK_EXCHANGE_CALLBACK const postCbk,
+                                 RK_EXCHANGE_CALLBACK const pendCbk,
+                                 VOID *const context);
 
 /**
- * @brief Post a reference and explicitly replace any pending slot contents.
- * displacedPtr is required. On success it receives the displaced reference,
- * or NULL if the slot was empty or already held mailPtr. References already
- * delivered to waiters are independent of the slot. The application manages
- * the lifetime of the displaced message. Task and ISR callers can overwrite.
+ * @brief Copy a message into an empty Exchange.
+ * A task can wait for space with finite ticks or RK_WAIT_FOREVER. RK_NO_WAIT
+ * returns RK_ERR_BUFFER_FULL if occupied and is the only ISR option.
+ * Keep the full-sized source valid and unchanged until return. Filling the
+ * slot wakes the highest-priority waiting receiver, FIFO among equals.
  */
-RK_ERR kExchangeOverwrite(RK_EXCHANGE *const kobj, VOID *const mailPtr,
-                          VOID **const displacedPtr);
-
-/**
- * @brief Receive a reference from a public Exchange Mailbox.
- * Task callers can use RK_NO_WAIT, a finite timeout, or RK_WAIT_FOREVER.
- * ISR callers use RK_NO_WAIT. A post selects the highest-priority waiting
- * receiver, FIFO among equals, and cancels its timeout before dispatch.
- * Taking a stored reference frees the slot. A failed receive leaves the
- * output unchanged. The application manages the message lifetime.
- */
-RK_ERR kExchangePend(RK_EXCHANGE *const kobj, VOID **const mailPPtr,
+RK_ERR kExchangePost(RK_EXCHANGE *const kobj, VOID const *const sendPtr,
                      RK_TICK const timeout);
+
+/**
+ * @brief Copy a message into the slot, replacing any pending value.
+ * Task and ISR callers can overwrite. The source has the full slot size.
+ */
+RK_ERR kExchangeOverwrite(RK_EXCHANGE *const kobj, VOID const *const sendPtr);
+
+/**
+ * @brief Copy the message to recvPtr, empty the slot, and wake a waiting sender.
+ * Task callers can use RK_NO_WAIT, a finite timeout, or RK_WAIT_FOREVER.
+ * ISR callers use RK_NO_WAIT. recvPtr must hold the configured slot size.
+ * A woken receiver copies into its buffer when it resumes, using the original
+ * deadline if it must wait again. A failed receive leaves the output unchanged.
+ */
+RK_ERR kExchangePend(RK_EXCHANGE *const kobj, VOID *const recvPtr,
+                     RK_TICK const timeout);
+
+/**
+ * @brief Copy the pending message to recvPtr without consuming it or waiting.
+ * recvPtr must hold the configured slot size. Returns RK_ERR_BUFFER_EMPTY
+ * if the slot is empty. May be called from task or ISR context.
+ */
+RK_ERR kExchangePeek(RK_EXCHANGE *const kobj, VOID *const recvPtr);
 #endif /* RK_CONF_EXCHG */
 
 /******************************************************************************/
@@ -895,6 +914,16 @@ RK_ERR kMesgQueueDestroy(RK_MESG_QUEUE_HANDLE *const queueHandlePtr);
 RK_ERR kMesgQueueInstallSendCbk(RK_MESG_QUEUE *const kobj,
                                 VOID (*cbk)(RK_MESG_QUEUE *));
 
+#endif
+
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+/**
+ * @brief Set a short, non-blocking callback for successful receives.
+ * Runs in the receiver's context inside kMesgQueueRecv()'s critical section,
+ * after the message has been copied. Pass NULL to remove it.
+ */
+RK_ERR kMesgQueueInstallRecvCbk(RK_MESG_QUEUE *const kobj,
+                                VOID (*cbk)(RK_MESG_QUEUE *));
 #endif
 
 /**
@@ -1609,7 +1638,7 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
  *        top           Task run count, CPU/window, priority, stack watermark,
  *                      and events.
  *        list kobjects Registered trace objects and last recorded operation.
- *        list kmesg    Registered message queues.
+ *        list kmesg    Registered message-passing objects, including Exchanges.
  *        list kipc     Task-backed Synchronous/Invocation and Asynchronous
  *                      Direct Message endpoint and wait state; SVEF/SVNOM show
  *                      server/receiver effective/nominal priority.
@@ -1759,16 +1788,17 @@ UINT kTraceTaskSnapshot(RK_TRACE_TASK_INFO *const infoPtr, UINT const maxInfo);
 /**
  * @brief Copy message-passing object state into a user buffer.
  *
- *        Includes registered message queues, BroadcastMesg objects, synchronous
- *        channels, and asynchronous-message endpoints when enabled. Endpoint
- *        capacity is zero because pool availability bounds its inbox.
+ *        Includes registered Exchanges, message queues, BroadcastMesg objects,
+ *        synchronous channels, and asynchronous-message endpoints when enabled.
+ *        Endpoint capacity is zero because pool availability bounds its inbox.
  *
  * @param infoPtr Destination array.
  * @param maxInfo Number of entries available in infoPtr.
  * @return Number of entries written.
  */
 #if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_SYNCH_MESG == ON) || (RK_CONF_ASYNCH_MESG == ON))
+     (RK_CONF_EXCHG == ON) || (RK_CONF_SYNCH_MESG == ON) || \
+     (RK_CONF_ASYNCH_MESG == ON))
 UINT kTraceMesgSnapshot(RK_TRACE_OBJECT_INFO *const infoPtr,
                         UINT const maxInfo);
 #endif

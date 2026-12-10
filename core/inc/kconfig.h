@@ -248,7 +248,7 @@
 
 /*** MESSAGE-PASSING MECHANISMS ***/
 
-/* Builds the public single-slot Exchange Mailbox service. */
+/* Builds the single-slot copied Exchange, independently of message queues. */
 #ifndef RK_CONF_EXCHG
 #define RK_CONF_EXCHG (ON)
 #endif
@@ -264,6 +264,11 @@
 #ifndef RK_CONF_MESG_QUEUE_SEND_CALLBACK
 
 #define RK_CONF_MESG_QUEUE_SEND_CALLBACK (ON)
+#endif
+
+/* Invokes a configured callback after a successful queue receive. */
+#ifndef RK_CONF_MESG_QUEUE_RECV_CALLBACK
+#define RK_CONF_MESG_QUEUE_RECV_CALLBACK (OFF)
 #endif
 
 /* Adds non-destructive inspection of the message at the queue head. */
@@ -375,6 +380,7 @@
      !RK_CONFIG_BOOL_VALID(RK_CONF_EXCHG) ||                                 \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE) ||                           \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_SEND_CALLBACK) ||             \
+     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_RECV_CALLBACK) ||             \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_PEEK) ||                      \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_JAM) ||                       \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_OVERWRITE) ||                 \
@@ -395,7 +401,8 @@
 
 
 #if ((RK_CONF_MESG_QUEUE == OFF) &&                                         \
-     ((RK_CONF_MESG_QUEUE_PEEK == ON) ||                                    \
+     ((RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON) ||                           \
+      (RK_CONF_MESG_QUEUE_PEEK == ON) ||                                    \
       (RK_CONF_MESG_QUEUE_JAM == ON) ||                                     \
       (RK_CONF_MESG_QUEUE_OVERWRITE == ON) ||                               \
       (RK_CONF_MESG_QUEUE_QUERY == ON) ||                                   \
