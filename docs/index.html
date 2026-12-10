@@ -5,8 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.93.0 | DocBook: 0930.0.0.1">
-<a href="https://doi.org/10.5281/zenodo.24819312"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24819312.svg" alt="DOI"></a>
+<meta name="author" content="System: V0.93.0 | DocBook: 0930.0.0.2">
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -563,11 +562,14 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#synchronous_vs_asynchronous_message_passing">9.2.1.1. Synchronous vs Asynchronous Message Passing</a></li>
 </ul>
 </li>
-<li><a href="#capacity_and_size_of_a_message">9.2.2. Capacity and Size of a Message</a></li>
+<li><a href="#capacity_of_a_message_buffer">9.2.2. Capacity of a Message Buffer</a></li>
 <li><a href="#exchange_mailbox">9.2.3. Exchange Mailbox</a>
 <ul class="sectlevel4">
-<li><a href="#a_lightweight_fifo">9.2.3.1. A Lightweight FIFO</a></li>
-<li><a href="#send_receive_with_one_message_buffer">9.2.3.2. Send-receive with one message buffer</a></li>
+<li><a href="#exchange_control_block">9.2.3.1. Exchange control block</a></li>
+<li><a href="#latest_value_publication">9.2.3.2. Latest-value publication</a></li>
+<li><a href="#post_and_pend_callbacks">9.2.3.3. Post and pend callbacks</a></li>
+<li><a href="#a_lightweight_fifo">9.2.3.4. A Lightweight FIFO</a></li>
+<li><a href="#send_receive_through_one_exchange">9.2.3.5. Send-receive through one Exchange</a></li>
 </ul>
 </li>
 <li><a href="#message_queue">9.2.4. Public Message Queue</a>
@@ -3952,17 +3954,18 @@ if they are <em>blocking</em> or <em>non-blocking</em>&#8201;&#8212;&#8201;for <
 <p>Without further claims, in <em>RK0</em> a message-passing is considered synchronous
 when the sender is <em>blocked</em> until the receiver has <em>consumed</em> the <em>deposited</em>
 message. This is different from part of the literature that considers a message-
-passing to be synchronous if the sender can <em>eventually</em> block, if the receiver
-is not able to consume at the rate of the producer. In RK0, the <em>eventually</em>
-blocking is a property of the <em>buffered</em> message-passing,
-and it is not considered synchronous, because by the time the receiver is able
-to consume, it will be reading a message that might has been deposited a long
-time before.</p>
+passing to be synchronous if sender blocks on a full buffer and receiver blocks
+on an empty buffer. This will happen, eventually, whenever one stage is faster
+than other.</p>
 </div>
 <div class="paragraph">
-<p><em>Synchronous</em> thus is logically a zero-buffer, or <em>Rendezvous</em>:
-the sender waits for message to be consumed. The receiver knows that the sender
-has not processed anything further until it grabs the message.</p>
+<p>We understand that <em>Synchronous</em> send, encompass both message, and indirectly
+the sender/receiver state. When the receiver retrieves a message on a logically
+unbuffered operation it knows that the sender state can be described as
+ 'the last operation was sending this message'. When the receiver retrieves the
+ message and unblocks the sender, the sender knows&#8201;&#8212;&#8201;the last receiver operation
+ was to retrieve that specific message. This alone can convey a lot of information
+ about the two sides.</p>
 </div>
 <div class="paragraph">
 <p>An <em>Extended Rendezvous</em>&#8201;&#8212;&#8201;is like two synchronous messages,
@@ -3994,62 +3997,214 @@ the application.</p>
 </div>
 </div>
 <div class="sect3">
-<h4 id="capacity_and_size_of_a_message">9.2.2. Capacity and Size of a Message</h4>
+<h4 id="capacity_of_a_message_buffer">9.2.2. Capacity of a Message Buffer</h4>
 <div class="paragraph">
-<p>A Message Queue has a capacity of <code><em>C</em> = N x S</code>, where <code>N</code> is the number
-of messages and S is the size of each message in words.</p>
-</div>
-<div class="paragraph">
-<p>A <em>Mailbox</em> is a message queue with N=1. A message queue with N=1 is a Mailbox.
-The <em>Exchange</em> kernel object, is the classic RTOS mailbox: <code>C=1x1</code> word.
-Application is responsible for managing lifetime of the payload and
-the format of the message.
-The <em>Exchange</em> is an option for a <em>public</em> message passing mechanism, (there is
-no ownership), and can be considered when a Message Queue is too expensive, or
-when it is enough. Enabling both is not reasonable.</p>
+<p>An RK0 message buffer holds <code>N</code> messages of <code>S</code> words each. Its capacity is
+<code>N × S</code> words, or <code>N × S × RK_WORD_SIZE</code> bytes. A mailbox has <code>N = 1</code>.
+A classic one-word mailbox also has <code>S = 1</code>.</p>
 </div>
 </div>
 <div class="sect3">
 <h4 id="exchange_mailbox">9.2.3. Exchange Mailbox</h4>
 <div class="paragraph">
-<p>The Exchange has three operations: <em>post</em>, <em>overwrite</em> and <em>pend</em>. It is enough
-or it is limited.</p>
+<p>Message Queues are overused and overrated for RTOS when time is as important
+as data. Unless you are logging, or amortising short-term burts, blocking ope_
+rations on a message queue will end up running at the pace of lowest task.</p>
 </div>
 <div class="paragraph">
-<p><code>kExchangePost()</code> delivers to the highest-priority waiting receiver, FIFO
-among equals. When the wait queue is empty, the reference goes in the slot.
-A full slot gives <code>RK_ERR_BUFFER_FULL</code>. <code>kExchangeOverwrite()</code> can replace
-the slot and returns the displaced reference.
-If a task is pending on an empty Exchange,
-reference into the waiting <code>kExchangePend()</code> call&#8217;s stack frame. The shared
-slot stays available for the next post.
-Both posting operations are nonblocking. Receives support <code>RK_NO_WAIT</code>, a
-finite timeout, and <code>RK_WAIT_FOREVER</code>. ISR callers can post and overwrite.
-An ISR can also receive with <code>RK_NO_WAIT</code>.</p>
+<p>So you either accept some messages will be lost, or you have a tasks working on
+on a way the sender never blocks. Note, when a sender blocks on a FIFO,
+the receiver will get the longest waiting message; now there is room for the
+sender to run again. Eventually, another block will happen. In the end you
+have a receiver reading from the past and a faster producer slowed down.</p>
 </div>
 <div class="paragraph">
-<p>An application can dedicate an Exchange to one receiver and use it as that
-task&#8217;s mailbox. In this case accessing to the Exchange benefits from a Mutex
-with ceiling.
-The slot carries a reference to application-owned storage.
-That said, functionally, having both enabled is a waste of memory and code size.</p>
+<p>As said, the other option is assuming some rate of data loss.</p>
+</div>
+<div class="paragraph">
+<p>That&#8217;s the reason RK0 provides a <em>Mailbox</em> as a separate service. Because for
+public message passing, a 1-depth queue can solve many state-transfer and
+synchronisation problems, without slowing down a producer so a consumer can read
+'from the past'. Yes, you can use a 1-depth message queue, but the overhead
+of code and RAM can be meaningful. That said, enabling both is unreasonable.</p>
+</div>
+<div class="paragraph">
+<p>An Exchange is a copied mailbox with exactly one pending message slot.
+Enable <code>RK_CONF_EXCHG</code> independently of <code>RK_CONF_MESG_QUEUE</code>.
+For the Exchange, <code>N = 1</code>, so the payload capacity is <code>S</code> words.</p>
+</div>
+<div class="paragraph">
+<p>The third argument to <code>kExchangeInit(&amp;mailbox, storage, mesgWords)</code> is a
+word count. It accepts 1, 2, 4, or 8, giving 4, 8, 16, or 32 bytes of payload
+storage on Cortex-M. The application provides the word-aligned slot and starts
+it empty with <code>kExchangeInit()</code>. For a 16-byte slot, declare
+<code>ULONG storage[4]</code> and call <code>kExchangeInit(&amp;mailbox, storage, 4UL)</code>.
+Every send and receive buffer must hold the full configured slot size. A
+blocked sender keeps its source buffer valid and its contents intact until
+post returns.
+More often, you will actually want a single-word message size, to pass a pointer.</p>
+</div>
+<div class="exampleblock">
+<div class="content">
+<div class="paragraph">
+<p>That said, if you are enabling message queues, buffer with capacity `C=NxS<code>,
+where `N&gt;=1</code> there is no need to enable Exchanges. Exchanges are provided
+because from my experience we normally use public messages  mechanisms (those that
+there is no specifc receiver) as a handoff or for publishing
+the latest state.
+When using for logging, amortising burts, or even bouncing, or shared backlog
+whose receiver is chosen at dequeue, that is it is named on the paylod.
+Normally you will want to handcraft this for optimising,</p>
+</div>
+</div>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Operation</th>
+<th class="tableblock halign-left valign-top">Empty slot</th>
+<th class="tableblock halign-left valign-top">Full slot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangePost()</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message in and fills the slot.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Waits for space or returns <code>RK_ERR_BUFFER_FULL</code> with <code>RK_NO_WAIT</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangePend()</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Waits for a message or returns <code>RK_ERR_BUFFER_EMPTY</code> with <code>RK_NO_WAIT</code>.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message into the caller&#8217;s buffer and empties the slot.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangePeek()</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Returns <code>RK_ERR_BUFFER_EMPTY</code> immediately.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message into the caller&#8217;s buffer. The slot stays full and any sender waiting for space stays blocked.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangeOverwrite()</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message in and fills the slot.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Replaces the pending message in the slot.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Filling the slot can wake a waiting receiver. When it runs, the receiver
+checks the slot and copies the pending message into the buffer it passed to
+pend. The successful pend frees the slot and can wake a sender waiting for
+space. If a woken task has to wait again, it uses the original deadline.
+A finite wait can return <code>RK_ERR_TIMEOUT</code>. Post and pend use <code>RK_NO_WAIT</code>
+from an ISR. Peek and overwrite are immediate and take no timeout argument.</p>
+</div>
+<div class="sect4">
+<h5 id="exchange_control_block">9.2.3.1. Exchange control block</h5>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 14.2857%;">
+<col style="width: 28.5714%;">
+<col style="width: 57.1429%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Field</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>objID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_OBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Set to <code>RK_EXCHG_KOBJ_ID</code> after successful initialisation.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>bufferPtr</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VOID *</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Points to the application-supplied, word-aligned storage for the single message slot.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>mesgBytes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ULONG</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Internal byte count for each copy, calculated as <code>mesgWords * RK_WORD_SIZE</code> at initialisation.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>full</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_BOOL</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Indicates whether the slot contains a pending message. Initialisation and pend clear it. Post and overwrite set it.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>waitingReceivers</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>struct RK_STRUCT_LIST</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Tasks waiting for a message in <code>kExchangePend()</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>waitingSenders</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>struct RK_STRUCT_LIST</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Tasks waiting for the slot to empty in <code>kExchangePost()</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>postCbk</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_EXCHANGE_CALLBACK</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Optional callback invoked after a successful post fills the slot.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>pendCbk</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_EXCHANGE_CALLBACK</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Optional callback invoked after a successful pend empties the slot.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>callbackContext</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VOID *</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Application context pointer passed to both callbacks.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>RK0 orders both wait queues by effective priority and wakes equal-priority
+tasks in arrival order.</p>
+</div>
+</div>
+<div class="sect4">
+<h5 id="latest_value_publication">9.2.3.2. Latest-value publication</h5>
+<div class="paragraph">
+<p>One producer can overwrite the latest value while many readers peek at it.
+Each peek copies the value present at that moment. If readers need to see a
+particular generation, the application can signal or acknowledge that
+generation. For example, a 12-byte sensor sample uses four words (16 bytes)
+of slot storage and equally sized source and receive buffers.</p>
+</div>
+</div>
+<div class="sect4">
+<h5 id="post_and_pend_callbacks">9.2.3.3. Post and pend callbacks</h5>
+<div class="paragraph">
+<p><code>kExchangeInstallCallbacks()</code> installs optional callbacks that run after
+successful post and pend operations, inside the Exchange critical section.
+Keep them short and non-blocking. Blocking post waits for a place to store
+the message. To wait for consumption by any receiver, the producer can pend
+on an initially empty semaphore after posting. The pend callback posts that
+semaphore. With one acknowledged message in flight, the semaphore retains the
+acknowledgement even if the receiver runs before the producer starts waiting.
+The acknowledgement covers the receive copy. Only post and pend run the hooks.</p>
 </div>
 <div class="paragraph">
 <p>The regular usage cases for the <code>EXCHANGE MAILBOX</code> are straightforward.</p>
 </div>
-<div class="paragraph">
-<p>The philosopher said a man is a man and its circunstamces.
-Below
-we show cases when <em>pragmatism</em> beats purism, since the RAM couldn&#8217;t
-care less about the <em>RK0 Communication Model</em>.</p>
 </div>
 <div class="sect4">
-<h5 id="a_lightweight_fifo">9.2.3.1. A Lightweight FIFO</h5>
+<h5 id="a_lightweight_fifo">9.2.3.4. A Lightweight FIFO</h5>
 <div class="paragraph">
 <p>Use a memory partition for message blocks and link the occupied blocks in an
 application-owned FIFO. The producer posts the FIFO&#8217;s address when it appends
-the first block to an empty FIFO. The receiver detaches the pending burst under
-the scheduler lock, then drains it outside the lock while a new batch can form.</p>
+the first block to an empty FIFO. The Exchange holds one word containing that
+address. The partition supplies the FIFO&#8217;s backlog capacity. The receiver
+detaches the pending burst under the scheduler lock, then drains it outside
+the lock while a new batch can form.</p>
 </div>
 <div class="paragraph">
 <p>This example uses one producer and one receiver in task context. Call
@@ -4081,6 +4236,7 @@ typedef struct fifo FIFO_t;
 typedef struct fifoItem ITEM_t;
 
 static RK_EXCHANGE mailbox;
+static ULONG mailboxStorage;
 static RK_MEM_PARTITION pool;
 static ITEM_t storage[N_BLOCKS] K_ALIGN(4);
 static FIFO_t pending;
@@ -4089,7 +4245,7 @@ static FIFO_t pending;
 VOID FifoInit(VOID)
 {
    kMemPartitionInit(&amp;pool, storage, sizeof(storage[0]), N_BLOCKS);
-   kExchangeInit(&amp;mailbox, NULL);
+   kExchangeInit(&amp;mailbox, &amp;mailboxStorage, 1UL);
 }
 
 VOID FifoSend(ULONG const value)
@@ -4102,27 +4258,32 @@ VOID FifoSend(ULONG const value)
     itemPtr-&gt;nextPtr = NULL;
 
     kSchLock();
-    RK_BOOL const wasEmpty = (pending.head == NULL);
+    RK_BOOL const wasEmpty = (pending.headPtr == NULL);
     if (wasEmpty)
     {
-        pending.head = itemPtr;
+        pending.headPtr = itemPtr;
     }
     else
     {
-        pending.tail-&gt;nextPtr = itemPtr;
-        pending.tail = itemPtr;
+        pending.tailPtr-&gt;nextPtr = itemPtr;
     }
-    /* One mailbox reference announces the whole pending batch. */
-    RK_ERR const err = wasEmpty ? kExchangePost(&amp;mailbox, &amp;pending)
+    pending.tailPtr = itemPtr;
+    FIFO_t *const reference = &amp;pending;
+    RK_ERR const err = wasEmpty ? kExchangePost(&amp;mailbox, &amp;reference, RK_NO_WAIT)
                                 : RK_ERR_SUCCESS;
     kSchUnlock();
+    if (err != RK_ERR_SUCCESS)
+        kErrHandler(RK_FAULT_APP_CRASH);
  }
 
 VOID FifoDrain(RK_TASK_HANDLE producer, VOID (*consume)(ULONG))
 {
-    VOID *reference = NULL;
-    kExchangePend(&amp;mailbox, &amp;reference, RK_WAIT_FOREVER));
-    FIFO_t *queuePtr = reference;
+    FIFO_t *queuePtr = NULL;
+    if (kExchangePend(&amp;mailbox, &amp;queuePtr, RK_WAIT_FOREVER) != RK_ERR_SUCCESS)
+    {
+        kErrHandler(RK_FAULT_APP_CRASH);
+        return;
+    }
 
     kSchLock();
     ITEM_t *itemPtr = queuePtr-&gt;headPtr;
@@ -4152,19 +4313,18 @@ In <code>FifoDrain()</code>, post <code>kSemaV(&amp;freeBlocks)</code> after eac
 </div>
 </div>
 <div class="sect4">
-<h5 id="send_receive_with_one_message_buffer">9.2.3.2. Send-receive with one message buffer</h5>
+<h5 id="send_receive_through_one_exchange">9.2.3.5. Send-receive through one Exchange</h5>
 <div class="paragraph">
-<p>One client and one server can share a single Exchange and pass the same
-<code>struct mesg</code> buffer in both directions. The client posts the request and
-sets <code>REQUEST_READY</code> on the server. The server receives the request, changes
-the active union member to the response pointer, and posts the same reference
-back before setting <code>REPLY_READY</code> on the client.</p>
+<p>One client and one server can share a single Exchange. The same one-word slot
+holds the request pointer, then the response pointer. The post callback signals
+<code>REQUEST_READY</code> on the server when the client posts, and <code>REPLY_READY</code> on the
+client when the server posts. The callback runs after the slot is filled,
+inside the post&#8217;s critical section.</p>
 </div>
 <div class="paragraph">
-<p>Each task waits for its event before receiving. The sender posts before
-signalling, so the receiver can use <code>RK_NO_WAIT</code> to take the reference. This
-ordering prevents either task from taking its own post. With dummy messages,
-you are simply creating a rendezvous.</p>
+<p>Each task waits for its own event before taking the message with
+<code>RK_NO_WAIT</code>. This gives the server the request and the client the reply,
+even though both directions use the same slot.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -4185,8 +4345,15 @@ struct mesg
     } payload;
 };
 
+struct requestReplyPeers
+{
+    RK_TASK_HANDLE client;
+    RK_TASK_HANDLE server;
+};
+
 static RK_EXCHANGE mailbox;
-static struct mesg message;
+static ULONG mailboxStorage;
+static struct requestReplyPeers peers;
 
 static void RequestReplyCheck(RK_ERR err)
 {
@@ -4197,44 +4364,56 @@ static void RequestReplyCheck(RK_ERR err)
     }
 }
 
-void RequestReplyInit(void)
+static VOID RequestReplyPosted(RK_EXCHANGE *exchange, VOID const *message,
+                               VOID *context)
 {
-    RequestReplyCheck(kExchangeInit(&amp;mailbox, NULL));
+    (void)exchange;
+    (void)message;
+    struct requestReplyPeers const *const tasks = context;
+    RK_TASK_HANDLE const poster = RK_RUNNING_HANDLE;
+
+    if (poster == tasks-&gt;client)
+        (void)kEventSet(tasks-&gt;server, REQUEST_READY);
+    else if (poster == tasks-&gt;server)
+        (void)kEventSet(tasks-&gt;client, REPLY_READY);
 }
 
-struct response *SendRequest(RK_TASK_HANDLE server, struct request *request)
+void RequestReplyInit(RK_TASK_HANDLE client, RK_TASK_HANDLE server)
 {
+    peers.client = client;
+    peers.server = server;
+    RequestReplyCheck(kExchangeInit(&amp;mailbox, &amp;mailboxStorage, 1UL));
+    RequestReplyCheck(kExchangeInstallCallbacks(&amp;mailbox, RequestReplyPosted,
+                                                 NULL, &amp;peers));
+}
+
+struct response *SendRequest(struct request *request)
+{
+    struct mesg message;
     message.payload.req = request;
-    RequestReplyCheck(kExchangePost(&amp;mailbox, &amp;message));
-    RequestReplyCheck(kEventSet(server, REQUEST_READY));
-
+    RequestReplyCheck(kExchangePost(&amp;mailbox, &amp;message, RK_NO_WAIT));
     RequestReplyCheck(kEventGet(REPLY_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
-    VOID *reference = NULL;
-    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;reference, RK_NO_WAIT));
-    struct mesg *reply = reference;
-    return (reply-&gt;payload.resp);
+    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;message, RK_NO_WAIT));
+    return (message.payload.resp);
 }
 
-void ServeRequest(RK_TASK_HANDLE client,
-                  struct response *(*handleRequest)(struct request *))
+void ServeRequest(struct response *(*handleRequest)(struct request *))
 {
     RequestReplyCheck(kEventGet(REQUEST_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
-    VOID *reference = NULL;
-    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;reference, RK_NO_WAIT));
-
-    struct mesg *msg = reference;
-    struct response *response = handleRequest(msg-&gt;payload.req);
-    msg-&gt;payload.resp = response;
-    RequestReplyCheck(kExchangePost(&amp;mailbox, msg));
-    RequestReplyCheck(kEventSet(client, REPLY_READY));
+    struct mesg message;
+    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;message, RK_NO_WAIT));
+    struct response *response = handleRequest(message.payload.req);
+    message.payload.resp = response;
+    RequestReplyCheck(kExchangePost(&amp;mailbox, &amp;message, RK_NO_WAIT));
 }</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>Call <code>RequestReplyInit()</code> before starting the tasks. The server calls
-<code>ServeRequest()</code> in a loop with an application-supplied request handler. The
-client calls <code>SendRequest()</code> and consumes the response before starting the
-next request. The protocol allows one request in flight.</p>
+<p>Call <code>RequestReplyInit(clientHandle, serverHandle)</code> after creating both tasks
+and before either runs. The server calls <code>ServeRequest()</code> in a loop with an
+application-supplied request handler. The client calls <code>SendRequest()</code> and
+consumes the response before starting the next request. The protocol allows
+one request in flight.</p>
 </div>
 <div class="paragraph">
 <p>Keep the pointed-to request valid until the server finishes reading it and
@@ -4356,7 +4535,7 @@ with depth greater than one it returns <code>RK_ERR_MESGQ_NOT_A_MBOX</code>.</p>
 <div class="paragraph">
 <p>An overwrite Mailbox is useful when the receiver only needs the newest pending
 value and old values may be discarded. A producer can post a new value without
-waiting for the receiver to consume the previous one:
+waiting for the receiver to consume the previous one.
 A common pattern for many receivers is that they use a <code>peek()</code>.</p>
 </div>
 </div>
@@ -4371,6 +4550,12 @@ A common pattern for many receivers is that they use a <code>peek()</code>.</p>
 <h5 id="notify_callback">9.2.4.5. Notify callback</h5>
 <div class="paragraph">
 <p>A callback can be registered to be triggered when a queue sends a message successfully. This is a means of notification. This callback must be short, non-blocking, and normally will be a signalling a semaphore or a setting an event on a task.</p>
+</div>
+<div class="paragraph">
+<p>Enable <code>RK_CONF_MESG_QUEUE_RECV_CALLBACK</code> to install a receive callback with
+<code>kMesgQueueInstallRecvCbk()</code>. It runs inside a successful receive once the
+message has been copied, including a direct delivery. Keep it short and
+non-blocking.</p>
 </div>
 </div>
 <div class="sect4">
@@ -6211,7 +6396,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-09 15:59:19 -0300
+Last updated 2026-12-10 18:37:56 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
