@@ -5,7 +5,8 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.93.0 | DocBook: 0930.0.0.3">
+<meta name="author" content="System: V0.93.0 | DocBook: 0930.0.0.4">
+<a href="https://doi.org/10.5281/zenodo.25023273"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25023273.svg" alt="DOI"></a>
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -573,7 +574,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </ul>
 </li>
 <li><a href="#send_to_front_jam">9.2.2.4. Send to Front (Jam)</a></li>
-<li><a href="#notify_callback">9.2.2.5. Notify callback</a></li>
+<li><a href="#notify_callback">9.2.2.5. Send/Recv callbacks</a></li>
 <li><a href="#usage_examples">9.2.2.6. Usage Examples</a>
 <ul class="sectlevel5">
 <li><a href="#queue_select_using_notify_callback">9.2.2.6.1. Queue Select using Notify Callback</a></li>
@@ -4035,13 +4036,16 @@ A classic one-word mailbox also has <code>S = 1</code>.</p>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Read Position</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Notify callback</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Send callback</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Waiting Receivers</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Receive callback</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Waiting Senders</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Waiting Receivers Queue</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Waiting Senders Queue</p></td>
 </tr>
 </tbody>
 </table>
@@ -4130,7 +4134,7 @@ A common pattern for many receivers is that they use a <code>peek()</code>.</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="notify_callback">9.2.2.5. Notify callback</h5>
+<h5 id="notify_callback">9.2.2.5. Send/Recv callbacks</h5>
 <div class="paragraph">
 <p>A callback can be registered to be triggered when a queue sends a message successfully. This is a means of notification. This callback must be short, non-blocking, and normally will be a signalling a semaphore or a setting an event on a task.</p>
 </div>
@@ -4305,57 +4309,37 @@ VOID ConsumerTask(VOID *args)
 <h4 id="exchange_mailbox">9.2.3. Exchange Mailbox</h4>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
-<col style="width: 14.2857%;">
-<col style="width: 28.5714%;">
-<col style="width: 57.1429%;">
+<col style="width: 100%;">
 </colgroup>
 <thead>
 <tr>
-<th class="tableblock halign-left valign-top"><code>objID</code></th>
-<th class="tableblock halign-left valign-top"><code>RK_OBJ_ID</code></th>
-<th class="tableblock halign-left valign-top">Set to <code>RK_EXCHG_KOBJ_ID</code> after successful initialisation.</th>
+<th class="tableblock halign-left valign-top">Exchange Control Block</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>bufferPtr</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VOID *</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Points to the application-supplied, word-aligned storage for the single message slot.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Buffer</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>mesgBytes</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ULONG</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Internal byte count for each copy, calculated as <code>mesgWords * RK_WORD_SIZE</code> at initialisation.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Message Size</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>full</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_BOOL</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Indicates whether the slot contains a pending message. Initialisation and pend clear it. Post and overwrite set it.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Status Flag (Full/Empty)</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>waitingReceivers</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>struct RK_STRUCT_LIST</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Tasks waiting for a message in <code>kExchangePend()</code>.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Receiver&#8217;s Queue</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>waitingSenders</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>struct RK_STRUCT_LIST</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Tasks waiting for the slot to empty in <code>kExchangePost()</code>.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sender&#8217;s Queue</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>postCbk</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_EXCHANGE_CALLBACK</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Optional callback invoked after a successful post fills the slot.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Post Callback</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>pendCbk</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_EXCHANGE_CALLBACK</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Optional callback invoked after a successful pend empties the slot.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Pend Callback</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>callbackContext</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VOID *</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Application context pointer passed to both callbacks.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Callback Context</p></td>
 </tr>
 </tbody>
 </table>
@@ -5879,7 +5863,7 @@ VOID RadioTask(VOID *args)
 </div>
 <div class="imageblock">
 <div class="content">
-<img src="https://rkernel0.org/wp-content/uploads/2026/04/robotmrm.png" alt="robotmrm" width="30%">
+<img src="https://rkernel0.org/wp-content/uploads/2026/04/robotmrm.png" alt="robotmrm" width="60%">
 </div>
 </div>
 <div class="listingblock">
@@ -6156,8 +6140,7 @@ VOID DisplayTask(VOID *args)
 </td>
 <td class="content">
 <em>MRM is almost identical to Cyclical Asynchronous Buffers (Clark, 1989)</em>.
-It happens MRM was conceived while as clueless about CABs.m
-So I kept the <em>MRM</em> name.
+But, when I conceived the mechanism I did not know (or maybe, it was buried somewhere in my mind) about CABs. So I kept the <em>MRM</em> name.
 </td>
 </tr>
 </table>
@@ -6367,7 +6350,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-11 01:56:26 -0300
+Last updated 2026-12-11 02:44:04 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
