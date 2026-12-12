@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -49,6 +49,31 @@ static VOID kChannelBytesSet_(ULONG *const bytesPtr, ULONG const bytes)
 {
     if (bytesPtr != NULL)
         *bytesPtr = bytes;
+}
+
+static RK_ERR kChannelCheckResult_(RK_ERR const err)
+{
+#if (RK_CONF_ERR_CHECK == ON)
+    switch (err)
+    {
+        case RK_ERR_OBJ_NULL: K_ERR_HANDLER(RK_FAULT_OBJ_NULL); break;
+        case RK_ERR_OBJ_NOT_INIT: K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT); break;
+        case RK_ERR_INVALID_OBJ: K_ERR_HANDLER(RK_FAULT_INVALID_OBJ); break;
+        case RK_ERR_OBJ_DOUBLE_INIT: K_ERR_HANDLER(RK_FAULT_OBJ_DOUBLE_INIT); break;
+        case RK_ERR_INVALID_ISR_PRIMITIVE:
+            K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE); break;
+        case RK_ERR_INVALID_PARAM:
+        case RK_ERR_INVALID_MSG_SIZE: K_ERR_HANDLER(RK_FAULT_INVALID_PARAM); break;
+        case RK_ERR_HAS_OWNER: K_ERR_HANDLER(RK_FAULT_HAS_OWNER); break;
+        case RK_ERR_NOT_OWNER: K_ERR_HANDLER(RK_FAULT_INVALID_OWNER); break;
+        case RK_ERR_INVALID_TIMEOUT: K_ERR_HANDLER(RK_FAULT_INVALID_TIMEOUT); break;
+        case RK_ERR_TASK_INVALID_ST: K_ERR_HANDLER(RK_FAULT_TASK_INVALID_STATE); break;
+        case RK_ERR_SYNCH_CALL_NOT_ACTIVE:
+            K_ERR_HANDLER(RK_FAULT_SYNCH_CALL_NOT_ACTIVE); break;
+        default: break;
+    }
+#endif
+    return (err);
 }
 
 static RK_ERR kChannelCheckObject_(RK_CHANNEL const *const kobj)
@@ -215,33 +240,33 @@ RK_ERR kChannelInit(RK_CHANNEL *const kobj,
         (*serverHandlePtr == NULL))
     {
         RK_CR_EXIT
-        return (RK_ERR_OBJ_NULL);
+        return (kChannelCheckResult_(RK_ERR_OBJ_NULL));
     }
     if (kIsISR())
     {
         RK_CR_EXIT
-        return (RK_ERR_INVALID_ISR_PRIMITIVE);
+        return (kChannelCheckResult_(RK_ERR_INVALID_ISR_PRIMITIVE));
     }
     if (kobj->init == RK_TRUE)
     {
         RK_CR_EXIT
-        return (RK_ERR_OBJ_DOUBLE_INIT);
+        return (kChannelCheckResult_(RK_ERR_OBJ_DOUBLE_INIT));
     }
     RK_TCB *const receiverPtr = *serverHandlePtr;
     if (receiverPtr->init != RK_TRUE)
     {
         RK_CR_EXIT
-        return (RK_ERR_OBJ_NOT_INIT);
+        return (kChannelCheckResult_(RK_ERR_OBJ_NOT_INIT));
     }
     if ((mode != SYNCH_SEND) && (mode != SYNCH_INVOCATION))
     {
         RK_CR_EXIT
-        return (RK_ERR_INVALID_PARAM);
+        return (kChannelCheckResult_(RK_ERR_INVALID_PARAM));
     }
     if (kChannelTaskCanBind_(receiverPtr) == RK_FALSE)
     {
         RK_CR_EXIT
-        return (RK_ERR_HAS_OWNER);
+        return (kChannelCheckResult_(RK_ERR_HAS_OWNER));
     }
     kobj->mode = mode;
     kobj->sender = NULL;
@@ -270,12 +295,12 @@ RK_ERR kChannelDestroy(RK_CHANNEL *const kobj)
     if (err != RK_ERR_SUCCESS)
     {
         RK_CR_EXIT
-        return (err);
+        return (kChannelCheckResult_(err));
     }
     if (kIsISR())
     {
         RK_CR_EXIT
-        return (RK_ERR_INVALID_ISR_PRIMITIVE);
+        return (kChannelCheckResult_(RK_ERR_INVALID_ISR_PRIMITIVE));
     }
     if ((kobj->state != RK_CHANNEL_IDLE) || kobj->receiverWaiting ||
         (kobj->sender != NULL) ||
@@ -325,7 +350,7 @@ RK_ERR kChannelSend(RK_CHANNEL *const kobj, VOID const *const mesgPtr,
     if (err != RK_ERR_SUCCESS)
     {
         RK_CR_EXIT
-        return (err);
+        return (kChannelCheckResult_(err));
     }
     if (kobj->receiverWaiting)
     {
@@ -401,7 +426,7 @@ RK_ERR kChannelRecv(RK_CHANNEL *const kobj, VOID *const recvPtr,
     if (err != RK_ERR_SUCCESS)
     {
         RK_CR_EXIT
-        return (err);
+        return (kChannelCheckResult_(err));
     }
     if (kobj->state == RK_CHANNEL_QUEUED)
     {
@@ -480,7 +505,7 @@ RK_ERR kChannelCall(RK_CHANNEL *const kobj,
     if (err != RK_ERR_SUCCESS)
     {
         RK_CR_EXIT
-        return (err);
+        return (kChannelCheckResult_(err));
     }
     RK_TCB *const senderPtr = RK_gRunPtr;
     err = kChannelArmWait_(kobj, senderPtr, RK_TIMEOUT_SYNCH_CALL, timeout);
@@ -568,7 +593,7 @@ RK_ERR kChannelAccept(RK_CHANNEL *const kobj,
     if (err != RK_ERR_SUCCESS)
     {
         RK_CR_EXIT
-        return (err);
+        return (kChannelCheckResult_(err));
     }
     RK_TCB *const receiverPtr = kobj->receiver;
     RK_TICK const deadline = K_TICK_ADD(kTickGet(), timeout);
@@ -661,24 +686,24 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
     if (callPtr == NULL)
     {
         RK_CR_EXIT
-        return (RK_ERR_OBJ_NULL);
+        return (kChannelCheckResult_(RK_ERR_OBJ_NULL));
     }
     RK_CHANNEL *const kobj = callPtr->channelPtr;
     RK_ERR err = kChannelCheckObject_(kobj);
     if (err != RK_ERR_SUCCESS)
     {
         RK_CR_EXIT
-        return (err);
+        return (kChannelCheckResult_(err));
     }
     if (kIsISR())
     {
         RK_CR_EXIT
-        return (RK_ERR_INVALID_ISR_PRIMITIVE);
+        return (kChannelCheckResult_(RK_ERR_INVALID_ISR_PRIMITIVE));
     }
     if ((RK_gRunPtr == NULL) || (RK_gRunPtr != kobj->receiver))
     {
         RK_CR_EXIT
-        return (RK_ERR_NOT_OWNER);
+        return (kChannelCheckResult_(RK_ERR_NOT_OWNER));
     }
     if ((kobj->mode != SYNCH_INVOCATION) ||
         (callPtr->caller != kobj->sender) ||
@@ -687,13 +712,13 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
          (kobj->state != RK_CHANNEL_ABANDONED)))
     {
         RK_CR_EXIT
-        return (RK_ERR_SYNCH_CALL_NOT_ACTIVE);
+        return (kChannelCheckResult_(RK_ERR_SYNCH_CALL_NOT_ACTIVE));
     }
 #if (RK_CONF_MUTEX == ON)
     if (RK_gRunPtr->ownedMutexList.size != 0UL)
     {
         RK_CR_EXIT
-        return (RK_ERR_TASK_INVALID_ST);
+        return (kChannelCheckResult_(RK_ERR_TASK_INVALID_ST));
     }
 #endif
     if (kobj->state == RK_CHANNEL_ABANDONED)
@@ -707,8 +732,12 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
         return (RK_ERR_SUCCESS);
     }
     if (((replyBytes != 0UL) && (replyPtr == NULL)) ||
-        (replyBytes > kobj->data.invocation.replyCapacity) ||
         ((replyBytes % RK_WORD_SIZE) != 0UL))
+    {
+        RK_CR_EXIT
+        return (kChannelCheckResult_(RK_ERR_INVALID_MSG_SIZE));
+    }
+    if (replyBytes > kobj->data.invocation.replyCapacity)
     {
         RK_CR_EXIT
         return (RK_ERR_INVALID_MSG_SIZE);
@@ -716,7 +745,7 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
     if (RK_crState != 0U)
     {
         RK_CR_EXIT
-        return (RK_ERR_TASK_INVALID_ST);
+        return (kChannelCheckResult_(RK_ERR_TASK_INVALID_ST));
     }
     if (replyBytes != 0UL)
         RK_MEMCPY(kobj->data.invocation.replyPtr, replyPtr, replyBytes);

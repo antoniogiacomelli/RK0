@@ -6,7 +6,7 @@ and communication. The ARM port implements exception entry, context switching,
 critical sections, and core hardware initialisation. Application tasks call the
 kernel directly through its C API.
 
-This map describes RK0 0.92.0, updated on 2026-11-12. It covers 22 core C files,
+This map describes RK0 0.93.1, updated on 2026-12-12. It covers 23 core C files,
 27 associated core headers, and both architecture ports. Application files
 appear only where they supply entry points or console hooks.
 
@@ -180,7 +180,7 @@ or architecture macros.
 | Module and files | Responsibility | Core symbol providers |
 | --- | --- | --- |
 | [kmesgq.c](../core/src/kmesgq.c) + [kmesgq.h](../core/inc/kmesgq.h) | Copied queues / mailboxes | `kerr`, `klist`, `kringbuf`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
-| [kexchg.c](../core/src/kexchg.c) | Independent depth-one copied mailbox | `ksch`, `ktimer`, `ktrace`† |
+| [kexchange.c](../core/src/kexchange.c) | Address-based Exchanges backed by one word | `kerr`†, `ksch`, `ktimer` |
 | [kbroadcastmesg.c](../core/src/kbroadcastmesg.c) + [kbroadcastmesg.h](../core/inc/kbroadcastmesg.h) | Independent copied broadcast cohorts / ceilings | `kerr`, `klist`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
 | [kmesg.c](../core/src/kmesg.c) + [kmesg.h](../core/inc/kmesg.h) | Owned asynchronous messages | `kerr`, `klist`, `kmem`, `ksch`, `ktimer`, `ktrace`† |
 | [kchannel.c](../core/src/kchannel.c) + [kchannel.h](../core/inc/kchannel.h) | Synchronous channels | `klist`, `ksch`, `ktimer`, `ktrace`† |

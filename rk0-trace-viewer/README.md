@@ -4,7 +4,7 @@ A Python/Qt desktop viewer for the trace RK0 already produces. Open a saved
 console capture or RKTR v1 binary file, filter records, inspect events, view
 priority transitions and console snapshots, and export the visible events to CSV.
 
-See the [Trace Studio guide](../docs/Trace-Viewer.md) for the RK0 0.93.0
+See the [Trace Studio guide](../docs/Trace-Viewer.md) for the RK0 0.93.1
 workflow, including QEMU captures and Nucleo setup.
 
 ## Run on macOS

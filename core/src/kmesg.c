@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -435,44 +435,11 @@ RK_ERR kMesgEndpointInit(RK_MESG_ENDPOINT *const kobj,
     RK_CR_AREA
     RK_CR_ENTER
 
+    if ((kobj == NULL) || (taskHandle == NULL))
+    {
 #if (RK_CONF_ERR_CHECK == ON)
-    if ((kobj == NULL) || (taskHandle == NULL))
-    {
         K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
-        RK_CR_EXIT
-        return (RK_ERR_OBJ_NULL);
-    }
-
-    if (taskHandle == RK_ANY_TASK)
-    {
-        K_ERR_HANDLER(RK_FAULT_INVALID_PARAM);
-        RK_CR_EXIT
-        return (RK_ERR_INVALID_PARAM);
-    }
-
-    if (taskHandle->init != RK_TRUE)
-    {
-        K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
-        RK_CR_EXIT
-        return (RK_ERR_OBJ_NOT_INIT);
-    }
-
-    if (kIsISR())
-    {
-        K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE);
-        RK_CR_EXIT
-        return (RK_ERR_INVALID_ISR_PRIMITIVE);
-    }
 #endif
-
-    if (kIsISR())
-    {
-        RK_CR_EXIT
-        return (RK_ERR_INVALID_ISR_PRIMITIVE);
-    }
-
-    if ((kobj == NULL) || (taskHandle == NULL))
-    {
         RK_CR_EXIT
         return (RK_ERR_OBJ_NULL);
     }
@@ -480,18 +447,36 @@ RK_ERR kMesgEndpointInit(RK_MESG_ENDPOINT *const kobj,
     if ((taskHandle == RK_ANY_TASK) ||
         ((mode != RK_MESG_SEND_ONLY) && (mode != RK_MESG_SEND_RECV)))
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_PARAM);
+#endif
         RK_CR_EXIT
         return (RK_ERR_INVALID_PARAM);
     }
 
     if (taskHandle->init != RK_TRUE)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_NOT_INIT);
     }
 
+    if (kIsISR())
+    {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE);
+#endif
+        RK_CR_EXIT
+        return (RK_ERR_INVALID_ISR_PRIMITIVE);
+    }
+
     if ((kobj->init == RK_TRUE) || (taskHandle->mesgEndpointPtr != NULL))
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_DOUBLE_INIT);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_DOUBLE_INIT);
     }
@@ -506,6 +491,9 @@ RK_ERR kMesgEndpointInit(RK_MESG_ENDPOINT *const kobj,
                 K_GET_CONTAINER_ADDR(nodePtr, RK_CHANNEL_BINDING, node)->channelPtr;
             if (channelPtr->receiver == taskHandle)
             {
+#if (RK_CONF_ERR_CHECK == ON)
+                K_ERR_HANDLER(RK_FAULT_HAS_OWNER);
+#endif
                 RK_CR_EXIT
                 return (RK_ERR_HAS_OWNER);
             }
@@ -538,22 +526,34 @@ RK_ERR kMesgEndpointDestroy(RK_MESG_ENDPOINT *const kobj)
 
     if (kIsISR())
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE);
+#endif
         RK_CR_EXIT
         return (RK_ERR_INVALID_ISR_PRIMITIVE);
     }
     if (kobj == NULL)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_NULL);
     }
     if (kobj->init != RK_TRUE)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_NOT_INIT);
     }
     if ((kobj->objID != RK_MESG_ENDPOINT_KOBJ_ID) ||
         (kobj->task == NULL) || (kobj->task->mesgEndpointPtr != kobj))
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
+#endif
         RK_CR_EXIT
         return (RK_ERR_INVALID_OBJ);
     }
@@ -716,6 +716,9 @@ RK_ERR kMesgAlloc(RK_MEM_PARTITION *const poolPtr,
     if ((kIsISR() == RK_FALSE) && (RK_gRunPtr != NULL) &&
         (kMesgTaskHasEndpoint_(RK_gRunPtr) == RK_FALSE))
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_NOT_INIT);
     }
@@ -860,6 +863,9 @@ RK_ERR kMesgFree(RK_MESG *const mesgPtr)
     RK_MEM_PARTITION *const poolPtr = mesgPtr->poolPtr;
     if (poolPtr == NULL)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
+#endif
         RK_CR_EXIT
         return (RK_ERR_INVALID_OBJ);
     }
@@ -1021,6 +1027,9 @@ RK_ERR kMesgSend(RK_TASK_HANDLE const taskHandle,
 
     if ((kIsISR()) || (RK_gRunPtr == NULL))
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE);
+#endif
         RK_CR_EXIT
         return (RK_ERR_INVALID_ISR_PRIMITIVE);
     }
@@ -1033,12 +1042,18 @@ RK_ERR kMesgSend(RK_TASK_HANDLE const taskHandle,
 
     if (kMesgTaskCanReceive_(taskHandle) == RK_FALSE)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_NOT_INIT);
     }
 
     if (kMesgIsValid_(mesgPtr) == RK_FALSE)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
+#endif
         RK_CR_EXIT
         return (RK_ERR_INVALID_OBJ);
     }

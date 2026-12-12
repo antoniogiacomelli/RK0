@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -320,6 +320,7 @@ RK_ERR kMRMPublish(RK_MRM *const kobj, RK_MRM_BUF *const bufPtr,
     if (kobj->publisherHandle != kTaskGetRunningHandle())
     {
         RK_CR_EXIT
+        K_ERR_HANDLER(RK_FAULT_INVALID_OWNER);
         return (RK_ERR_INVALID_OWNER);
     }
 

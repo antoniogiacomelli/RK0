@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -263,24 +263,6 @@ struct RK_OBJ_MESG_QUEUE
 #endif
 } K_ALIGN(4);
 #endif /* RK_CONF_MESG_QUEUE */
-
-#if (RK_CONF_EXCHG == ON)
-struct RK_OBJ_EXCHANGE
-{
-    RK_OBJ_ID objID;
-#if (RK_CONF_TRACE == ON)
-    CHAR objName[RK_NAME_SIZE];
-#endif
-    VOID *bufferPtr;
-    ULONG mesgBytes;
-    RK_BOOL full;
-    struct RK_STRUCT_LIST waitingReceivers;
-    struct RK_STRUCT_LIST waitingSenders;
-    RK_EXCHANGE_CALLBACK postCbk;
-    RK_EXCHANGE_CALLBACK pendCbk;
-    VOID *callbackContext;
-} K_ALIGN(4);
-#endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
 struct RK_OBJ_BROADCAST_MESG

@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -993,12 +993,6 @@ static RK_BOOL kTaskHasDependents_(RK_TCB const *taskPtr)
 {
     (VOID)taskPtr;
 
-#if (RK_CONF_EXCHG == ON)
-    /* Keep the woken Exchange task until it rechecks the slot. */
-    if (taskPtr->timeoutNode.waitInfo == RK_EXCHG_WOKEN)
-        return (RK_TRUE);
-#endif
-
 #if (RK_CONF_SYNCH_MESG == ON)
     /* Server bindings and pending transactions retain the task identity. */
     if (taskPtr->channelList.size != 0UL)
@@ -1297,6 +1291,9 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
     RK_TCB *taskPtr = *taskHandlePtr;
     if (taskPtr->init != RK_TRUE)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NOT_INIT);
+#endif
         RK_CR_EXIT
         return (RK_ERR_OBJ_NOT_INIT);
     }
@@ -1394,9 +1391,9 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
         case RK_SLEEPING_RELEASE:
         case RK_SLEEPING_UNTIL:
         case RK_SLEEPING_EV_FLAG:
-#if (RK_CONF_EXCHG == ON)
-        case RK_PENDING_MAIL:
-            if (taskPtr->status == RK_PENDING_MAIL)
+#if (RK_CONF_EXCHANGE == ON)
+        case RK_PENDING_EXCHANGE:
+            if (taskPtr->status == RK_PENDING_EXCHANGE)
             {
                 RK_ERR const err = kWaitQRemove(taskPtr->waitingQueuePtr, taskPtr);
                 if (err != RK_ERR_SUCCESS)
@@ -1509,6 +1506,9 @@ RK_ERR kTaskGetName(RK_TASK_HANDLE taskHandle, CHAR *buf)
 {
     if (buf == NULL || taskHandle == NULL)
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
+#endif
         return (RK_ERR_OBJ_NULL);
     }
 

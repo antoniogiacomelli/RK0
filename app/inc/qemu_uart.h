@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -22,6 +22,10 @@ extern "C" {
 
 void kPutc(char const c);
 void kPuts(const char *str);
+#if defined(STM32F103xB) || defined(RK_MCU_F103RB)
+/* Enable USART2 reception. The callback runs in interrupt context. */
+void kUartRxEnable(void (*receive)(char));
+#endif
 #if (RK_CONF_TRACE == ON)
 int kTraceUartGetc(char *chPtr);
 void kTraceUartRxEnable(void);

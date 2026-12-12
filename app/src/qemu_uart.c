@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -29,6 +29,21 @@ For QEMU machines LM3S6965EVB (Texas Cortex M3) and
 MICROBIT (BBC Cortex-M0), and for the supported STM32 USART2 consoles.
 */
 
+#if (defined(STM32F103xB) || defined(RK_MCU_F103RB) ||                        \
+     ((RK_CONF_TRACE == ON) &&                                                \
+      (defined(QEMU_MACHINE_LM3S6965EVB) || defined(QEMU_MACHINE_MICROBIT))))
+#define NVIC_ISER ((volatile unsigned long *)0xE000E100UL)
+#define NVIC_ICPR ((volatile unsigned long *)0xE000E280UL)
+
+static void uartNvicEnable_(unsigned const irqNum)
+{
+    unsigned const bank = irqNum / 32U;
+    unsigned long const mask = 1UL << (irqNum % 32U);
+    NVIC_ICPR[bank] = mask;
+    NVIC_ISER[bank] = mask;
+}
+#endif
+
 #if ((RK_CONF_TRACE == ON) &&                                                \
      (defined(QEMU_MACHINE_LM3S6965EVB) || defined(QEMU_MACHINE_MICROBIT) ||  \
       defined(STM32F103xB) || defined(RK_MCU_F103RB)))
@@ -38,8 +53,6 @@ MICROBIT (BBC Cortex-M0), and for the supported STM32 USART2 consoles.
 #define TRACE_UART_RX_BUF_SIZE 64U
 #endif
 #define TRACE_UART_RX_BUF_MASK (TRACE_UART_RX_BUF_SIZE - 1U)
-#define NVIC_ISER ((volatile unsigned long *)0xE000E100UL)
-#define NVIC_ICPR ((volatile unsigned long *)0xE000E280UL)
 
 static volatile unsigned traceUartRxHead;
 static volatile unsigned traceUartRxTail;
@@ -73,14 +86,6 @@ static int traceUartRxPop_(char *const chPtr)
 
     RK_CR_EXIT
     return (ret);
-}
-
-static void traceUartNvicEnable_(unsigned const irqNum)
-{
-    unsigned const bank = irqNum / 32U;
-    unsigned long const mask = 1UL << (irqNum % 32U);
-    NVIC_ICPR[bank] = mask;
-    NVIC_ISER[bank] = mask;
 }
 #endif
 
@@ -263,6 +268,29 @@ static void stm32f103rb_uart_init_once(void)
                            STM32F103_USART_CR1_TE |
                            STM32F103_USART_CR1_RE;
     init_done = 1U;
+}
+
+static void (*volatile usart2Receive)(char);
+
+void kUartRxEnable(void (*receive)(char))
+{
+    stm32f103rb_uart_init_once();
+    usart2Receive = receive;
+    STM32F103_USART2_CR1 |= STM32F103_USART_CR1_RXNEIE;
+    uartNvicEnable_(STM32F103_USART2_IRQN);
+}
+
+void USART2_IRQHandler(void)
+{
+    unsigned long const status = STM32F103_USART2_SR;
+    if ((status & (STM32F103_USART_SR_RXNE | STM32F103_USART_SR_ORE)) != 0UL)
+    {
+        /* The status read followed by a data read clears an overrun. */
+        char const ch = (char)(STM32F103_USART2_DR & 0xFFUL);
+        void (*const receive)(char) = usart2Receive;
+        if ((status & STM32F103_USART_SR_RXNE) != 0UL && receive != NULL)
+            receive(ch);
+    }
 }
 #endif
 
@@ -458,7 +486,7 @@ void kTraceUartRxEnable(void)
 {
     UART0_ICR = UART0_RXIC | UART0_RTIC;
     UART0_IMSC |= UART0_RXIM | UART0_RTIM;
-    traceUartNvicEnable_(UART0_IRQN);
+    uartNvicEnable_(UART0_IRQN);
 }
 
 void UART0_Handler(void)
@@ -500,7 +528,7 @@ void kTraceUartRxEnable(void)
     uart_init_once();
     UART_EVENTS_RXDRDY = 0;
     UART_INTENSET = UART_INT_RXDRDY;
-    traceUartNvicEnable_(UART0_IRQN);
+    uartNvicEnable_(UART0_IRQN);
 }
 
 void UART0_Handler(void)
@@ -523,26 +551,15 @@ int kTraceUartGetc(char *chPtr)
     return traceUartRxPop_(chPtr);
 }
 
-void kTraceUartRxEnable(void)
+static void traceUsart2Receive_(char ch)
 {
-    stm32f103rb_uart_init_once();
-    STM32F103_USART2_CR1 |= STM32F103_USART_CR1_RXNEIE;
-    traceUartNvicEnable_(STM32F103_USART2_IRQN);
+    traceUartRxPush_(ch);
+    kTraceInputSignalFromISR();
 }
 
-void USART2_IRQHandler(void)
+void kTraceUartRxEnable(void)
 {
-    unsigned long const status = STM32F103_USART2_SR;
-    if ((status & (STM32F103_USART_SR_RXNE | STM32F103_USART_SR_ORE)) != 0UL)
-    {
-        /* The status read followed by a data read clears an overrun. */
-        char const ch = (char)(STM32F103_USART2_DR & 0xFFUL);
-        if ((status & STM32F103_USART_SR_RXNE) != 0UL)
-        {
-            traceUartRxPush_(ch);
-            kTraceInputSignalFromISR();
-        }
-    }
+    kUartRxEnable(traceUsart2Receive_);
 }
 #elif defined(STM32F401xE) || defined(RK_MCU_F401RE)
 int kTraceUartGetc(char *chPtr)

@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -43,7 +43,7 @@
 #endif
 
 #if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_EXCHG == ON) || (RK_TRACE_HAS_IPC == ON))
+     (RK_TRACE_HAS_IPC == ON))
 #define RK_TRACE_HAS_MESG_OBJECTS (ON)
 #else
 #define RK_TRACE_HAS_MESG_OBJECTS (OFF)
@@ -310,10 +310,6 @@ static CHAR *kTraceObjNameBuf_(VOID *const objPtr, RK_OBJ_ID const objID)
         case RK_MESGQQUEUE_KOBJ_ID:
             return (((RK_MESG_QUEUE *)objPtr)->objName);
 #endif
-#if (RK_CONF_EXCHG == ON)
-        case RK_EXCHG_KOBJ_ID:
-            return (((RK_EXCHANGE *)objPtr)->objName);
-#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
         case RK_BROADCAST_MESG_KOBJ_ID:
             return (((RK_BROADCAST_MESG *)objPtr)->objName);
@@ -363,9 +359,9 @@ static const CHAR *kTraceStatusName_(RK_TASK_STATUS const status)
             return ("SLEEP");
         case RK_SLEEPING_EV_FLAG:
             return ("EVFLAG");
-#if (RK_CONF_EXCHG == ON)
-        case RK_PENDING_MAIL:
-            return ("MBOX");
+#if (RK_CONF_EXCHANGE == ON)
+        case RK_PENDING_EXCHANGE:
+            return ("EXCHG");
 #endif
         case RK_BLOCKED:
             return ("BLKD");
@@ -428,10 +424,6 @@ static const CHAR *kTraceObjName_(RK_OBJ_ID const objID)
 #if (RK_CONF_MESG_QUEUE == ON)
         case RK_MESGQQUEUE_KOBJ_ID:
             return ("mesgq");
-#endif
-#if (RK_CONF_EXCHG == ON)
-        case RK_EXCHG_KOBJ_ID:
-            return ("exchg");
 #endif
 #if (RK_CONF_BROADCAST_MESG == ON)
         case RK_BROADCAST_MESG_KOBJ_ID:
@@ -777,6 +769,9 @@ RK_ERR kTraceObjectNameSet(VOID *const objPtr, CHAR const *const namePtr)
 
     if ((objPtr == NULL) || (namePtr == NULL))
     {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
+#endif
         return (RK_ERR_OBJ_NULL);
     }
 
@@ -787,6 +782,9 @@ RK_ERR kTraceObjectNameSet(VOID *const objPtr, CHAR const *const namePtr)
     if (objNamePtr == NULL)
     {
         RK_CR_EXIT
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
+#endif
         return (RK_ERR_INVALID_OBJ);
     }
     kTraceNameCopy_(objNamePtr, namePtr);
@@ -1779,26 +1777,6 @@ static RK_BOOL kTraceMesgInfoFromSlot_(
         outPtr->ownerPtr = NULL;
         outPtr->buffered = objPtr->ringBuf.nFull;
         outPtr->capacity = objPtr->ringBuf.maxBuf;
-        outPtr->waitingSenders = objPtr->waitingSenders.size;
-        outPtr->waitingReceivers = objPtr->waitingReceivers.size;
-        outPtr->waitingRequesters = 0UL;
-        outPtr->active = 0U;
-        return (RK_TRUE);
-    }
-#endif
-#if (RK_CONF_EXCHG == ON)
-    if (slotPtr->objID == RK_EXCHG_KOBJ_ID)
-    {
-        RK_EXCHANGE const *objPtr = slotPtr->objPtr;
-        if ((objPtr == NULL) || (objPtr->objID != RK_EXCHG_KOBJ_ID))
-            return (RK_FALSE);
-        outPtr->objID = slotPtr->objID;
-        kTraceNameCopy_(outPtr->objName, objPtr->objName);
-        outPtr->objPtr = objPtr;
-        kTraceOwnerNameCopy_(outPtr->ownerName, NULL);
-        outPtr->ownerPtr = NULL;
-        outPtr->buffered = (objPtr->full == RK_TRUE) ? 1UL : 0UL;
-        outPtr->capacity = 1UL;
         outPtr->waitingSenders = objPtr->waitingSenders.size;
         outPtr->waitingReceivers = objPtr->waitingReceivers.size;
         outPtr->waitingRequesters = 0UL;

@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -697,7 +697,12 @@ RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,
                             RK_PRIO const ceilingPrio)
 {
     if (handlePtr == NULL)
+    {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
+#endif
         return (RK_ERR_OBJ_NULL);
+    }
     *handlePtr = NULL;
     RK_ERR err = kDynObjCheckReady_();
     if (err != RK_ERR_SUCCESS)
@@ -726,7 +731,12 @@ RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,
 RK_ERR kBroadcastMesgDestroy(RK_BROADCAST_MESG_HANDLE *const handlePtr)
 {
     if ((handlePtr == NULL) || (*handlePtr == NULL))
+    {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
+#endif
         return (RK_ERR_OBJ_NULL);
+    }
     RK_ERR err = kDynObjCheckReady_();
     if (err != RK_ERR_SUCCESS)
         return (err);
@@ -742,6 +752,9 @@ RK_ERR kBroadcastMesgDestroy(RK_BROADCAST_MESG_HANDLE *const handlePtr)
     if ((obj->objID != RK_BROADCAST_MESG_KOBJ_ID) || (obj->init != RK_TRUE))
     {
         RK_CR_EXIT
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
+#endif
         return (RK_ERR_INVALID_OBJ);
     }
     if ((obj->waitingReceivers.size != 0UL) || (obj->waitingSenders.size != 0UL) ||
@@ -960,6 +973,7 @@ RK_ERR kMRMDestroy(RK_MRM_HANDLE *const mrmHandlePtr)
     if (mrmPtr->publisherHandle != kTaskGetRunningHandle())
     {
         RK_CR_EXIT
+        K_ERR_HANDLER(RK_FAULT_INVALID_OWNER);
         return (RK_ERR_INVALID_OWNER);
     }
 #endif

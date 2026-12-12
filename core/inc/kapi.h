@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.0                                                          */
+/** VERSION: V0.93.1                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -390,63 +390,31 @@ RK_ERR kEventQuery(RK_TASK_HANDLE const taskHandle,
 RK_ERR kEventClear(RK_TASK_HANDLE const taskHandle,
                    RK_TASK_EVENT const flagsToClear);
 
-#if (RK_CONF_EXCHG == ON)
+#if (RK_CONF_EXCHANGE == ON)
 /**
- * @brief Initialise an empty, zero-initialised Exchange with one copied slot.
- * mesgWords is 1, 2, 4, or 8. Supply that many words of application-owned,
- * word-aligned storage in bufPtr and keep it available to the Exchange.
- * Trace builds register the control block. Unregister a temporary Exchange
- * with kTraceUnregisterObject() before its control block leaves scope.
+ * @brief Post a nonzero word to an Exchange.
+ * An Exchange is a zero-initialised ULONG. Keep it alive while callers use its
+ * address and access it through these functions. No kernel object is needed.
+ * A post delivers directly to the highest-priority waiter on this address,
+ * FIFO among equals, or stores the value if there is no waiter. The address
+ * selects a hash bucket. Lookup scans only the waiters in that bucket.
+ * Task and ISR callers may post. An occupied word returns RK_ERR_BUFFER_FULL.
+ * When RK_CONF_ERR_CHECK is enabled, posting zero reports RK_FAULT_INVALID_PARAM
+ * and returns RK_ERR_INVALID_PARAM.
  */
-RK_ERR kExchangeInit(RK_EXCHANGE *const kobj, VOID *const bufPtr,
-                     ULONG const mesgWords);
+RK_ERR kExchangePost(volatile ULONG *const wordPtr, ULONG const value);
 
 /**
- * @brief Set callbacks for successful kExchangePost() and kExchangePend().
- * Pass NULL for either callback to disable it. Each runs after the slot
- * changes, inside the Exchange critical section, in the caller's context.
- * Callbacks must be short and non-blocking. They may signal other objects.
- * messagePtr is the caller's source or receive buffer, valid during the call.
- * Only post and pend invoke these callbacks.
+ * @brief Receive one word from the Exchange at wordPtr.
+ * Taking a stored value clears the word to zero. If the word is empty, the
+ * caller can wait for a post to this address using finite ticks or
+ * RK_WAIT_FOREVER. RK_NO_WAIT reports RK_ERR_BUFFER_EMPTY and is required
+ * from an ISR. Keep valuePtr valid for the call and separate from wordPtr.
+ * On timeout or another error, the output is unchanged.
  */
-RK_ERR kExchangeInstallCallbacks(RK_EXCHANGE *const kobj,
-                                 RK_EXCHANGE_CALLBACK const postCbk,
-                                 RK_EXCHANGE_CALLBACK const pendCbk,
-                                 VOID *const context);
-
-/**
- * @brief Copy a message into an empty Exchange.
- * A task can wait for space with finite ticks or RK_WAIT_FOREVER. RK_NO_WAIT
- * returns RK_ERR_BUFFER_FULL if occupied and is the only ISR option.
- * Keep the full-sized source valid and unchanged until return. Filling the
- * slot wakes the highest-priority waiting receiver, FIFO among equals.
- */
-RK_ERR kExchangePost(RK_EXCHANGE *const kobj, VOID const *const sendPtr,
-                     RK_TICK const timeout);
-
-/**
- * @brief Copy a message into the slot, replacing any pending value.
- * Task and ISR callers can overwrite. The source has the full slot size.
- */
-RK_ERR kExchangeOverwrite(RK_EXCHANGE *const kobj, VOID const *const sendPtr);
-
-/**
- * @brief Copy the message to recvPtr, empty the slot, and wake a waiting sender.
- * Task callers can use RK_NO_WAIT, a finite timeout, or RK_WAIT_FOREVER.
- * ISR callers use RK_NO_WAIT. recvPtr must hold the configured slot size.
- * A woken receiver copies into its buffer when it resumes, using the original
- * deadline if it must wait again. A failed receive leaves the output unchanged.
- */
-RK_ERR kExchangePend(RK_EXCHANGE *const kobj, VOID *const recvPtr,
-                     RK_TICK const timeout);
-
-/**
- * @brief Copy the pending message to recvPtr without consuming it or waiting.
- * recvPtr must hold the configured slot size. Returns RK_ERR_BUFFER_EMPTY
- * if the slot is empty. May be called from task or ISR context.
- */
-RK_ERR kExchangePeek(RK_EXCHANGE *const kobj, VOID *const recvPtr);
-#endif /* RK_CONF_EXCHG */
+RK_ERR kExchangePend(volatile ULONG *const wordPtr, ULONG *const valuePtr,
+                    RK_TICK const timeout);
+#endif /* RK_CONF_EXCHANGE */
 
 /******************************************************************************/
 /* SEMAPHORES (COUNTING/BINARY)                                               */
@@ -1788,8 +1756,8 @@ UINT kTraceTaskSnapshot(RK_TRACE_TASK_INFO *const infoPtr, UINT const maxInfo);
 /**
  * @brief Copy message-passing object state into a user buffer.
  *
- *        Includes registered Exchanges, message queues, BroadcastMesg objects,
- *        synchronous channels, and asynchronous-message endpoints when enabled.
+ *        Includes registered message queues, BroadcastMesg objects, synchronous
+ *        channels, and asynchronous-message endpoints when enabled.
  *        Endpoint capacity is zero because pool availability bounds its inbox.
  *
  * @param infoPtr Destination array.
@@ -1797,8 +1765,7 @@ UINT kTraceTaskSnapshot(RK_TRACE_TASK_INFO *const infoPtr, UINT const maxInfo);
  * @return Number of entries written.
  */
 #if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
-     (RK_CONF_EXCHG == ON) || (RK_CONF_SYNCH_MESG == ON) || \
-     (RK_CONF_ASYNCH_MESG == ON))
+     (RK_CONF_SYNCH_MESG == ON) || (RK_CONF_ASYNCH_MESG == ON))
 UINT kTraceMesgSnapshot(RK_TRACE_OBJECT_INFO *const infoPtr,
                         UINT const maxInfo);
 #endif
