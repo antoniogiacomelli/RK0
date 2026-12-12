@@ -5,8 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.93.0 | DocBook: 0930.0.0.4">
-<a href="https://doi.org/10.5281/zenodo.25023273"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25023273.svg" alt="DOI"></a>
+<meta name="author" content="System: V0.93.1 | DocBook: 0931.0.0.1">
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -444,7 +443,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <div id="header">
 <h1>RK0: The Real-Time Kernel '0'</h1>
 <div class="details">
-<span id="author" class="author">System: V0.93.0 | DocBook: 0930.0.0.1</span><br>
+<span id="author" class="author">System: V0.93.1 | DocBook: 0931.0.0.1</span><br>
 </div>
 <div id="toc" class="toc2">
 <div id="toctitle">Table of Contents</div>
@@ -582,16 +581,9 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </li>
 </ul>
 </li>
-<li><a href="#exchange_mailbox">9.2.3. Exchange Mailbox</a>
+<li><a href="#exchanges">9.2.3. Exchanges</a>
 <ul class="sectlevel4">
-<li><a href="#latest_value_publication">9.2.3.1. Latest-value publication</a></li>
-<li><a href="#post_and_pend_callbacks">9.2.3.2. Post and pend callbacks</a></li>
-<li><a href="#usage_examples_2">9.2.3.3. Usage Examples</a>
-<ul class="sectlevel5">
-<li><a href="#a_lightweight_fifo">9.2.3.3.1. A Lightweight FIFO</a></li>
-<li><a href="#send_receive_through_one_exchange">9.2.3.3.2. Send-receive through one Exchange</a></li>
-</ul>
-</li>
+<li><a href="#send_receive_through_one_exchange">9.2.3.1. UART vowel counter</a></li>
 </ul>
 </li>
 <li><a href="#broadcast_mesg">9.2.4. Broadcast Messenger</a>
@@ -2134,8 +2126,7 @@ RK_SLEEP_QUEUE_HANDLE;
 RK_MESG_QUEUE_HANDLE;
 RK_MESG_BOX_HANDLE;
 RK_TIMER_HANDLE;
-RK_MRM_HANDLE;
-RK_EXCHANGE_HANDLE;</code></pre>
+RK_MRM_HANDLE;</code></pre>
 </div>
 </div>
 </td>
@@ -4306,369 +4297,172 @@ VOID ConsumerTask(VOID *args)
 </div>
 </div>
 <div class="sect3">
-<h4 id="exchange_mailbox">9.2.3. Exchange Mailbox</h4>
-<table class="tableblock frame-all grid-all stretch">
-<colgroup>
-<col style="width: 100%;">
-</colgroup>
-<thead>
-<tr>
-<th class="tableblock halign-left valign-top">Exchange Control Block</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Buffer</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Message Size</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Status Flag (Full/Empty)</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Receiver&#8217;s Queue</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Sender&#8217;s Queue</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Post Callback</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Pend Callback</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Callback Context</p></td>
-</tr>
-</tbody>
-</table>
+<h4 id="exchanges">9.2.3. Exchanges</h4>
 <div class="paragraph">
-<p>One could be surprised by the how many problems a one-message queue is the answer.
-Not as a workaround, but as the needed size.
-If the next command depends on the result of the previous
-one, the sender can issue only one command at a time. Meeting its deadline
-depends on when the receiver runs and how long it takes to produce the result.
-One slot also suffices when I/O paces arrivals and the receiver can finish each
-command before the next one arrives. Mixing unrelated commands in one FIFO is
-hardly a good idea.</p>
+<p><a id="exchange_mailbox"></a>An Exchange is a zero-initialised <code>ULONG</code> in application storage.
+Pass its address to <code>kExchangePost()</code> or <code>kExchangePend()</code>.
+Keep the word available while tasks can use the Exchange.</p>
 </div>
 <div class="paragraph">
-<p>When a burst must be processed, the application can buffer it, post the
-buffer&#8217;s address through Exchange, and let the receiver drain the batch in one
-pass. If the source cannot be slowed, arrivals that exceed the available
-buffer space have to be dropped.</p>
+<p>A post delivers its nonzero value to the highest-priority task waiting at
+that address, with FIFO order among equal priorities. Otherwise it stores
+the value in the word. Posting to a full Exchange returns <code>RK_ERR_BUFFER_FULL</code>.
+Taking a stored value clears the word to zero.</p>
 </div>
 <div class="paragraph">
-<p>A deeper FIFO is useful when the application needs to preserve a history, as
-in logging or correlating timestamped samples. A lower-priority task can
-process those records when their deadlines allow.</p>
+<p>A task can pend with a finite timeout or <code>RK_WAIT_FOREVER</code>. With <code>RK_NO_WAIT</code>,
+a pend on an empty Exchange returns <code>RK_ERR_BUFFER_EMPTY</code>. An ISR can post and
+must use <code>RK_NO_WAIT</code> when pending. The kernel hashes the word address into
+one bucket per task slot and searches that bucket for the highest-priority
+waiter at the matching address. Lookup time depends on the collisions in the
+bucket. Enable the service with <code>RK_CONF_EXCHANGE</code>.</p>
 </div>
 <div class="paragraph">
-<p>RK0 provides Exchange as a separate service so applications that only need
-one pending message per mailbox can leave the general queue code and its
-ring-buffer state out of the build.</p>
-</div>
-<div class="paragraph">
-<p>If <code>RK_CONF_MESG_QUEUE</code> is <code>ON</code>, a depth-one Message Queue already does the job.
-Leave <code>RK_CONF_EXCHG</code> <code>OFF</code>.</p>
-</div>
-<table class="tableblock frame-all grid-all stretch">
-<colgroup>
-<col style="width: 20%;">
-<col style="width: 40%;">
-<col style="width: 40%;">
-</colgroup>
-<thead>
-<tr>
-<th class="tableblock halign-left valign-top">Operation</th>
-<th class="tableblock halign-left valign-top">Empty slot</th>
-<th class="tableblock halign-left valign-top">Full slot</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangePost()</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message in and fills the slot.</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Waits for space or returns <code>RK_ERR_BUFFER_FULL</code> with <code>RK_NO_WAIT</code>.</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangePend()</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Waits for a message or returns <code>RK_ERR_BUFFER_EMPTY</code> with <code>RK_NO_WAIT</code>.</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message into the caller&#8217;s buffer and empties the slot.</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangePeek()</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Returns <code>RK_ERR_BUFFER_EMPTY</code> immediately.</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message into the caller&#8217;s buffer. The slot stays full and any sender waiting for space stays blocked.</p></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>kExchangeOverwrite()</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Copies the message in and fills the slot.</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Replaces the pending message in the slot.</p></td>
-</tr>
-</tbody>
-</table>
-<div class="paragraph">
-<p>Filling the slot can wake a waiting receiver. When it runs, the receiver
-checks the slot and copies the pending message into the buffer it passed to
-pend. The successful pend frees the slot and can wake a sender waiting for
-space. If a woken task has to wait again, it uses the original deadline.
-A finite wait can return <code>RK_ERR_TIMEOUT</code>. Post and pend use <code>RK_NO_WAIT</code>
-from an ISR. Peek and overwrite are immediate and take no timeout argument.
-RK0 orders both wait queues by effective priority and wakes equal-priority
-tasks in arrival order.</p>
+<p>A depth-one message queue exposes <code>kMboxPost()</code> and <code>kMboxPend()</code> for copied
+messages.</p>
 </div>
 <div class="sect4">
-<h5 id="latest_value_publication">9.2.3.1. Latest-value publication</h5>
+<h5 id="send_receive_through_one_exchange">9.2.3.1. UART vowel counter</h5>
 <div class="paragraph">
-<p>One producer can overwrite the latest value while many readers peek at it.
-Each peek copies the value present at that moment. If readers need to see a
-particular generation, the application can signal or acknowledge that
-generation. For example, a 12-byte sensor sample uses four words (16 bytes)
-of slot storage and equally sized source and receive buffers.</p>
-</div>
-</div>
-<div class="sect4">
-<h5 id="post_and_pend_callbacks">9.2.3.2. Post and pend callbacks</h5>
-<div class="paragraph">
-<p><code>kExchangeInstallCallbacks()</code> installs optional callbacks that run after
-successful post and pend operations, inside the Exchange critical section.
-Keep them short and non-blocking. Blocking post waits for a place to store
-the message. To wait for consumption by any receiver, the producer can pend
-on an initially empty semaphore after posting. The pend callback posts that
-semaphore. With one acknowledged message in flight, the semaphore retains the
-acknowledgement even if the receiver runs before the producer starts waiting.
-The acknowledgement covers the receive copy. Only post and pend run the hooks.</p>
-</div>
-</div>
-<div class="sect4">
-<h5 id="usage_examples_2">9.2.3.3. Usage Examples</h5>
-<div class="sect5">
-<h6 id="a_lightweight_fifo">9.2.3.3.1. A Lightweight FIFO</h6>
-<div class="paragraph">
-<p>Use a memory partition for message blocks and link the occupied blocks in an
-application-owned FIFO. The producer posts the FIFO&#8217;s address when it appends
-the first block to an empty FIFO. The Exchange holds one word containing that
-address. The partition supplies the FIFO&#8217;s backlog capacity. The receiver
-detaches the pending burst under the scheduler lock, then drains it outside
-the lock while a new batch can form.</p>
-</div>
-<div class="paragraph">
-<p>This example uses one producer and one receiver in task context. Call
-<code>FifoInit()</code> before starting either task. The producer calls <code>FifoSend()</code>
-for each value and runs at higher priority so it can fill the pool. The
-receiver calls <code>FifoDrain()</code> in a loop, passing the producer&#8217;s task handle
-and a function that consumes one value.</p>
+<p>The USART2 interrupt fills a buffer until it receives 32 bytes or a carriage
+return. It wakes the deferred task, which posts the completed burst&#8217;s address
+to the request Exchange. The counting task returns the count plus one through
+the reply Exchange so that a burst with zero vowels has a nonzero reply.</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">#include &lt;kapi.h&gt;
+<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">/* SPDX-License-Identifier: Apache-2.0 */
+#include &lt;kapi.h&gt;
+#include &lt;qemu_uart.h&gt;
 
-#define N_BLOCKS 4U
-#define FIFO_DRAINED RK_EVENT_1
+#if !defined(STM32F103xB) &amp;&amp; !defined(RK_MCU_F103RB)
+#error "Build the UART vowel counter with PLATFORM=stm32f103rb"
+#endif
 
-struct fifoItem
+#define BURST_SIZE 32U
+/* One slot holds the burst currently being received. */
+#define RX_SLOTS 4U
+#define STACK_WORDS 128U
+#define BURST_READY RK_EVENT_1
+
+struct uartBurst
 {
-    VOID *nextPtr; /* The partition uses this field while the block is free. */
-    ULONG value;
+    UINT length;
+    CHAR data[BURST_SIZE];
 };
 
-struct fifo
+RK_DECLARE_TASK(deferredHandle, UartDeferredTask, deferredStack, STACK_WORDS)
+RK_DECLARE_TASK(consumerHandle, VowelCountTask, consumerStack, STACK_WORDS)
+
+static struct uartBurst rxBursts[RX_SLOTS];
+static volatile UINT rxWrite;
+static volatile UINT rxRead;
+static UINT rxOffset;
+static ULONG request;
+static ULONG reply;
+
+static VOID ReceiveByteFromISR_(CHAR byte)
 {
-    struct fifoItem *headPtr;
-    struct fifoItem *tailPtr;
-};
-
-typedef struct fifo FIFO_t;
-typedef struct fifoItem ITEM_t;
-
-static RK_EXCHANGE mailbox;
-static ULONG mailboxStorage;
-static RK_MEM_PARTITION pool;
-static ITEM_t storage[N_BLOCKS] K_ALIGN(4);
-static FIFO_t pending;
-
-
-VOID FifoInit(VOID)
-{
-   kMemPartitionInit(&amp;pool, storage, sizeof(storage[0]), N_BLOCKS);
-   kExchangeInit(&amp;mailbox, &amp;mailboxStorage, 1UL);
+    UINT const write = rxWrite;
+    struct uartBurst *const burstPtr = &amp;rxBursts[write];
+    burstPtr-&gt;data[rxOffset++] = byte;
+    if (rxOffset == BURST_SIZE || byte == '\r')
+    {
+        burstPtr-&gt;length = rxOffset;
+        rxOffset = 0U;
+        UINT const next = (write + 1U) % RX_SLOTS;
+        /* A full ring discards this entire burst and keeps its framing. */
+        if (next != rxRead)
+        {
+            rxWrite = next;
+            kEventSet(deferredHandle, BURST_READY);
+        }
+    }
 }
 
-VOID FifoSend(ULONG const value)
+static RK_BOOL TakeBurst_(struct uartBurst *burstPtr)
 {
-    ITEM_t *itemPtr;
-    while ((itemPtr = kMemPartitionAlloc(&amp;pool)) == NULL)
-        kEventGet(FIFO_DRAINED, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER);
-
-    itemPtr-&gt;value = value;
-    itemPtr-&gt;nextPtr = NULL;
-
-    kSchLock();
-    RK_BOOL const wasEmpty = (pending.headPtr == NULL);
-    if (wasEmpty)
+    RK_CR_AREA
+    RK_CR_ENTER
+    UINT const read = rxRead;
+    RK_BOOL const ready = (read != rxWrite);
+    if (ready)
     {
-        pending.headPtr = itemPtr;
+        *burstPtr = rxBursts[read];
+        rxRead = (read + 1U) % RX_SLOTS;
     }
-    else
-    {
-        pending.tailPtr-&gt;nextPtr = itemPtr;
-    }
-    pending.tailPtr = itemPtr;
-    FIFO_t *const reference = &amp;pending;
-    RK_ERR const err = wasEmpty ? kExchangePost(&amp;mailbox, &amp;reference, RK_NO_WAIT)
-                                : RK_ERR_SUCCESS;
-    kSchUnlock();
-    if (err != RK_ERR_SUCCESS)
-        kErrHandler(RK_FAULT_APP_CRASH);
- }
+    RK_CR_EXIT
+    return (ready);
+}
 
-VOID FifoDrain(RK_TASK_HANDLE producer, VOID (*consume)(ULONG))
+VOID UartDeferredTask(VOID *args)
 {
-    FIFO_t *queuePtr = NULL;
-    if (kExchangePend(&amp;mailbox, &amp;queuePtr, RK_WAIT_FOREVER) != RK_ERR_SUCCESS)
+    RK_UNUSEARGS
+    struct uartBurst burst;
+    kUartRxEnable(ReceiveByteFromISR_);
+    while (1)
     {
-        kErrHandler(RK_FAULT_APP_CRASH);
-        return;
+        kEventGet(BURST_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER);
+        /* One event can represent several queued bursts. */
+        while (TakeBurst_(&amp;burst))
+        {
+            ULONG result;
+            kExchangePost(&amp;request, (UINTPTR)&amp;burst);
+            kExchangePend(&amp;reply, &amp;result, RK_WAIT_FOREVER);
+
+            ULONG const count = result - 1UL;
+            if (count &gt;= 10UL)
+                kPutc((CHAR)('0' + count / 10UL));
+            kPutc((CHAR)('0' + count % 10UL));
+            kPuts("\r\n");
+        }
     }
+}
 
-    kSchLock();
-    ITEM_t *itemPtr = queuePtr-&gt;headPtr;
-    queuePtr-&gt;headPtr = NULL;
-    queuePtr-&gt;tailPtr = NULL;
-    kSchUnlock();
-
-    while (itemPtr != NULL)
+VOID VowelCountTask(VOID *args)
+{
+    RK_UNUSEARGS
+    while (1)
     {
-        ITEM_t *nextPtr = itemPtr-&gt;nextPtr;
-        consume(itemPtr-&gt;value);
-        kMemPartitionFree(&amp;pool, itemPtr);
-        itemPtr = nextPtr;
+        ULONG address;
+        kExchangePend(&amp;request, &amp;address, RK_WAIT_FOREVER);
+        struct uartBurst const *const burstPtr = (struct uartBurst const *)address;
+        ULONG count = 0UL;
+        for (UINT i = 0U; i &lt; burstPtr-&gt;length; ++i)
+        {
+            switch (burstPtr-&gt;data[i])
+            {
+            case 'a': case 'A':
+            case 'e': case 'E':
+            case 'i': case 'I':
+            case 'o': case 'O':
+            case 'u': case 'U':
+                ++count;
+                break;
+            default:
+                break;
+            }
+        }
+
+        /* Zero marks an empty Exchange, so encode the reply as count + 1. */
+        kExchangePost(&amp;reply, count + 1UL);
     }
-    kEventSet(producer, FIFO_DRAINED);
+}
+
+VOID kApplicationInit(VOID)
+{
+    kTaskInit(&amp;deferredHandle, UartDeferredTask, RK_NO_ARGS, "UART RX",
+              deferredStack, STACK_WORDS, 3U, RK_PREEMPT);
+    kTaskInit(&amp;consumerHandle, VowelCountTask, RK_NO_ARGS, "Vowels",
+              consumerStack, STACK_WORDS, 4U, RK_PREEMPT);
+}
+
+int main(VOID)
+{
+    kCoreInit();
+    kInit();
+    return (0);
 }</code></pre>
-</div>
-</div>
-<div class="paragraph">
-<p>The pool bounds the backlog. The event wakes the producer after the whole
-batch has been returned. To wake it as soon as a block becomes free, use a
-counting semaphore initialised with <code>kSemaphoreInit(&amp;freeBlocks, N_BLOCKS,
-N_BLOCKS, RK_WAIT_FIFO)</code>. Replace the allocation loop with
-<code>kSemaP(&amp;freeBlocks, RK_WAIT_FOREVER)</code> followed by one allocation.
-In <code>FifoDrain()</code>, post <code>kSemaV(&amp;freeBlocks)</code> after each successful
-<code>kMemPartitionFree()</code> and omit the <code>FIFO_DRAINED</code> event.</p>
-</div>
-</div>
-<div class="sect5">
-<h6 id="send_receive_through_one_exchange">9.2.3.3.2. Send-receive through one Exchange</h6>
-<div class="paragraph">
-<p>One client and one server can share a single Exchange. The same one-word slot
-holds the request pointer, then the response pointer. The post callback signals
-<code>REQUEST_READY</code> on the server when the client posts, and <code>REPLY_READY</code> on the
-client when the server posts. The callback runs after the slot is filled,
-inside the post&#8217;s critical section.</p>
-</div>
-<div class="paragraph">
-<p>Each task waits for its own event before taking the message with
-<code>RK_NO_WAIT</code>. This gives the server the request and the client the reply,
-even though both directions use the same slot.</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">#include &lt;kapi.h&gt;
-
-#define REQUEST_READY RK_EVENT_1
-#define REPLY_READY RK_EVENT_2
-
-struct request;
-struct response;
-
-struct mesg
-{
-    union payload
-    {
-        struct request *req;
-        struct response *resp;
-    } payload;
-};
-
-struct requestReplyPeers
-{
-    RK_TASK_HANDLE client;
-    RK_TASK_HANDLE server;
-};
-
-static RK_EXCHANGE mailbox;
-static ULONG mailboxStorage;
-static struct requestReplyPeers peers;
-
-static void RequestReplyCheck(RK_ERR err)
-{
-    if (err != RK_ERR_SUCCESS)
-    {
-        kErrHandler(RK_FAULT_APP_CRASH);
-        for (;;) { RK_NOP }
-    }
-}
-
-static VOID RequestReplyPosted(RK_EXCHANGE *exchange, VOID const *message,
-                               VOID *context)
-{
-    (void)exchange;
-    (void)message;
-    struct requestReplyPeers const *const tasks = context;
-    RK_TASK_HANDLE const poster = RK_RUNNING_HANDLE;
-
-    if (poster == tasks-&gt;client)
-        (void)kEventSet(tasks-&gt;server, REQUEST_READY);
-    else if (poster == tasks-&gt;server)
-        (void)kEventSet(tasks-&gt;client, REPLY_READY);
-}
-
-void RequestReplyInit(RK_TASK_HANDLE client, RK_TASK_HANDLE server)
-{
-    peers.client = client;
-    peers.server = server;
-    RequestReplyCheck(kExchangeInit(&amp;mailbox, &amp;mailboxStorage, 1UL));
-    RequestReplyCheck(kExchangeInstallCallbacks(&amp;mailbox, RequestReplyPosted,
-                                                 NULL, &amp;peers));
-}
-
-struct response *SendRequest(struct request *request)
-{
-    struct mesg message;
-    message.payload.req = request;
-    RequestReplyCheck(kExchangePost(&amp;mailbox, &amp;message, RK_NO_WAIT));
-    RequestReplyCheck(kEventGet(REPLY_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
-    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;message, RK_NO_WAIT));
-    return (message.payload.resp);
-}
-
-void ServeRequest(struct response *(*handleRequest)(struct request *))
-{
-    RequestReplyCheck(kEventGet(REQUEST_READY, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
-    struct mesg message;
-    RequestReplyCheck(kExchangePend(&amp;mailbox, &amp;message, RK_NO_WAIT));
-    struct response *response = handleRequest(message.payload.req);
-    message.payload.resp = response;
-    RequestReplyCheck(kExchangePost(&amp;mailbox, &amp;message, RK_NO_WAIT));
-}</code></pre>
-</div>
-</div>
-<div class="paragraph">
-<p>Call <code>RequestReplyInit(clientHandle, serverHandle)</code> after creating both tasks
-and before either runs. The server calls <code>ServeRequest()</code> in a loop with an
-application-supplied request handler. The client calls <code>SendRequest()</code> and
-consumes the response before starting the next request. The protocol allows
-one request in flight.</p>
-</div>
-<div class="paragraph">
-<p>Keep the pointed-to request valid until the server finishes reading it and
-the response valid until the client finishes reading it. If the client uses a
-finite event wait, a timeout can leave the request queued or in progress.
-Collect the late reply or complete a cancellation that reclaims the buffer
-before reusing it.</p>
 </div>
 </div>
 </div>
@@ -5863,7 +5657,7 @@ VOID RadioTask(VOID *args)
 </div>
 <div class="imageblock">
 <div class="content">
-<img src="https://rkernel0.org/wp-content/uploads/2026/04/robotmrm.png" alt="robotmrm" width="60%">
+<img src="https://rkernel0.org/wp-content/uploads/2026/04/robotmrm.png" alt="robotmrm" width="30%">
 </div>
 </div>
 <div class="listingblock">
@@ -6140,7 +5934,8 @@ VOID DisplayTask(VOID *args)
 </td>
 <td class="content">
 <em>MRM is almost identical to Cyclical Asynchronous Buffers (Clark, 1989)</em>.
-But, when I conceived the mechanism I did not know (or maybe, it was buried somewhere in my mind) about CABs. So I kept the <em>MRM</em> name.
+It happens MRM was conceived while as clueless about CABs.m
+So I kept the <em>MRM</em> name.
 </td>
 </tr>
 </table>
@@ -6350,7 +6145,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-11 02:44:04 -0300
+Last updated 2026-12-12 04:05:07 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
