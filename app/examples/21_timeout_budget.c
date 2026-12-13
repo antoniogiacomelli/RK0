@@ -54,7 +54,7 @@ extern UINT kTickHandler(VOID);
 static VOID Stop_(VOID)
 {
     while (1)
-        (void)kSleep(1000UL);
+        kSleep(1000UL);
 }
 
 static VOID Check_(RK_BOOL const ok, CHAR const *const where)
@@ -90,12 +90,29 @@ static VOID CheckWaiting_(VOID)
 {
     RK_CR_AREA
     RK_CR_ENTER
-    Check_((RK_BOOL)((workerHandle->waitingQueuePtr != NULL) &&
-                     (workerHandle->waitingQueuePtr->size == 1UL)),
-            "worker waiting");
-    Check_((RK_BOOL)((workerHandle->timeoutNode.listRefPtr != NULL) ==
-                     (requested != RK_WAIT_FOREVER)), "timer armed");
+    RK_BOOL const waiting = (RK_BOOL)((workerHandle->waitingQueuePtr != NULL) &&
+                                      (workerHandle->waitingQueuePtr->size == 1UL));
+    RK_BOOL const armed = (RK_BOOL)(workerHandle->timeoutNode.listRefPtr != NULL);
     RK_CR_EXIT
+    Check_(waiting, "worker waiting");
+    Check_((RK_BOOL)(armed == (requested != RK_WAIT_FOREVER)), "timer armed");
+}
+
+/* A tick can wake the controller before the lower-priority worker blocks.
+ * Only allow dispatch time after a request or retry, never at a deadline check. */
+static VOID WaitForBlock_(VOID)
+{
+    for (RK_TICK i = 0UL; i < SYNC_WAIT; i++)
+    {
+        RK_CR_AREA
+        RK_CR_ENTER
+        RK_TASK_STATUS const status = workerHandle->status;
+        RK_CR_EXIT
+        if (status != RK_READY)
+            break;
+        Expect_(kSleep(1UL), RK_ERR_SUCCESS);
+    }
+    CheckWaiting_();
 }
 
 static VOID TestClockRollover_(VOID)
@@ -107,10 +124,10 @@ static VOID TestClockRollover_(VOID)
     Check_((RK_BOOL)((RK_gTimeOutListHeadPtr == NULL) &&
                      (RK_gTimerListHeadPtr == NULL)), "rollover has no active timers");
     RK_gRunTime.globalTick = RK_TICK_TYPE_MAX - 1UL;
-    (void)kTickHandler();
+    kTickHandler();
     Check_((RK_BOOL)((kTickGet() == RK_TICK_TYPE_MAX) &&
                      (RK_gRunTime.nWraps == savedWraps)), "clock visits maximum tick");
-    (void)kTickHandler();
+    kTickHandler();
     Check_((RK_BOOL)((kTickGet() == 0UL) &&
                      (RK_gRunTime.nWraps == savedWraps + 1UL)), "clock wraps at zero");
     RK_gRunTime.globalTick = savedTick;
@@ -315,8 +332,7 @@ static RK_TICK BeginTaskRollover_(UINT const op, CHAR const *const name,
     RK_gRunTime.globalTick = RK_TICK_TYPE_MAX - ROLLOVER_LEAD;
     RK_CR_EXIT
     Start_(WAIT_TICKS);
-    Expect_(kSleep(1UL), RK_ERR_SUCCESS);
-    CheckWaiting_();
+    WaitForBlock_();
     RK_TICK const deadline = WaitingDeadline_();
     Check_((RK_BOOL)((RK_gRunTime.nWraps == clock->wraps) &&
                      (started > RK_TICK_TYPE_MAX - WAIT_TICKS) &&
@@ -404,8 +420,7 @@ static VOID TestTaskRollover_(UINT const op)
                     after++;
                 WakeAndInvalidate_();
                 kSchUnlock();
-                Expect_(kSleep(1UL), RK_ERR_SUCCESS);
-                CheckWaiting_();
+                WaitForBlock_();
                 Check_((RK_BOOL)(WaitingDeadline_() == deadline), "retry retains original deadline");
             }
             Check_((RK_BOOL)((before > 0U) && (after > 0U)), "retries straddle clock wrap");
@@ -527,9 +542,8 @@ VOID ControlTask(VOID *args)
 
         Prepare_(op);
         Start_(WAIT_TICKS);
-        (void)kSleep(1UL);
-        CheckWaiting_();
-        (void)kSleep(3UL);
+        WaitForBlock_();
+        Expect_(kSleep(3UL), RK_ERR_SUCCESS);
         Grant_();
         Complete_(RK_ERR_SUCCESS);
         Cleanup_();
@@ -538,14 +552,12 @@ VOID ControlTask(VOID *args)
         {
             Prepare_(op);
             Start_(WAIT_TICKS);
-            (void)kSleep(1UL);
-            CheckWaiting_();
+            WaitForBlock_();
             for (UINT retry = 0U; retry < 3U; retry++)
             {
-                (void)kSleep(3UL);
+                Expect_(kSleep(3UL), RK_ERR_SUCCESS);
                 WakeAndInvalidate_();
-                (void)kSleep(1UL);
-                CheckWaiting_();
+                WaitForBlock_();
             }
             Complete_(RK_ERR_TIMEOUT);
             Budget_(WAIT_TICKS, WAIT_TICKS + 2UL);
@@ -554,9 +566,8 @@ VOID ControlTask(VOID *args)
 
             Prepare_(op);
             Start_(WAIT_TICKS);
-            (void)kSleep(1UL);
-            CheckWaiting_();
-            (void)kSleep(3UL);
+            WaitForBlock_();
+            Expect_(kSleep(3UL), RK_ERR_SUCCESS);
             WakeAndInvalidate_();
             /* Delay dispatch beyond the deadline while its timer is cancelled. */
             Expect_(kDelay(WAIT_TICKS + 3UL), RK_ERR_SUCCESS);
@@ -567,15 +578,13 @@ VOID ControlTask(VOID *args)
 
         Prepare_(op);
         Start_(RK_WAIT_FOREVER);
-        (void)kSleep(1UL);
-        CheckWaiting_();
+        WaitForBlock_();
         if (op <= BROADCAST_RECV)
         {
             for (UINT retry = 0U; retry < 3U; retry++)
             {
                 WakeAndInvalidate_();
-                (void)kSleep(1UL);
-                CheckWaiting_();
+                WaitForBlock_();
             }
         }
         Grant_();
