@@ -7,7 +7,9 @@ priority transitions and console snapshots, and export the visible events to CSV
 See the [Trace Studio guide](../docs/Trace-Viewer.md) for the RK0 0.93.2
 workflow, including QEMU captures and Nucleo setup.
 
-## Run on macOS
+## Run (tested on macOS and Linux)
+
+On Windows it is assumed you are using a MSYS2 environment or WSL.
 
 Requires Python 3.10 or newer. Run these commands inside `rk0-trace-viewer`.
 
@@ -23,9 +25,6 @@ To open your capture directly:
 ```sh
 .venv/bin/python viewer.py /path/to/your-capture.log
 ```
-
-The same source runs on Linux and Windows with Qt for Python. On Windows,
-use `.venv\Scripts\python.exe` for the install and launch commands.
 
 The viewer uses `PySide6-Essentials` for Qt Widgets and `pyserial` for the
 serial console. Install the requirements with the same Python you use to run
