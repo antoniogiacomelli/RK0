@@ -56,14 +56,9 @@ Prerequisites:
 
 * QEMU for ARM (`qemu-system-arm`)
 
-The default demo runs one task that prints `Hello from RK0!` over UART and
-sleeps for one second of kernel time before repeating. Run it on the
-emulated Cortex-M3 with the following commands.
 
 ```shell
 git clone https://github.com/antoniogiacomelli/RK0.git
-cd RK0
-make PLATFORM=qemu ARCH=armv7m qemu
 ```
 
 Build for the Cortex-M0 QEMU target:
