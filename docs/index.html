@@ -3931,44 +3931,51 @@ sleep queue is not advisable in this case.</p>
 </ul>
 </div>
 <div class="paragraph">
-<p><code>kCondVarWait()</code> is the monitor wait helper. The predicate is the surrounding test loop; the Sleep Queue only provides the suspension queue. When using it, a Mesa testing-loop reduces to:</p>
+<p><code>kCondVarInit()</code> initialises a Sleep Queue ordered by priority and a Mutex
+that uses the Priority Inheritance Protocol (PIP).</p>
+</div>
+<div class="paragraph">
+<p>A task tests the monitor predicate while holding the Mutex. If the predicate
+is false, <code>kCondVarWait()</code> releases the Mutex and joins the Sleep Queue.
+No other task can run between these two steps. When the task wakes,
+it reacquires the Mutex before testing the predicate again.</p>
+</div>
+<div class="paragraph">
+<p>Suppose two tasks are waiting for a free buffer. A third task returns one
+buffer to the pool and calls <code>kCondVarBroadcast()</code>. Both tasks wake, but
+the first to reacquire the Mutex can reserve the only free buffer. By the
+time the second task acquires the Mutex, the pool may be empty again.
+This is why a Mesa monitor tests the predicate in a loop.</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-none hljs">   while(!condition)
-  {
-     kCondVarWait(&amp;sleepQueue, &amp;monitorLock, timeout);
-  }</code></pre>
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">/* With monitorLock held, test the number of free buffers. */
+RK_ERR err = RK_ERR_SUCCESS;
+while ((err == RK_ERR_SUCCESS) &amp;&amp; (available == 0U))
+{
+    err = kCondVarWait(&amp;sleepQueue, &amp;monitorLock, timeout);
+}
+if (err == RK_ERR_SUCCESS)
+    available--;  /* Reserve one buffer while still holding the Mutex. */</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><code>kCondVarInit()</code> initialises a Sleep Queue ordered by priority and a Mutex
-with PIP.
-Besides providing the atomic unlock-sleep-relock sequence, the wait helper
-uses one timeout budget for both the condition wait and final Mutex
-reacquisition. If the Mutex was released, it attempts to reacquire it before
-returning, including after a timeout or no-wait result. Check the return value
-before using the protected state.</p>
+<p>Pass <code>RK_WAIT_FOREVER</code> to wait indefinitely or a finite timeout of 1 to
+<code>RK_MAX_PERIOD</code> ticks. <code>kCondVarWait()</code> rejects <code>RK_NO_WAIT</code> and finite
+values above <code>RK_MAX_PERIOD</code> before releasing the Mutex.</p>
 </div>
-<div class="admonitionblock important">
-<table>
-<tr>
-<td class="icon">
-<i class="fa icon-important" title="Important"></i>
-</td>
-<td class="content">
 <div class="paragraph">
-<div class="title">RK0 0.93.2 timeout behaviour</div>
-<p>The implementation differs from the single-budget model described above.
-A finite timeout bounds the condition wait. The task then reacquires the
-mutex with <code>RK_WAIT_FOREVER</code>, so contention can delay its return beyond
-the deadline. On expiry <code>kCondVarWait()</code> calls <code>K_PANIC</code> after the lock
-attempt. A debug build halts there. The helper rejects <code>RK_NO_WAIT</code>
-before releasing the mutex.</p>
+<p>A finite timeout applies to one condition wait. If the loop calls
+<code>kCondVarWait()</code> again, a new timeout starts.
+When the wait ends, even on timeout, <code>kCondVarWait()</code> calls
+<code>kMutexLock(&amp;monitorLock, RK_WAIT_FOREVER)</code>. Contention for the Mutex
+can therefore delay the task&#8217;s return beyond the condition deadline. This is a limitation from the simplified helper. You can circumvent by composing the conditional waiting.</p>
 </div>
-</td>
-</tr>
-</table>
+<div class="paragraph">
+<p>If the condition wait expires, <code>kCondVarWait()</code> calls <code>K_PANIC</code> after
+the lock attempt. A debug build halts there. In a release build
+(<code>NDEBUG</code>), the helper returns <code>RK_ERR_TIMEOUT</code> if it reacquired the
+Mutex or the lock error if reacquisition failed.</p>
 </div>
 <div class="paragraph">
 <p>If you need a monitor policy different from Mesa, you can build it from the same primitives.</p>
