@@ -3,7 +3,7 @@
 [![Docs](https://img.shields.io/badge/docs-HTML-orange)](https://antoniogiacomelli.github.io/RK0/)
 
 
-> 📫 **Using RK0?** I estimate that RK0 ~200 unique cloners. This is based on a 6-month tracking. If you’re one of them, I’d like to hear what you’re using RK0 for. [Get in touch](mailto:realtimekernel0@proton.me).
+> 📫 **Using RK0?** I estimate that RK0 has around ~200 unique cloners. This is based on a 6-month tracking. If you’re one of them, I’d like to hear what you’re using RK0 for. [Get in touch](mailto:realtimekernel0@proton.me).
 
 <h1 align="left">RK<em>0</em> - The Embedded Real-Time Kernel '0'<img src="https://github.com/user-attachments/assets/b8b5693b-197e-4fd4-b51e-5865bb568447" width="7%" align="left" alt="image"></h1>
 
