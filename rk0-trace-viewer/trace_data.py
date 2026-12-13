@@ -16,8 +16,8 @@ OPS = ("? INIT NAME QUERY ALLOC FREE SEND RECV JAM POST PEND BLOCK WAKE "
 OBJECT_TYPES = {
     0xD00FFF01: "sema", 0xD00FFF02: "sleepq", 0xD00FFF03: "barrier",
     0xD00FFF04: "mutex", 0xD01FFF01: "mesgq", 0xD01FFF02: "mrm",
-    0xD01FFF04: "mesg", 0xD01FFF05: "exchg", 0xD01FFF06: "channel",
-    0xD01FFF07: "amesg",
+    0xD01FFF04: "mesg", 0xD01FFF05: "exchg",  # Legacy RKTR v1 mailbox captures
+    0xD01FFF06: "channel", 0xD01FFF07: "amesg",
     0xD01FFF08: "bcast", 0xD02FFF01: "timer", 0xD04FFF01: "mem",
     0xD08FFF01: "task",
 }

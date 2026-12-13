@@ -8,6 +8,8 @@ on:
       - 'LICENSE'
       - 'docbook/**'
       - '**/*.md'
+      - 'rk0-trace-viewer/**'
+      - '*.md'
   pull_request:
     paths-ignore:
       - 'README.md'
