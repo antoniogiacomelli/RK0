@@ -4551,15 +4551,6 @@ non-blocking.</p>
 <div class="admonitionblock note">
 <table>
 <tr>
-<td class="icon">
-<i class="fa icon-note" title="Note"></i>
-</td>
-<td class="content">
-For RK0 0.93.2 use <code>kEventSet()</code> and <code>kEventGet()</code> for the two task event
-operations below. <code>RK_TASKNAME_PTR(recv.producer)</code> gives the producer&#8217;s
-name. The helper signature is
-<code>VOID enqueueSample(RK_MESG_QUEUE *qPtr, UINT payload)</code>.
-</td>
 </tr>
 </table>
 </div>
@@ -4593,7 +4584,7 @@ static inline
 VOID sendNotify0(RK_MESG_QUEUE *qPtr)
 {
     (VOID)qPtr;
-    kTaskEventSet(consumerHandle, Q0_FLAG);
+    kEventSet(consumerHandle, Q0_FLAG);
     /* Q1 flag for queue1 and so forth */
 }
 
@@ -4602,7 +4593,7 @@ on kApplicationInit() */
 
 /* helper to send */
 static inline
-VOID enqueueSample(RK_MESG_QUEUE *qPtr UINT payload)
+VOID enqueueSample(RK_MESG_QUEUE *qPtr, UINT payload)
 {
     MESG_t mesg = {
         .payload = payload,
@@ -4655,7 +4646,7 @@ VOID ConsumerTask(VOID *args)
     while (1)
     {
         flags = 0UL;
-        kTaskEventGet(QFLAGS, RK_EVENT_FLAGS_ANY, &amp;flags,
+        kEventGet(QFLAGS, RK_EVENT_FLAGS_ANY, &amp;flags,
                            RK_WAIT_FOREVER);
 
         for (UINT i = 0; i &lt; NQUEUES; ++i)
@@ -4666,7 +4657,7 @@ VOID ConsumerTask(VOID *args)
                        RK_ERR_SUCCESS)
                 {
                     logPost("Q%u &lt;- sender=%s payload=%u", i,
-                            RK_TASK_NAME(recv.producer), recv.payload);
+                            RK_TASK_NAME_PTR(recv.producer), recv.payload);
                 }
             }
         }
