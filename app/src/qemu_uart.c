@@ -292,6 +292,7 @@ void USART2_IRQHandler(void)
             receive(ch);
     }
 }
+
 #endif
 
 #if defined(STM32F030x8) || defined(RK_MCU_F030R8)

@@ -21,23 +21,20 @@
 #define RK_ARMV6M_F030R8 (0U)
 #endif
 
-#if defined(QEMU_MACHINE_MICROBIT) && (RK_CONF_SYSCORECLK == 0)
-#error "QEMU builds cannot use RK_CONF_SYSCORECLK=0; set RK_CONF_SYSCORECLK in kconfig.h or pass QEMU_SYSCORECLK"
+#if (RK_CONF_SYSCORECLK != 0UL)
+#define RK_SYSCORECLK_EFFECTIVE RK_CONF_SYSCORECLK
+#elif RK_ARMV6M_F030R8
+#define RK_SYSCORECLK_EFFECTIVE K_F030R8_SYSCLK_HZ
+#elif defined(QEMU_MACHINE_MICROBIT)
+#define RK_SYSCORECLK_EFFECTIVE (20000000UL)
 #endif
 
-#if RK_ARMV6M_F030R8
-#if (RK_CONF_SYSCORECLK == 0)
-#define RK_SYSCORECLK_EFFECTIVE K_F030R8_SYSCLK_HZ
-#else
-#define RK_SYSCORECLK_EFFECTIVE RK_CONF_SYSCORECLK
-#endif
+#ifdef RK_SYSCORECLK_EFFECTIVE
 unsigned long RK_gSysCoreClock = RK_SYSCORECLK_EFFECTIVE;
-#elif (RK_CONF_SYSCORECLK == 0)
-/* CMSIS-Core exports SystemCoreClock when RK_CONF_SYSCORECLK is zero */
+#else
+/* CMSIS-Core supplies the clock for targets without a built-in default. */
 extern unsigned long int SystemCoreClock;
 unsigned long RK_gSysCoreClock = 0;
-#else
-unsigned long RK_gSysCoreClock = RK_CONF_SYSCORECLK;
 #endif
 
 #if RK_ARMV6M_F030R8
@@ -105,13 +102,6 @@ static inline unsigned kCoreSysTickConfig_(unsigned ticks)
         return (0xFFFFFFFF);
     }
 
-#if (RK_CONF_SYSCORECLK == 0) && !RK_ARMV6M_F030R8
-    if (RK_gSysCoreClock == 0)
-    {
-        RK_gSysCoreClock = SystemCoreClock;
-    }
-#endif
-
     /* Set reload register */
     RK_REG_SYSTICK_LOAD = (ticks - 1U);
     /* Reset the SysTick counter */
@@ -152,15 +142,11 @@ void kCoreInit(void)
 {
 #if RK_ARMV6M_F030R8
     kCoreBoardClockInit_();
-#endif
-    unsigned long refClk =
-#if (RK_CONF_SYSCORECLK == 0) && !RK_ARMV6M_F030R8
-        (RK_gSysCoreClock ? RK_gSysCoreClock : SystemCoreClock);
-#else
-        RK_gSysCoreClock;
+#elif !defined(RK_SYSCORECLK_EFFECTIVE)
+    RK_gSysCoreClock = SystemCoreClock;
 #endif
 
-    kCoreSysTickConfig_(refClk / RK_CONF_SYSTICK_DIV);
+    kCoreSysTickConfig_(RK_gSysCoreClock / RK_CONF_SYSTICK_DIV);
     kCoreSetInterruptPriority_(RK_CORE_SVC_IRQN, 0x01);
     kCoreSetInterruptPriority_(RK_CORE_SYSTICK_IRQN, 0x02);
     kCoreSetInterruptPriority_(RK_CORE_PENDSV_IRQN, 0x03);

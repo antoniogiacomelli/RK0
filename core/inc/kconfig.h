@@ -182,7 +182,7 @@
 
 /* Tick frequency in Hz: 1000 = 1 ms, 500 = 2 ms, 100 = 10 ms. */
 #ifndef RK_CONF_SYSTICK_DIV
-#define RK_CONF_SYSTICK_DIV (1000UL)
+#define RK_CONF_SYSTICK_DIV (100UL)
 #endif
 
 /* Rounds non-integral millisecond conversions up instead of down. */

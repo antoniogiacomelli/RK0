@@ -246,8 +246,9 @@ static VOID TmReportFiveCounters_(ULONG const relativeMs,
      (RK_THREAD_METRIC_BENCH == RK_TM_BENCH_INTERRUPT_PREEMPTION))
 #if defined(STM32F103xB) || defined(RK_MCU_F103RB) ||                         \
     defined(STM32F401xE) || defined(RK_MCU_F401RE)
-#define TM_IRQ_NUM (38UL)
-#define TM_IRQ_HANDLER USART2_IRQHandler
+/* The benchmark pends USART1 through the NVIC. The console uses USART2. */
+#define TM_IRQ_NUM (37UL)
+#define TM_IRQ_HANDLER USART1_IRQHandler
 #elif defined(QEMU_MACHINE_MICROBIT)
 #define TM_IRQ_NUM (2UL)
 #define TM_IRQ_HANDLER UART0_Handler

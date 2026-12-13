@@ -36,45 +36,31 @@
 #define RK_ARMV7M_F401RE (0U)
 #endif
 
-#if defined(QEMU_MACHINE_LM3S6965EVB)
-#define RK_ARMV7M_QEMU (1U)
-#else
-#define RK_ARMV7M_QEMU (0U)
-#endif
-
-#if RK_ARMV7M_QEMU && (RK_CONF_SYSCORECLK == 0UL)
-#error "QEMU builds cannot use RK_CONF_SYSCORECLK=0; set RK_CONF_SYSCORECLK in kconfig.h or pass QEMU_SYSCORECLK"
-#endif
-
 #if RK_ARMV7M_F103RB
 #define STM32F103_HSI_HZ (8000000UL)
 #define STM32F103_SYSCLK_MAX_HZ (72000000UL)
-#if (RK_CONF_SYSCORECLK == 0UL)
-#define RK_SYSCORECLK_EFFECTIVE STM32F103_SYSCLK_MAX_HZ
-#else
-#define RK_SYSCORECLK_EFFECTIVE RK_CONF_SYSCORECLK
-#endif
-#elif RK_ARMV7M_F401RE
-#if (RK_CONF_SYSCORECLK == 0UL)
-#define RK_SYSCORECLK_EFFECTIVE K_F401RE_SYSCLK_HZ
-#else
-#define RK_SYSCORECLK_EFFECTIVE RK_CONF_SYSCORECLK
-#endif
-#else
-#define RK_SYSCORECLK_EFFECTIVE RK_CONF_SYSCORECLK
 #endif
 
-#if RK_ARMV7M_F103RB
-unsigned long RK_gSysCoreClock = RK_SYSCORECLK_EFFECTIVE;
+#if (RK_CONF_SYSCORECLK != 0UL)
+#define RK_SYSCORECLK_EFFECTIVE RK_CONF_SYSCORECLK
+#elif RK_ARMV7M_F103RB
+#define RK_SYSCORECLK_EFFECTIVE STM32F103_SYSCLK_MAX_HZ
 #elif RK_ARMV7M_F401RE
+#define RK_SYSCORECLK_EFFECTIVE K_F401RE_SYSCLK_HZ
+#elif defined(QEMU_MACHINE_LM3S6965EVB)
+#define RK_SYSCORECLK_EFFECTIVE (50000000UL)
+#endif
+
+#if RK_ARMV7M_F401RE
 unsigned long int SystemCoreClock RK_WEAK = RK_SYSCORECLK_EFFECTIVE;
+#endif
+
+#ifdef RK_SYSCORECLK_EFFECTIVE
 unsigned long RK_gSysCoreClock = RK_SYSCORECLK_EFFECTIVE;
-#elif (RK_CONF_SYSCORECLK == 0UL)
-/* this is the CMSIS-Core variable for the clock freq */
+#else
+/* CMSIS-Core supplies the clock for targets without a built-in default. */
 extern unsigned long int SystemCoreClock;
 unsigned long RK_gSysCoreClock = 0;
-#else
-unsigned long RK_gSysCoreClock = RK_SYSCORECLK_EFFECTIVE;
 #endif
 
 #ifdef RK_CONF_SYSTICK_DIV
@@ -369,12 +355,6 @@ static inline unsigned kCoreSysTickConfig_(unsigned ticks)
     {
         return (0xFFFFFFFF);
     }
-#if (RK_CONF_SYSCORECLK == 0UL) && !RK_ARMV7M_F103RB && !RK_ARMV7M_F401RE
-
-    if (RK_gSysCoreClock == 0)
-        RK_gSysCoreClock = SystemCoreClock;
-
-#endif
     /* Set reload register */
     RK_REG_SYSTICK_LOAD = (ticks - 1);
 
@@ -423,6 +403,8 @@ void kCoreInit(void)
 {
 #if RK_ARMV7M_F103RB || RK_ARMV7M_F401RE
     kCoreBoardClockInit_();
+#elif !defined(RK_SYSCORECLK_EFFECTIVE)
+    RK_gSysCoreClock = SystemCoreClock;
 #endif
 
     kCoreSysTickConfig_(RK_gSysCoreClock / RK_CONF_SYSTICK_DIV);
