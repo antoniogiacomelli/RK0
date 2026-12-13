@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.1                                                          */
+/** VERSION: V0.93.2                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -389,32 +389,6 @@ RK_ERR kEventQuery(RK_TASK_HANDLE const taskHandle,
  */
 RK_ERR kEventClear(RK_TASK_HANDLE const taskHandle,
                    RK_TASK_EVENT const flagsToClear);
-
-#if (RK_CONF_EXCHANGE == ON)
-/**
- * @brief Post a nonzero word to an Exchange.
- * An Exchange is a zero-initialised ULONG. Keep it alive while callers use its
- * address and access it through these functions. No kernel object is needed.
- * A post delivers directly to the highest-priority waiter on this address,
- * FIFO among equals, or stores the value if there is no waiter. The address
- * selects a hash bucket. Lookup scans only the waiters in that bucket.
- * Task and ISR callers may post. An occupied word returns RK_ERR_BUFFER_FULL.
- * When RK_CONF_ERR_CHECK is enabled, posting zero reports RK_FAULT_INVALID_PARAM
- * and returns RK_ERR_INVALID_PARAM.
- */
-RK_ERR kExchangePost(volatile ULONG *const wordPtr, ULONG const value);
-
-/**
- * @brief Receive one word from the Exchange at wordPtr.
- * Taking a stored value clears the word to zero. If the word is empty, the
- * caller can wait for a post to this address using finite ticks or
- * RK_WAIT_FOREVER. RK_NO_WAIT reports RK_ERR_BUFFER_EMPTY and is required
- * from an ISR. Keep valuePtr valid for the call and separate from wordPtr.
- * On timeout or another error, the output is unchanged.
- */
-RK_ERR kExchangePend(volatile ULONG *const wordPtr, ULONG *const valuePtr,
-                    RK_TICK const timeout);
-#endif /* RK_CONF_EXCHANGE */
 
 /******************************************************************************/
 /* SEMAPHORES (COUNTING/BINARY)                                               */
@@ -1606,7 +1580,7 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
  *        top           Task run count, CPU/window, priority, stack watermark,
  *                      and events.
  *        list kobjects Registered trace objects and last recorded operation.
- *        list kmesg    Registered message-passing objects, including Exchanges.
+ *        list kmesg    Registered message-passing objects.
  *        list kipc     Task-backed Synchronous/Invocation and Asynchronous
  *                      Direct Message endpoint and wait state; SVEF/SVNOM show
  *                      server/receiver effective/nominal priority.

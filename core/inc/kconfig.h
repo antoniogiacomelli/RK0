@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.1                                                          */
+/** VERSION: V0.93.2                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -248,11 +248,6 @@
 
 /*** MESSAGE-PASSING MECHANISMS ***/
 
-/* Builds Exchanges backed by one application-owned word each. */
-#ifndef RK_CONF_EXCHANGE
-#define RK_CONF_EXCHANGE (ON)
-#endif
-
 /* Builds fixed-size copied-message queues. */
 #ifndef RK_CONF_MESG_QUEUE
 #define RK_CONF_MESG_QUEUE (ON)
@@ -377,7 +372,6 @@
      !RK_CONFIG_BOOL_VALID(RK_CONF_SLEEP_QUEUE) ||                          \
      !RK_CONFIG_BOOL_VALID(RK_CONF_BARRIER) ||                              \
      !RK_CONFIG_BOOL_VALID(RK_CONF_CONDVAR) ||                              \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_EXCHANGE) ||                         \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE) ||                           \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_SEND_CALLBACK) ||             \
      !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_RECV_CALLBACK) ||             \

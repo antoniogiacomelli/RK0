@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.1                                                          */
+/** VERSION: V0.93.2                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -359,10 +359,6 @@ static const CHAR *kTraceStatusName_(RK_TASK_STATUS const status)
             return ("SLEEP");
         case RK_SLEEPING_EV_FLAG:
             return ("EVFLAG");
-#if (RK_CONF_EXCHANGE == ON)
-        case RK_PENDING_EXCHANGE:
-            return ("EXCHG");
-#endif
         case RK_BLOCKED:
             return ("BLKD");
         case RK_SENDING:

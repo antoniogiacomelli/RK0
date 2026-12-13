@@ -1,5 +1,19 @@
 # CHANGELOG
- 
+
+**0.93.2** (2026-12-13)
+
+- Removed Exchange mailboxes. No scenario found where benefits outweights 
+  drawbacks of not following RK0 Comm model.
+
+**0.93.1** (2026-12-12)
+
+- Exchanges changed once again to a simple model that uses `ULONG` variables
+  to pass a reference between tasks. The last by-copy design was not giving
+  any real memory saving benefits. See the Docbook.
+
+- With `RK_CONF_MESG_QUEUE_RECV_CALLBACK` enabled, `kMesgQueueInstallRecvCbk()`
+  registers a callback that runs after each successful receive.
+
 **0.93.0** (2026-12-09)
 
 - Exchange Mailbox reintroduced.

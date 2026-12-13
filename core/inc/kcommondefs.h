@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.1                                                          */
+/** VERSION: V0.93.2                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -659,9 +659,6 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 /* A ready task was blocked by moving it from a ready queue to a sleep queue */
 #define RK_UNREADY ((RK_TASK_STATUS)0x48)
 #define RK_SLEEPQ_BLOCKED RK_UNREADY /* compatibility with uts */
-
-/* Task waiting on an Exchange. */
-#define RK_PENDING_EXCHANGE ((RK_TASK_STATUS)0x49)
 
 /* Task waiting for an asynchronous message-pool allocation */
 #define RK_WAITING_ALLOC ((RK_TASK_STATUS)0x4A)

@@ -4,7 +4,7 @@
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.1                                                          */
+/** VERSION: V0.93.2                                                          */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -1391,18 +1391,6 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
         case RK_SLEEPING_RELEASE:
         case RK_SLEEPING_UNTIL:
         case RK_SLEEPING_EV_FLAG:
-#if (RK_CONF_EXCHANGE == ON)
-        case RK_PENDING_EXCHANGE:
-            if (taskPtr->status == RK_PENDING_EXCHANGE)
-            {
-                RK_ERR const err = kWaitQRemove(taskPtr->waitingQueuePtr, taskPtr);
-                if (err != RK_ERR_SUCCESS)
-                {
-                    RK_CR_EXIT
-                    return (err);
-                }
-            }
-#endif
             if (kTimeoutNodeIsArmed(&taskPtr->timeoutNode) == RK_TRUE)
             {
                 RK_ERR err = kRemoveTimeoutNode(&taskPtr->timeoutNode);

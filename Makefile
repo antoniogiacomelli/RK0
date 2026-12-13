@@ -669,17 +669,6 @@ run-channel-modes-regression:
 run-channel-modes-release-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,channel-modes-release-regression,build/$(ARCH)_channel_modes_release,app/examples/16_channel_modes.c,rk0_channel_modes,$(CHANNEL_MODES_DEFS),CH PASS channel modes,RELEASE)
 
-EXCHANGE_DEFS := -DRK_CONF_N_USRTASKS_MAX=6U -DRK_CONF_EXCHANGE=ON -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_TRACE=OFF -DRK_CONF_FAULT=OFF
-
-run-exchange-regression:
-	$(call RUN_PUBLIC_QEMU_BENCH,exchange-regression,build/$(ARCH)_exchange,app/examples/30_exchange.c,rk0_exchange,$(EXCHANGE_DEFS),EX PASS Exchange)
-
-run-exchange-release-regression:
-	$(call RUN_PUBLIC_QEMU_BENCH,exchange-release-regression,build/$(ARCH)_exchange_release,app/examples/30_exchange.c,rk0_exchange,$(EXCHANGE_DEFS),EX PASS Exchange,RELEASE)
-
-.PHONY: run-exchange-regression run-exchange-release-regression
-public-qemu-benches: run-exchange-regression run-exchange-release-regression
-
 MESG_ENDPOINT_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_FAULT=OFF
 
 run-mesg-endpoint-regression:
