@@ -135,7 +135,7 @@ make cppcheck-report
 
 ***
 
-> ⚠️ **Authorship.** I have formulated the interaction-driven design approach for real-time kernels. It is formally documented under my name. RK0 is an artifact using this design approach, with an open-source license. The design approach exists as a concept itself, detached from RK0/RK01. The concept is not the artifact; using it outside RK0/01 and/or claiming authorship is committing plagiarism.
+> ⚠️ **Authorship.** I have formulated the interaction-driven design approach for real-time kernels. It is formally documented under my name. RK0 is an artefact that uses this design approach, under an open-source license. The design approach exists as a concept in its own right, separate from RK0/RK01. The concept is not the artefact; reproducing it without referencing its origin is plagiarism.
 
 ***
 Copyright (C) 2026 Antonio Giacomelli | All Rights Reserved | [www.rkernel0.org](http://www.rkernel0.org) | [📫](mailto:realtimekernel0@proton.me)
