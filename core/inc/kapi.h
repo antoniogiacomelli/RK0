@@ -2268,18 +2268,15 @@ extern RK_TCB *RK_gRunPtr;
 #endif
 
 /**
- * @brief Convert milliseconds to ticks
- * @param ms Number of milliseconds
- * @return Equivalent number of ticks
+ * @brief Convert a duration to ticks for a whole-millisecond tick interval.
+ * @param ms Positive duration in milliseconds. Zero reports
+ *           RK_FAULT_INVALID_PARAM when error checking is enabled and
+ *           returns zero if control returns.
+ * @return Ceiling when RK_CONF_ROUND_UP_MS_TO_TICKS is ON, floor otherwise.
+ *         Floor can yield RK_NO_WAIT for a positive sub-tick duration.
+ * @note A relative delay counts tick boundaries. The first tick may be
+ *       partial. Check the result against RK_MAX_PERIOD for finite waits.
  */
-/*
-making a inline function is safer given side-effects with t++
-*/
-static inline RK_BOOL K_MS_TO_TICKS_IS_ZERO(RK_TICK t)
-{
-    return ((t / RK_TICK_INTERVAL_MS) == 0U);
-}
-
 static inline RK_TICK RK_MS_TO_TICKS(RK_TICK ms)
 {
     if (ms == 0U)
@@ -2291,13 +2288,11 @@ static inline RK_TICK RK_MS_TO_TICKS(RK_TICK ms)
     }
 
 #if (RK_CONF_ROUND_UP_MS_TO_TICKS == ON)
-    if (K_MS_TO_TICKS_IS_ZERO(ms) == RK_TRUE)
-    {
-        return (1U);
-    }
-#endif
-
+    /* ms is positive. Subtract before dividing to avoid overflow. */
+    return ((RK_TICK)(1UL + (ms - 1UL) / RK_TICK_INTERVAL_MS));
+#else
     return ((RK_TICK)(ms / RK_TICK_INTERVAL_MS));
+#endif
 }
 /**
  * @brief Get active task ID

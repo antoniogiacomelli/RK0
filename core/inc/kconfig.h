@@ -180,15 +180,46 @@
 #define RK_CONF_SYSCORECLK (0UL)
 #endif
 
-/* Tick frequency in Hz: 1000 = 1 ms, 500 = 2 ms, 100 = 10 ms. */
+
+/**
+ * @note TICK RESOLUTION  will be achieved if the hardware-specifc
+ * constraints are well-configured; that is to say, the interrupt freq
+ * must be a multiple of the tick frequency.
+ *
+ * The standard is 100Hz or 10ms.
+ * because of the idle task must have
+ * time to put the processor down. 5ms can be reasonable if using periods
+ * that are a multiple of 5. (5, 10, 15...).
+ * With 1 or 2ms, the overhead of systick, will prevail, and that is an
+ * important overhead. Remember that other interrupt events have nothing
+ * to do with the tick.
+ * The best is using delays/periods that are multiples of the tick.
+ * Tick frequency in Hz: 1000 = 1 ms, 500 = 2 ms, 100 = 10 ms.
+ */
 #ifndef RK_CONF_SYSTICK_DIV
 #define RK_CONF_SYSTICK_DIV (100UL)
 #endif
 
-/* Rounds non-integral millisecond conversions up instead of down. */
+/*
+ * ON  - Round fractional ticks upwards (ceiling).
+ * OFF - Discard fractional ticks (floor).
+ *
+ * At 100 Hz, 15 ms converts to 2 ticks when ON and 1 tick when OFF.
+ * With rounding disabled, sub-tick durations convert to zero.
+ */
+
+
 #ifndef RK_CONF_ROUND_UP_MS_TO_TICKS
 #define RK_CONF_ROUND_UP_MS_TO_TICKS (ON)
 #endif
+/*
+ * Rounding affects relative delays, periodic release intervals and
+ * finite waiting budgets. A relative delay may expire earlier than
+ * the requested duration depending on the current tick phase.
+ *
+ * For periodic tasks, select a tick frequency that represents the
+ * required periods exactly.
+ */
 
 /* Builds scheduler-start phase sleep for static tasks through kSleepRelease(). */
 #ifndef RK_CONF_SLEEP_RELEASE
