@@ -702,7 +702,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <p>A major difference is that it deliberately <a href="https://rkernel0.org/2025/06/08/about-real-time-tasks-responsiveness-x-throughput/"><em>has no built-in time-slice</em></a>.</p>
 </div>
 <div class="paragraph">
-<p>The scheduler is the only unit allowed to switch a task from <em>READY</em> to <em>RUNNING</em>. Combined with no built-in time-slicing, we claim:</p>
+<p>Invariant. The scheduler is the only unit allowed to switch a task from <em>READY</em> to <em>RUNNING</em>. This matters: the service outcome is shielded from any interference in making the task runnable. Combined with no built-in time-slicing, we claim:</p>
 </div>
 <div class="exampleblock">
 <div class="content">
