@@ -175,14 +175,13 @@
 #endif
 
 /***[ CLOCK AND TIMING *******************************************************/
-/* CPU clock in Hz; zero selects the platform-provided clock value. */
+/** Config CPU clock in Hz; zero selects the platform-provided clock value. */
 #ifndef RK_CONF_SYSCORECLK
 #define RK_CONF_SYSCORECLK (0UL)
 #endif
 
-
-/**
- * @note TICK RESOLUTION  will be achieved if the hardware-specifc
+/** Config Tick Resolution
+ * @note the desired resolution will be achieved if the hardware-specifc
  * constraints are well-configured; that is to say, the interrupt freq
  * must be a multiple of the tick frequency.
  *
@@ -196,18 +195,22 @@
  * The best is using delays/periods that are multiples of the tick.
  * Tick frequency in Hz: 1000 = 1 ms, 500 = 2 ms, 100 = 10 ms.
  */
+
 #ifndef RK_CONF_SYSTICK_DIV
 #define RK_CONF_SYSTICK_DIV (100UL)
 #endif
 
-/*
+/**
+ * Round up (ON) or down a given time in millisec that is not a multiple
+ * of the ticks resolution
+ *
  * ON  - Round fractional ticks upwards (ceiling).
  * OFF - Discard fractional ticks (floor).
- *
+ * e.g.:
  * At 100 Hz, 15 ms converts to 2 ticks when ON and 1 tick when OFF.
  * With rounding disabled, sub-tick durations convert to zero.
+ *
  */
-
 
 #ifndef RK_CONF_ROUND_UP_MS_TO_TICKS
 #define RK_CONF_ROUND_UP_MS_TO_TICKS (ON)
