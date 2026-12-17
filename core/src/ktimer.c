@@ -699,6 +699,21 @@ static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
     return (RK_ERR_ERROR);
 }
 
+/* Publish a completed wait on the ready queue with interrupts masked. */
+static RK_BOOL kTimeoutEnqueueReady_(RK_TCB *const taskPtr,
+                                     RK_BOOL const timedOut)
+{
+    RK_ERR const err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
+    K_ASSERT(err == RK_ERR_SUCCESS);
+    if (err == RK_ERR_SUCCESS)
+    {
+        taskPtr->timeOut = timedOut;
+        taskPtr->status = RK_READY;
+        kTimeoutNodeReset(&taskPtr->timeoutNode);
+    }
+    return (err == RK_ERR_SUCCESS);
+}
+
 /* Apply any priority changes caused by a claimed expiry, then put the task
  * on the ready queue. Each priority update protects its own shared state. */
 static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
@@ -727,14 +742,7 @@ static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
 
     RK_CR_AREA
     RK_CR_ENTER
-    RK_ERR const err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
-    K_ASSERT(err == RK_ERR_SUCCESS);
-    if (err == RK_ERR_SUCCESS)
-    {
-        taskPtr->timeOut = (timeoutType != RK_TIMEOUT_TIME_EVENT);
-        taskPtr->status = RK_READY;
-        kTimeoutNodeReset(&taskPtr->timeoutNode);
-    }
+    kTimeoutEnqueueReady_(taskPtr, timeoutType != RK_TIMEOUT_TIME_EVENT);
     RK_CR_EXIT
 }
 
@@ -784,6 +792,45 @@ RK_BOOL kHandleTimeoutList(VOID)
     return (kTimeoutsDue());
 }
 
+/* Consume the head's delta and unlink it without moving later deadlines. */
+static RK_ERR kRemoveExpiredTimeoutHead_(RK_TIMEOUT_NODE *const node)
+{
+    pendingTimeoutTicks -= node->dtick;
+    node->dtick = 0UL;
+    RK_ERR const err = kRemoveTimeoutNode(node);
+    K_ASSERT(err == RK_ERR_SUCCESS);
+    return (err);
+}
+
+RK_BOOL kWakeSingleExpiredSleep(VOID)
+{
+    RK_TIMEOUT_NODE *const node = (RK_TIMEOUT_NODE *)RK_gTimeOutListHeadPtr;
+    if (node->timeoutType != RK_TIMEOUT_TIME_EVENT)
+    {
+        return (RK_FALSE);
+    }
+
+    RK_TIMEOUT_NODE *const next = node->nextPtr;
+    RK_TICK const remaining = pendingTimeoutTicks - node->dtick;
+    if ((next != NULL) && (next->dtick <= remaining))
+    {
+        return (RK_FALSE);
+    }
+
+    if (kRemoveExpiredTimeoutHead_(node) != RK_ERR_SUCCESS)
+    {
+        return (RK_FALSE);
+    }
+    if (next != NULL)
+    {
+        next->dtick -= remaining;
+    }
+    pendingTimeoutTicks = 0UL;
+
+    RK_TCB *const taskPtr = K_GET_CONTAINER_ADDR(node, RK_TCB, timeoutNode);
+    return (kTimeoutEnqueueReady_(taskPtr, RK_FALSE));
+}
+
 VOID kProcessExpiredTimeouts(VOID)
 {
     RK_CR_AREA
@@ -802,11 +849,7 @@ VOID kProcessExpiredTimeouts(VOID)
             return;
         }
 
-        pendingTimeoutTicks -= node->dtick;
-        node->dtick = 0UL;
-        RK_ERR const err = kRemoveTimeoutNode(node);
-        K_ASSERT(err == RK_ERR_SUCCESS);
-        if (err != RK_ERR_SUCCESS)
+        if (kRemoveExpiredTimeoutHead_(node) != RK_ERR_SUCCESS)
         {
             RK_CR_EXIT
             return;

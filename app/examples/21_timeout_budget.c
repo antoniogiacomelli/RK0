@@ -170,6 +170,60 @@ static VOID TestDeferredDeltas_(VOID)
     RK_CR_EXIT
 }
 
+/* Check the ready queues before PendSV can dispatch the expired sleepers. */
+static VOID TestSingleSleepExpiry_(VOID)
+{
+    RK_TCB first = { .priority = 1U, .status = RK_SLEEPING_DELAY,
+                     .timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT };
+    RK_TCB second = { .priority = 3U, .status = RK_SLEEPING_DELAY,
+                      .timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT };
+    RK_TCB *ready = &first;
+    RK_CR_AREA
+    RK_CR_ENTER
+
+    scenario = "single sleep expiry in SysTick";
+    Check_((RK_BOOL)(RK_gTimeOutListHeadPtr == NULL), "idle timeout list");
+    Expect_(kTimeoutNodeAdd(&first.timeoutNode, 1UL), RK_ERR_SUCCESS);
+    Expect_(kTimeoutNodeAdd(&second.timeoutNode, 4UL), RK_ERR_SUCCESS);
+    Check_((RK_BOOL)(kTickHandler() == 1U), "request dispatch for higher priority sleeper");
+    Check_((RK_BOOL)((first.status == RK_READY) && (first.timeOut == RK_FALSE) &&
+                     (kTimeoutNodeIsArmed(&first.timeoutNode) == RK_FALSE) &&
+                     (kTCBQPeek(&RK_gReadyQueue[first.priority]) == &first)),
+           "first sleep completed in SysTick");
+    Check_((RK_BOOL)((RK_gPostProcTaskHandle->status == RK_BLOCKED) &&
+                     (second.timeoutNode.dtick == 3UL)),
+           "PostProc stays blocked and the next deadline is preserved");
+    Expect_(kTCBQRem(&RK_gReadyQueue[first.priority], &ready), RK_ERR_SUCCESS);
+
+    scenario = "single sleep expiry with a pending tick";
+    first.status = RK_SLEEPING_DELAY;
+    first.timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT;
+    Expect_(kTimeoutNodeAdd(&first.timeoutNode, 1UL), RK_ERR_SUCCESS);
+    Check_(kHandleTimeoutList(), "leave the first sleep due for one tick");
+    Check_((RK_BOOL)((kTickHandler() == 1U) && (first.status == RK_READY) &&
+                     (RK_gPostProcTaskHandle->status == RK_BLOCKED) &&
+                     (second.timeoutNode.dtick == 1UL)),
+           "ready the lone sleeper and apply the pending tick");
+    Expect_(kTCBQRem(&RK_gReadyQueue[first.priority], &ready), RK_ERR_SUCCESS);
+
+    scenario = "two sleeps due on the same tick";
+    first.status = RK_SLEEPING_DELAY;
+    first.timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT;
+    Expect_(kTimeoutNodeAdd(&first.timeoutNode, 1UL), RK_ERR_SUCCESS);
+    Check_((RK_BOOL)((kTickHandler() == 1U) && (first.status == RK_SLEEPING_DELAY) &&
+                     (second.status == RK_SLEEPING_DELAY) &&
+                     (RK_gPostProcTaskHandle->status == RK_READY)),
+           "defer the entire batch to PostProc");
+    kProcessExpiredTimeouts();
+    Check_((RK_BOOL)((first.status == RK_READY) && (second.status == RK_READY)),
+           "deferred processing readies both sleepers");
+    Expect_(kTCBQRem(&RK_gReadyQueue[first.priority], &ready), RK_ERR_SUCCESS);
+    ready = &second;
+    Expect_(kTCBQRem(&RK_gReadyQueue[second.priority], &ready), RK_ERR_SUCCESS);
+    scenario = "ordinary ticks";
+    RK_CR_EXIT
+}
+
 static VOID Prepare_(UINT const op)
 {
     operation = op;
@@ -600,6 +654,7 @@ VOID ControlTask(VOID *args)
     TestDeadlineArithmetic_();
     TestClockRollover_();
     TestDeferredDeltas_();
+    TestSingleSleepExpiry_();
     for (UINT op = 0U; op < N_OPERATIONS; op++)
     {
         Prepare_(op);

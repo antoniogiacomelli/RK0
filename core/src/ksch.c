@@ -1837,6 +1837,7 @@ volatile RK_TIMEOUT_NODE *RK_gTimerListHeadPtr = NULL;
 UINT kTickHandler(VOID)
 {
     RK_TASK_EVENT postProcFlags = 0U;
+    RK_BOOL tickMadeTaskReady = RK_FALSE;
     RK_BOOL deferToPendSV = RK_FALSE;
     RK_CR_AREA
     RK_CR_ENTER
@@ -1850,7 +1851,11 @@ UINT kTickHandler(VOID)
 
     if ((RK_gTimeOutListHeadPtr != NULL) && (kHandleTimeoutList() == RK_TRUE))
     {
-        if (kPostProcCanDrainTimeouts() == RK_TRUE)
+        if (kWakeSingleExpiredSleep() == RK_TRUE)
+        {
+            tickMadeTaskReady = RK_TRUE;
+        }
+        else if (kPostProcCanDrainTimeouts() == RK_TRUE)
         {
             postProcFlags |= RK_POSTPROC_TIMEOUT_SIG;
         }
@@ -1877,7 +1882,8 @@ UINT kTickHandler(VOID)
     if (postProcFlags != 0U)
     {
         kPostProcSignalFromTick(postProcFlags);
+        tickMadeTaskReady = RK_TRUE;
     }
     RK_CR_EXIT
-    return (deferToPendSV ? 1U : kTickDispatchDecision_(postProcFlags != 0U));
+    return (deferToPendSV ? 1U : kTickDispatchDecision_(tickMadeTaskReady));
 }

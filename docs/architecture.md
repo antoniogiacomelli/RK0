@@ -86,7 +86,7 @@ The kernel maintains two delta lists with different expiry paths:
 
 | List head | Nodes | Processing |
 | --- | --- | --- |
-| `RK_gTimeOutListHeadPtr` | Task sleeps and bounded waits | SysTick advances the head and signals PostProc when a deadline is due. PostProc applies elapsed ticks and drains expired nodes. |
+| `RK_gTimeOutListHeadPtr` | Task sleeps and bounded waits | SysTick advances the head and can ready one plain sleeper when it is the only due task timeout. PostProc applies elapsed ticks and drains deferred expirations. |
 | `RK_gTimerListHeadPtr` | Application callout timers | SysTick decrements the head and signals PostProc when it reaches zero; PostProc removes expired nodes, runs callbacks, and reloads periodic timers. |
 
 Task timeout expiry removes the timeout node, detaches an object waiter when
@@ -95,6 +95,10 @@ queue. Expired bounded waits set the TCB's `timeOut` flag; an ordinary sleep
 expiry makes the task ready without setting that flag. Returning the wait
 result remains the responsibility of the suspended service call when it runs
 again.
+
+An isolated expiry from `kSleepDelay()`, `kSleepUntil()` or `kSleepRelease()`
+can make its task ready in SysTick. PendSV handles dispatch. Batches that share
+a tick and expirations that require wait cleanup use deferred processing.
 
 Deferred expiry claims the timeout and its wait under one interrupt mask.
 Priority propagation then protects each calculation and queue update together.

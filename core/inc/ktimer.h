@@ -52,6 +52,9 @@ RK_ERR kTimeoutNodeDisarm(RK_TIMEOUT_NODE*);
 RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const*);
 RK_BOOL kTimeoutsDue(VOID);
 RK_BOOL kHandleTimeoutList(VOID);
+/* Ready a lone due sleep while the tick's critical section is held.
+ * Call only after kHandleTimeoutList() reports a due timeout. */
+RK_BOOL kWakeSingleExpiredSleep(VOID);
 VOID kProcessExpiredTimeouts(VOID);
 RK_ERR kRemoveTimeoutNode(RK_TIMEOUT_NODE*);
 extern volatile struct RK_STRUCT_RUNTIME RK_gRunTime;     /* record of run time */
