@@ -1,5 +1,18 @@
 # CHANGELOG
 
+**0.93.3** (2026-12-17)
+
+- Moved task sleep and blocking timeout expiry out of SysTick into the PostProc
+  system task. PendSV processes expirations when PostProc is blocked. Resource
+  grants skip waiters whose deadlines have elapsed.
+- Fixed `RK_MS_TO_TICKS()` to round every fractional tick up when
+  `RK_CONF_ROUND_UP_MS_TO_TICKS` is enabled. Changed the default tick frequency
+  from 1 kHz (1 ms) to 100 Hz (10 ms).
+- Build-time clock overrides are optional. A core clock of zero selects the
+  platform default.
+- Enabled message-queue receive callback support by default. Applications
+  still register callbacks explicitly with `kMesgQueueInstallRecvCbk()`.
+
 **0.93.2** (2026-12-13)
 
 - Removed Exchange mailboxes. No scenario found where benefits outweights 
