@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -48,6 +47,7 @@ void kCoreInit(void);
 #define RK_DIS_IRQ RK_ASM volatile("CPSID I" : : : "memory");
 #define RK_EN_IRQ RK_ASM volatile("CPSIE I" : : : "memory");
 
+/* Save PRIMASK and mask interrupts for a critical section. */
 RK_FORCE_INLINE
 static inline unsigned kEnterCR(void)
 {
@@ -57,6 +57,8 @@ static inline unsigned kEnterCR(void)
     return (state);
 }
 
+/* Restore the saved PRIMASK so nested critical sections preserve the
+ * caller's interrupt state. */
 RK_FORCE_INLINE
 static inline void kExitCR(unsigned state)
 {
@@ -105,6 +107,7 @@ static inline RK_BOOL kCoreAtomicCompareExchange_(volatile UINT *const ptr,
         RK_REG_SCB_ICSR |= (1U << 28);\
     } while (0);
 
+/* Return the active exception number, which is zero in thread mode. */
 RK_FORCE_INLINE static inline unsigned kIsISR(void)
 {
 #if defined(RK_QEMU_UNIT_TEST)
@@ -127,6 +130,7 @@ static const unsigned RK_getReadyTbl[32] = {0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 
                                            15, 25, 17, 4, 8, 31, 27, 13, 23, 21, 19,
                                            16, 7, 26, 12, 18, 6, 11, 5, 10, 9};
 
+/* Convert the isolated ready-queue bit into its priority index. */
 RK_FORCE_INLINE
 static inline unsigned __getReadyPrio(unsigned readyQBitmask)
 {
@@ -141,6 +145,8 @@ static inline unsigned __getReadyPrio(unsigned readyQBitmask)
     return (ret);
 }
 
+/* Build the initial exception and register frames for a new task and paint
+ * the unused stack. */
 RK_FORCE_INLINE
 static inline RK_ERR kInitStack_(UINT *const stackBufPtr, UINT const stackSize,
                                  RK_TASKENTRY const taskFunc, VOID *argsPtr)

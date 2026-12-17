@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -174,6 +173,8 @@ unsigned long RK_gSyTickDiv = RK_CONF_SYSTICK_DIV;
 #endif
 #endif
 
+/* Configure the STM32F103 clock sources, bus prescalers, and flash wait
+ * states. */
 static void kCoreBoardClockInit_(void)
 {
     STM32F103_RCC_CR |= STM32F103_RCC_CR_HSION;
@@ -278,6 +279,8 @@ static void kCoreBoardClockInit_(void)
 #error "STM32F401RE supports RK_CONF_SYSCORECLK=0UL, 16000000UL, or 80000000UL"
 #endif
 
+/* Configure the STM32F401 clock sources, bus prescalers, and flash wait
+ * states. */
 static void kCoreBoardClockInit_(void)
 {
     K_F401RE_RCC_CR |= K_F401RE_RCC_CR_HSION;
@@ -348,6 +351,8 @@ static void kCoreBoardClockInit_(void)
 }
 #endif
 
+/* Validate the reload and program the core-clock tick period. PostProc
+ * enables the counter after startup. */
 static inline unsigned kCoreSysTickConfig_(unsigned ticks)
 {
     /* CheckCore if number of ticks is valid */
@@ -380,6 +385,7 @@ static inline unsigned kCoreSysTickConfig_(unsigned ticks)
 #define SCB_SHP          (volatile unsigned char*)(0xE000ED18)
 #define NVIC_IP          (volatile unsigned char*)(0xE000E400)
 
+/* Write the encoded priority for a system exception or external IRQ. */
 static inline
 void kCoreSetInterruptPriority_(int IRQn, unsigned priority)
 {

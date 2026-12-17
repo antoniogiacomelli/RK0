@@ -47,9 +47,9 @@ The executive has three closely connected implementation centres:
   budgets, sleep primitives, and callout timers. Expiry of task sleeps and waits
   readies tasks through the scheduler and invokes the mutex or channel cleanup
   required by the expired wait.
-- **`ksystasks.c`** supplies the idle task and post-processing task. Task events
-  wake post-processing to drain deferred work and run timer callbacks in task
-  context.
+- **`ksystasks.c`** supplies the idle task and post-processing task. Internal
+  work signals wake PostProc to drain deferred work and run timer callbacks in
+  task context.
 
 ## Timeouts and periodic releases
 
@@ -86,7 +86,7 @@ The kernel maintains two delta lists with different expiry paths:
 
 | List head | Nodes | Processing |
 | --- | --- | --- |
-| `RK_gTimeOutListHeadPtr` | Task sleeps and bounded waits | SysTick calls `kHandleTimeoutList()`, decrements the head, and expires all zero-delta nodes. |
+| `RK_gTimeOutListHeadPtr` | Task sleeps and bounded waits | SysTick advances the head and signals PostProc when a deadline is due. PostProc applies elapsed ticks and drains expired nodes. |
 | `RK_gTimerListHeadPtr` | Application callout timers | SysTick decrements the head and signals PostProc when it reaches zero; PostProc removes expired nodes, runs callbacks, and reloads periodic timers. |
 
 Task timeout expiry removes the timeout node, detaches an object waiter when
@@ -95,6 +95,13 @@ queue. Expired bounded waits set the TCB's `timeOut` flag; an ordinary sleep
 expiry makes the task ready without setting that flag. Returning the wait
 result remains the responsibility of the suspended service call when it runs
 again.
+
+Deferred expiry claims the timeout and its wait under one interrupt mask.
+Priority propagation then protects each calculation and queue update together.
+PostProc restores interrupts between owners and masks them again to publish
+the ready task. A grant skips a waiter whose deadline is already due. If a
+blocking PostProc callback needs a task timeout to make progress, PendSV drains
+the expirations.
 
 A normal object wake cancels the armed timeout before the task runs again. A
 wake may commit a delivery or ownership grant, or merely offer an opportunity
@@ -207,9 +214,8 @@ Several relationships explain the cycles in the graph:
 - `ksch → kchannel` queries channel-related priority contributions. In the
   feature-enabled profile, `ksch → kmesg` also tears down messaging endpoints
   during dynamic task termination.
-- `ktimer → kmutex` calls `kMutexTimeoutWaiter()` to repair mutex priority
-  state. This function is declared with `extern` in `ktimer.c`, illustrating
-  why includes alone do not capture the dependencies.
+- `ktimer → kmutex` calls `kMutexTimeoutOwner()` to identify the owner whose
+  inherited priority needs to be recalculated after a waiter expires.
 - `ksleepq → kmutex` implements condition-variable release and reacquisition.
   `ksleepq` and `kmesgq` also enqueue jobs in `ksystasks`, which calls those
   modules to finish deferred work.

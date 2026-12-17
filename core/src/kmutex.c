@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -26,6 +25,8 @@
 /******************************************************************************/
 /* MUTEX LIST                                                                 */
 /******************************************************************************/
+/* Link a newly acquired mutex into the owner's list after a data
+ * synchronisation barrier. */
 static inline RK_ERR kMutexListAdd(struct RK_STRUCT_LIST *ownedMutexList,
                                    struct RK_STRUCT_LIST_NODE *mutexNode)
 {
@@ -33,6 +34,8 @@ static inline RK_ERR kMutexListAdd(struct RK_STRUCT_LIST *ownedMutexList,
     return kListAddTail(ownedMutexList, mutexNode);
 }
 
+/* Unlink a released mutex from the owner's list after a data
+ * synchronisation barrier. */
 static inline RK_ERR kMutexListRem(struct RK_STRUCT_LIST *ownedMutexList,
                                    struct RK_STRUCT_LIST_NODE *mutexNode)
 {
@@ -43,31 +46,25 @@ static inline RK_ERR kMutexListRem(struct RK_STRUCT_LIST *ownedMutexList,
 /******************************************************************************/
 /* MUTEX PRIORITY PROTOCOLS                                                   */
 /******************************************************************************/
+/* Recompute the mutex owner's effective priority and propagate any change
+ * along its wait chain. */
 static VOID kMutexUpdateOwnerPrio_(RK_TCB *ownerTcb)
 {
     kTaskUpdateEffectivePrioChain(ownerTcb);
 }
 
+/* Apply a mutex's immediate priority ceiling to its new owner. */
 static VOID kMutexRaiseOwnerToCeiling_(RK_MUTEX const *const mtxPtr,
                                        RK_TCB *const ownerTcb)
 {
     kTaskRaiseEffectivePrio(ownerTcb, mtxPtr->mutexPrioCeiling);
 }
 
-VOID kMutexTimeoutWaiter(RK_TCB *const waiterPtr)
+RK_TCB *kMutexTimeoutOwner(RK_TCB const *const waiterPtr)
 {
-    if ((waiterPtr == NULL) || (waiterPtr->waitingForMutexPtr == NULL))
-    {
-        return;
-    }
-
-    RK_MUTEX *const mtxPtr = waiterPtr->waitingForMutexPtr;
-    if ((mtxPtr->protocol == RK_PRIO_INHERITANCE) &&
-        (mtxPtr->ownerPtr != NULL))
-    {
-        /*  timed-out waiter needs eff prio update */
-        kTaskUpdateEffectivePrioChainFrom(mtxPtr->ownerPtr, waiterPtr);
-    }
+    RK_MUTEX const *const mtxPtr = waiterPtr->waitingForMutexPtr;
+    return (((mtxPtr != NULL) && (mtxPtr->protocol == RK_PRIO_INHERITANCE))
+                ? mtxPtr->ownerPtr : NULL);
 }
 
 /* Mutex Operations */
@@ -239,12 +236,7 @@ RK_ERR kMutexLock(RK_MUTEX *const kobj, RK_TICK const timeout)
 
         if (RK_gRunPtr->timeOut)
         {
-            if ((kobj->protocol == RK_PRIO_INHERITANCE) &&
-                (kobj->ownerPtr != NULL))
-            {
-                kMutexUpdateOwnerPrio_(kobj->ownerPtr);
-            }
-
+            /* Timeout processing withdrew the donation before readying us. */
             RK_gRunPtr->timeOut = RK_FALSE;
             RK_gRunPtr->waitingForMutexPtr = NULL;
 
@@ -330,7 +322,7 @@ RK_ERR kMutexUnlock(RK_MUTEX *const kobj)
 
     kMutexListRem(&(RK_gRunPtr->ownedMutexList), &(kobj->mutexNode));
 
-    if (kobj->waitingQueue.size == 0UL)
+    if (kWaitQDeq(&kobj->waitingQueue, &tcbPtr) != RK_ERR_SUCCESS)
     {
         kobj->lock = RK_FALSE;
         kobj->ownerPtr = NULL;
@@ -350,7 +342,6 @@ RK_ERR kMutexUnlock(RK_MUTEX *const kobj)
     }
     else
     {
-        kWaitQDeq(&(kobj->waitingQueue), &tcbPtr);
         if (tcbPtr->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)
         {
             kRemoveTimeoutNode(&tcbPtr->timeoutNode);

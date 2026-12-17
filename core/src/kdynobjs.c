@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -79,6 +78,8 @@ static ULONG dynMrmPool[RK_CONF_DYNAMIC_MRMS_MAX]
 
 
 /* helpers for checking Ready, Valid/Range, Init, Put, Get */
+/* Check that the dynamic-object pools are initialised and the caller is in
+ * task context. */
 static RK_ERR kDynObjCheckReady_(VOID)
 {
     if (dynObjPartitionsInit != RK_TRUE)
@@ -100,6 +101,8 @@ static RK_ERR kDynObjCheckReady_(VOID)
     return (RK_ERR_SUCCESS);
 }
 
+/* Check whether a memory partition is initialised and has the expected
+ * object type. */
 static RK_BOOL kDynObjPartValid_(RK_MEM_PARTITION const *const partPtr)
 {
     return (((partPtr != NULL) &&
@@ -109,6 +112,8 @@ static RK_BOOL kDynObjPartValid_(RK_MEM_PARTITION const *const partPtr)
                 : RK_FALSE);
 }
 
+/* Check a block's pool membership, alignment, and minimum size before
+ * recycling the object. */
 static RK_BOOL kDynObjPartOwnsBlock_(RK_MEM_PARTITION const *const partPtr,
                                      VOID const *const blockPtr,
                                      ULONG const minSize)
@@ -132,6 +137,7 @@ static RK_BOOL kDynObjPartOwnsBlock_(RK_MEM_PARTITION const *const partPtr,
     return (((diff % partPtr->blkSize) == 0UL) ? RK_TRUE : RK_FALSE);
 }
 
+/* initialise a dynamic-object partition once and register its trace name. */
 static RK_ERR kDynObjInitPart_(RK_MEM_PARTITION *const partPtr,
                                VOID *const poolPtr,
                                ULONG const objSize,
@@ -151,6 +157,7 @@ static RK_ERR kDynObjInitPart_(RK_MEM_PARTITION *const partPtr,
     return (err);
 }
 
+/* Clear an object's state before returning its block to the partition. */
 static RK_ERR kDynObjReleaseBlock_(RK_MEM_PARTITION *const partPtr,
                                    VOID *const objPtr,
                                    ULONG const objSize)
@@ -160,6 +167,8 @@ static RK_ERR kDynObjReleaseBlock_(RK_MEM_PARTITION *const partPtr,
     return (kMemPartitionFree(partPtr, objPtr));
 }
 
+/* Report the fault for a dynamic-object operation attempted in an invalid
+ * state. */
 static RK_ERR kDynObjInvalidState_(VOID)
 {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -168,6 +177,8 @@ static RK_ERR kDynObjInvalidState_(VOID)
     return (RK_ERR_TASK_INVALID_ST);
 }
 
+/* Report a dynamic-object block that cannot be released through the
+ * expected pool. */
 static RK_ERR kDynObjBadPoolBlock_(VOID)
 {
 #if (RK_CONF_ERR_CHECK == ON)

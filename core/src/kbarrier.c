@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -14,7 +13,7 @@
 /* COMPONENT: CYCLIC BARRIER                                                  */
 /******************************************************************************/
 /**
- * @brief
+ * @details
  * A cyclic barrier count is used when a set of tasks peform related work, and
  * all should stop until everyone performed its duty before being able to pro_
  * ceed. We say they 'meet' in a synch barrrier.
@@ -39,6 +38,7 @@
 #include <ktrace.h>
 
 #if (RK_CONF_BARRIER == ON)
+/* Validate the barrier handle when kernel error checking is enabled. */
 static RK_ERR kBarrierCheckObject_(RK_BARRIER *const kobj)
 {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -66,6 +66,8 @@ static RK_ERR kBarrierCheckObject_(RK_BARRIER *const kobj)
     return (RK_ERR_SUCCESS);
 }
 
+/* Apply the barrier's ceiling to the running task for its participation in
+ * the phase. The caller holds the critical section. */
 static RK_ERR kBarrierJoinCurrent_(RK_BARRIER *const kobj)
 {
     if (kobj->barrierPrioCeilingEnabled != RK_TRUE)
@@ -98,6 +100,8 @@ static RK_ERR kBarrierJoinCurrent_(RK_BARRIER *const kobj)
     return (RK_ERR_SUCCESS);
 }
 
+/* Drop the running task's barrier ceiling and recompute its effective
+ * priority. The caller holds the critical section. */
 static RK_ERR kBarrierLeaveCurrent_(RK_BARRIER *const kobj)
 {
     if (RK_gRunPtr->barrierCeilingPtr == NULL)
@@ -121,6 +125,8 @@ static RK_ERR kBarrierLeaveCurrent_(RK_BARRIER *const kobj)
     return (RK_ERR_SUCCESS);
 }
 
+/* initialise the barrier's wait queue, participant count, generation, and
+ * optional priority ceiling. */
 static RK_ERR kBarrierInit_(RK_BARRIER *const kobj, UINT const parties,
                             RK_PRIO const ceilingPrio)
 {

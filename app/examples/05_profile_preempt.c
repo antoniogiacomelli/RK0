@@ -1,11 +1,3 @@
-/* SPDX-License-Identifier: Apache-2.0 */
-/******************************************************************************/
-/*                                                                            */
-/* RK0 - The Embedded Real-Time Kernel '0'                                    */
-/* VERSION: V0.93.2                                                           */
-/* (C) 2026 Antonio Giacomelli <dev@kernel0.org>                              */
-/*                                                                            */
-/******************************************************************************/
 
 /*
  * Profiling example 05: ThreadX-style preemptive scheduling counter test.

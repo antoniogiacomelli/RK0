@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -16,19 +15,19 @@
 
 #define RK_SOURCE_CODE
 #include "ktimer.h"
+#include <kchannel.h>
+#include <kmutex.h>
 #include <ksch.h>
 #include <ktrace.h>
-
-#if (RK_CONF_MUTEX == ON)
-extern VOID kMutexTimeoutWaiter(RK_TCB *const waiterPtr);
-#endif
-#include <kchannel.h>
 
 /******************************************************************************
  * GLOBAL TICK RETURN
  *****************************************************************************/
 
 ULONG RK_gSysTickInterval = 0;
+
+/* Ticks that the delta list has yet to absorb while its head is due. */
+static RK_TICK pendingTimeoutTicks;
 
 RK_TICK kTickGet(void)
 {
@@ -143,6 +142,8 @@ RK_ERR kDelay(RK_TICK const ticks)
 /******************************************************************************
  * CALLOUT TIMERS
  *****************************************************************************/
+/* Arm a callout timer at its initial phase plus its period and record its
+ * next deadline. */
 static inline RK_ERR kTimerListAdd_(RK_TIMER *kobj, RK_TICK phase,
                                     RK_TICK countTicks, RK_TIMER_CALLOUT funPtr,
                                     VOID *argsPtr, RK_OPTION reload)
@@ -492,6 +493,8 @@ RK_ERR kSleepUntil(RK_TICK *lastTickPtr, RK_TICK const ticks)
 }
 #endif
 
+/* Insert a relative deadline into the delta list, preserving the absolute
+ * deadlines of its neighbours. */
 static void kTimeoutListInsertDelta_(RK_TIMEOUT_NODE **headPtr,
                                      RK_TIMEOUT_NODE *node)
 {
@@ -525,6 +528,25 @@ static void kTimeoutListInsertDelta_(RK_TIMEOUT_NODE **headPtr,
     }
 }
 
+/* Rebase the list before inserting a new delay relative to the current tick. */
+static VOID kApplyPendingTimeoutTicks_(VOID)
+{
+    volatile RK_TIMEOUT_NODE *node = RK_gTimeOutListHeadPtr;
+    while ((node != NULL) && (pendingTimeoutTicks != 0UL))
+    {
+        if (node->dtick > pendingTimeoutTicks)
+        {
+            node->dtick -= pendingTimeoutTicks;
+            break;
+        }
+        pendingTimeoutTicks -= node->dtick;
+        node->dtick = 0UL;
+        node = node->nextPtr;
+    }
+    pendingTimeoutTicks = 0UL;
+}
+
+/* Select the task-timeout or callout list for this node. */
 RK_FORCE_INLINE static inline volatile RK_TIMEOUT_NODE **
 kTimeoutNodeListRef_(RK_TIMEOUT_NODE *const node)
 {
@@ -592,6 +614,11 @@ RK_ERR kTimeoutNodeAdd(RK_TIMEOUT_NODE *timeOutNode, RK_TICK timeout)
     timeOutNode->dtick = timeout;
     timeOutNode->listRefPtr = kTimeoutNodeListRef_(timeOutNode);
 
+    if ((timeOutNode->listRefPtr == &RK_gTimeOutListHeadPtr) &&
+        (pendingTimeoutTicks != 0UL))
+    {
+        kApplyPendingTimeoutTicks_();
+    }
     kTimeoutListInsertDelta_((RK_TIMEOUT_NODE **)timeOutNode->listRefPtr,
                              timeOutNode);
 
@@ -619,17 +646,20 @@ RK_ERR kTimeoutNodeAddUntil(RK_TIMEOUT_NODE *const node,
     return (kTimeoutNodeAdd(node, (RK_TICK)remaining));
 }
 
-/* Ready the task associated to a time-out node, accordingly to its time-out
- * type */
-
-RK_ERR kTimeoutNodeReady(volatile RK_TIMEOUT_NODE *node)
+#if (RK_CONF_SYNCH_MESG == ON)
+/* Identify timeout types that require synchronous channel cleanup. */
+static RK_BOOL kTimeoutIsChannelWait_(UINT const timeoutType)
 {
-    RK_TCB *taskPtr = K_GET_CONTAINER_ADDR(node, RK_TCB, timeoutNode);
+    return ((timeoutType == RK_TIMEOUT_SYNCH_SEND) ||
+            (timeoutType == RK_TIMEOUT_SYNCH_RECV) ||
+            (timeoutType == RK_TIMEOUT_SYNCH_CALL));
+}
+#endif
 
-    K_ASSERT(taskPtr != NULL);
-
-    RK_ERR err = -1;
-
+/* Claim the wait with the timeout-list removal, before allowing an IRQ grant. */
+static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
+                                 RK_TCB **const priorityRecipient)
+{
     if (taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)
     {
         K_ASSERT(taskPtr->waitingQueuePtr != NULL);
@@ -638,102 +668,160 @@ RK_ERR kTimeoutNodeReady(volatile RK_TIMEOUT_NODE *node)
             return (RK_ERR_ERROR);
         }
 
-        err = kWaitQRemove(taskPtr->waitingQueuePtr, taskPtr);
-        if (err != RK_ERR_SUCCESS)
-        {
-            return (err);
-        }
+        RK_ERR const err = kWaitQRemove(taskPtr->waitingQueuePtr, taskPtr);
 #if (RK_CONF_MUTEX == ON)
-        if (taskPtr->waitingForMutexPtr != NULL)
+        if (err == RK_ERR_SUCCESS)
         {
-            kMutexTimeoutWaiter(taskPtr);
+            *priorityRecipient = kMutexTimeoutOwner(taskPtr);
         }
 #endif
-        kTaskUpdateEffectivePrioChain(taskPtr);
-        err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
-        if (err != RK_ERR_SUCCESS)
-        {
-            return (err);
-        }
-
-        taskPtr->timeOut = RK_TRUE;
-        taskPtr->status = RK_READY;
-        kTimeoutNodeReset(&taskPtr->timeoutNode);
         return (err);
     }
     if (taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_TIME_EVENT)
     {
-        err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
-
-        K_ASSERT(err == 0);
-
-        if (err != RK_ERR_SUCCESS)
-        {
-            return (err);
-        }
-        /* a time event as any sleep does not change timeOut = TRUE */
-        taskPtr->status = RK_READY;
-        kTimeoutNodeReset(&taskPtr->timeoutNode);
-        return (err);
+        return (RK_ERR_SUCCESS);
     }
     if (taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_EVENTFLAGS)
     {
-        err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
-        if (err != RK_ERR_SUCCESS)
-        {
-            return (err);
-        }
-        taskPtr->timeOut = RK_TRUE;
-        taskPtr->status = RK_READY;
-        kTimeoutNodeReset(&taskPtr->timeoutNode);
-        return (err);
+        /* A later signal can latch flags for the next wait. */
+        taskPtr->status = RK_BLOCKED;
+        return (RK_ERR_SUCCESS);
     }
 #if (RK_CONF_SYNCH_MESG == ON)
-    if ((taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_SYNCH_SEND) ||
-        (taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_SYNCH_RECV) ||
-        (taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_SYNCH_CALL))
+    if (kTimeoutIsChannelWait_(taskPtr->timeoutNode.timeoutType) == RK_TRUE)
     {
-        kChannelTimeout(taskPtr);
-        err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
-        if (err != RK_ERR_SUCCESS)
-        {
-            return (err);
-        }
-        taskPtr->timeOut = RK_TRUE;
-        taskPtr->status = RK_READY;
-        kTimeoutNodeReset(&taskPtr->timeoutNode);
-        return (err);
+        *priorityRecipient = kChannelTimeout(taskPtr);
+        return (RK_ERR_SUCCESS);
+    }
+#elif (RK_CONF_MUTEX != ON)
+    K_UNUSE(priorityRecipient);
+#endif
+    return (RK_ERR_ERROR);
+}
+
+/* Apply any priority changes caused by a claimed expiry, then put the task
+ * on the ready queue. Each priority update protects its own shared state. */
+static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
+                              RK_TCB *const priorityRecipient)
+{
+    UINT const timeoutType = taskPtr->timeoutNode.timeoutType;
+    if (priorityRecipient != NULL)
+    {
+        RK_TCB *const actor = (timeoutType == RK_TIMEOUT_BLOCKING) ? taskPtr : RK_gRunPtr;
+        kTaskUpdateEffectivePrioChainFrom(priorityRecipient, actor);
+    }
+#if (RK_CONF_ASYNCH_MESG == ON)
+    /* Only a pool allocation can give the waiter a ceiling for queueing. */
+    if ((timeoutType == RK_TIMEOUT_BLOCKING) && (taskPtr->status == RK_WAITING_ALLOC))
+    {
+        kTaskUpdateEffectivePrioChain(taskPtr);
+    }
+#endif
+#if (RK_CONF_SYNCH_MESG == ON)
+    if (kTimeoutIsChannelWait_(timeoutType) == RK_TRUE)
+    {
+        kTraceRecordObject(taskPtr->waitingChannelPtr, RK_TRACE_OP_TIMEOUT,
+                           RK_ERR_TIMEOUT, 0UL);
     }
 #endif
 
-    return (err);
+    RK_CR_AREA
+    RK_CR_ENTER
+    RK_ERR const err = kTCBQEnq(&RK_gReadyQueue[taskPtr->priority], taskPtr);
+    K_ASSERT(err == RK_ERR_SUCCESS);
+    if (err == RK_ERR_SUCCESS)
+    {
+        taskPtr->timeOut = (timeoutType != RK_TIMEOUT_TIME_EVENT);
+        taskPtr->status = RK_READY;
+        kTimeoutNodeReset(&taskPtr->timeoutNode);
+    }
+    RK_CR_EXIT
 }
 
-/* runs @ systick */
-static volatile RK_TIMEOUT_NODE *nodeg;
-UINT kHandleTimeoutList(VOID)
+RK_BOOL kTimeoutsDue(VOID)
 {
+    return ((RK_gTimeOutListHeadPtr != NULL) &&
+            (RK_gTimeOutListHeadPtr->dtick <= pendingTimeoutTicks));
+}
 
-    RK_ERR waitingExp = -1;
-
-    if ((RK_gTimeOutListHeadPtr != NULL) && (RK_gTimeOutListHeadPtr->dtick > 0))
+RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const *node)
+{
+    if ((node->listRefPtr != &RK_gTimeOutListHeadPtr) ||
+        (kTimeoutsDue() == RK_FALSE))
     {
-        RK_gTimeOutListHeadPtr->dtick--;
+        return (RK_FALSE);
     }
 
-    /*  possible to have a node which offset is already (dtick == 0) */
-    while (RK_gTimeOutListHeadPtr != NULL && RK_gTimeOutListHeadPtr->dtick == 0)
+    RK_TICK remaining = pendingTimeoutTicks;
+    while (node != NULL)
     {
-        nodeg = RK_gTimeOutListHeadPtr;
-        waitingExp = kRemoveTimeoutNode((RK_TIMEOUT_NODE *)nodeg);
-        K_ASSERT(waitingExp == RK_ERR_SUCCESS);
-        if (waitingExp != RK_ERR_SUCCESS)
+        if (node->dtick > remaining)
         {
             return (RK_FALSE);
         }
-        waitingExp = kTimeoutNodeReady(nodeg);
+        remaining -= node->dtick;
+        node = node->prevPtr;
     }
-    return (waitingExp == RK_ERR_SUCCESS);
+    return (RK_TRUE);
+}
+
+/* SysTick advances the head or records time for PostProc to apply. */
+RK_BOOL kHandleTimeoutList(VOID)
+{
+    if (RK_gTimeOutListHeadPtr == NULL)
+    {
+        return (RK_FALSE);
+    }
+    if ((RK_gTimeOutListHeadPtr->dtick > 0UL) && (pendingTimeoutTicks == 0UL))
+    {
+        RK_gTimeOutListHeadPtr->dtick--;
+    }
+    else if (pendingTimeoutTicks < RK_MAX_PERIOD)
+    {
+        /* Every delay in this list is at most RK_MAX_PERIOD from its base. */
+        pendingTimeoutTicks++;
+    }
+    return (kTimeoutsDue());
+}
+
+VOID kProcessExpiredTimeouts(VOID)
+{
+    RK_CR_AREA
+    while (1)
+    {
+        RK_CR_ENTER
+        RK_TIMEOUT_NODE *const node = (RK_TIMEOUT_NODE *)RK_gTimeOutListHeadPtr;
+        if (kTimeoutsDue() == RK_FALSE)
+        {
+            if (node != NULL)
+            {
+                node->dtick -= pendingTimeoutTicks;
+            }
+            pendingTimeoutTicks = 0UL;
+            RK_CR_EXIT
+            return;
+        }
+
+        pendingTimeoutTicks -= node->dtick;
+        node->dtick = 0UL;
+        RK_ERR const err = kRemoveTimeoutNode(node);
+        K_ASSERT(err == RK_ERR_SUCCESS);
+        if (err != RK_ERR_SUCCESS)
+        {
+            RK_CR_EXIT
+            return;
+        }
+        RK_TCB *const taskPtr = K_GET_CONTAINER_ADDR(node, RK_TCB, timeoutNode);
+        RK_TCB *priorityRecipient = NULL;
+        RK_ERR const claimErr = kTimeoutNodeClaim_(taskPtr, &priorityRecipient);
+        RK_CR_EXIT
+
+        K_ASSERT(claimErr == RK_ERR_SUCCESS);
+        if (claimErr == RK_ERR_SUCCESS)
+        {
+            kTimeoutNodeReady(taskPtr, priorityRecipient);
+        }
+    }
 }
 RK_ERR kRemoveTimeoutNode(RK_TIMEOUT_NODE *node)
 {
@@ -758,6 +846,11 @@ RK_ERR kRemoveTimeoutNode(RK_TIMEOUT_NODE *node)
     else
     {
         *(node->listRefPtr) = node->nextPtr;
+        if ((node->listRefPtr == &RK_gTimeOutListHeadPtr) &&
+            (node->nextPtr == NULL))
+        {
+            pendingTimeoutTicks = 0UL;
+        }
     }
 
     node->nextPtr = NULL;

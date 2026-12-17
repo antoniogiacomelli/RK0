@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -397,6 +396,7 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 /* PostProcessing  Signals */
 #define RK_POSTPROC_SIG ((RK_TASK_EVENT)0x1)
 #define RK_POSTPROC_TIMER_SIG ((RK_TASK_EVENT)0x2)
+#define RK_POSTPROC_TIMEOUT_SIG ((RK_TASK_EVENT)0x4)
 
 /* OPTIONS */
 #define RK_NO_PREEMPT (RK_OPTION)0U
@@ -475,6 +475,21 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 /* Sentinel value: no broadcast mailbox priority ceiling. */
 #define RK_BROADCAST_MESG_PRIO_CEILING_NONE ((RK_PRIO)RK_PRIO_TYPE_MAX)
 #endif
+
+#ifndef RK_BROADCAST_WAIT_RECV
+#define RK_BROADCAST_WAIT_RECV ((UINT)0xB001)
+#endif
+
+#ifndef RK_BROADCAST_DELIVER
+#define RK_BROADCAST_DELIVER ((UINT)0xB002)
+#endif
+
+#ifndef RK_BROADCAST_WAIT_SEND
+#define RK_BROADCAST_WAIT_SEND ((UINT)0xB101)
+#endif
+
+
+
 #endif /* RK_CONF_BROADCAST_MESG */
 
 #define RK_ALL_EVENTS ((RK_TASK_EVENT)0xFFFFFFFF)
@@ -776,8 +791,15 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
   } while (0)
 #endif
 
+/* Port word size in bytes, a power of two. */
 #ifndef RK_WORD_SIZE
 #define RK_WORD_SIZE (sizeof(ULONG))
+#endif
+
+/* Test an unsigned byte count or an address converted to UINTPTR. */
+#ifndef RK_IS_WORD_ALIGNED
+#define RK_IS_WORD_ALIGNED(VALUE)                                              \
+  (((VALUE) & ((RK_WORD_SIZE) - 1UL)) == 0UL)
 #endif
 
 /* get the size of a type in bytes and return in words */

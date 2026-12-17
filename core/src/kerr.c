@@ -75,6 +75,7 @@ static const RK_FAULT_NAME kFaultNames[] = {RK_FAULT_LIST(RK_FAULT_ENTRY)
 #undef RK_FAULT_ENTRY
 };
 
+/* Map a kernel fault code to its diagnostic text. */
 static inline const char *kStringfyFault_(RK_FAULT code)
 {
     for (ULONG idx = 0; idx < sizeof(kFaultNames) / sizeof(kFaultNames[0]);

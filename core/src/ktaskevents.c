@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -140,6 +139,8 @@ RK_ERR kEventGet(ULONG const requiredFlags, UINT const getOptions,
     return (RK_ERR_SUCCESS);
 }
 
+/* Latch event flags and ready a matching task whose wait is still live,
+ * optionally requesting a context switch. */
 static RK_ERR kEventSet_(RK_TASK_HANDLE const receiverHandle,
                          ULONG const setFlags,
                          RK_BOOL const requestSwitch)
@@ -167,7 +168,8 @@ static RK_ERR kEventSet_(RK_TASK_HANDLE const receiverHandle,
 
     /* OR mask to current flags */
     receiverHandle->flagsCurr |= setFlags;
-    if ((receiverHandle->status == RK_SLEEPING_EV_FLAG))
+    if ((receiverHandle->status == RK_SLEEPING_EV_FLAG) &&
+        (kTimeoutNodeExpired(&receiverHandle->timeoutNode) == RK_FALSE))
     {
         UINT andLogic = 0;
         UINT conditionMet = 0;

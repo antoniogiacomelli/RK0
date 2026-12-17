@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -25,6 +24,7 @@
 /* MRM Buffers                                                                */
 /******************************************************************************/
 #if (RK_CONF_ERR_CHECK == ON)
+/* Check that the MRM partition exists and is initialised. */
 static RK_BOOL kMRMPartValid_(RK_MEM_PARTITION const *const partPtr)
 {
     return (((partPtr != NULL) &&
@@ -34,6 +34,8 @@ static RK_BOOL kMRMPartValid_(RK_MEM_PARTITION const *const partPtr)
                 : RK_FALSE);
 }
 
+/* Check whether a block lies on a boundary of a sufficiently large block in
+ * the MRM partition. */
 static RK_BOOL kMRMPartOwnsBlock_(RK_MEM_PARTITION const *const partPtr,
                                   VOID const *const blockPtr,
                                   ULONG const minSize)
@@ -57,6 +59,8 @@ static RK_BOOL kMRMPartOwnsBlock_(RK_MEM_PARTITION const *const partPtr,
     return (((diff % partPtr->blkSize) == 0UL) ? RK_TRUE : RK_FALSE);
 }
 
+/* Check whether the specified block is still available on the partition's
+ * free list. */
 static RK_BOOL kMRMPartFreeListContains_(RK_MEM_PARTITION const *const partPtr,
                                          VOID const *const blockPtr)
 {
@@ -76,6 +80,8 @@ static RK_BOOL kMRMPartFreeListContains_(RK_MEM_PARTITION const *const partPtr,
     return (RK_FALSE);
 }
 
+/* Verify that the block belongs to the partition and is currently
+ * allocated. */
 static RK_BOOL kMRMPartOwnsAllocatedBlock_(RK_MEM_PARTITION const *const partPtr,
                                            VOID const *const blockPtr,
                                            ULONG const minSize)
@@ -90,6 +96,8 @@ static RK_BOOL kMRMPartOwnsAllocatedBlock_(RK_MEM_PARTITION const *const partPtr
                 : RK_FALSE);
 }
 
+/* Validate that both the buffer descriptor and payload belong to the MRM's
+ * allocated pools. */
 static RK_BOOL kMRMBufferValid_(RK_MRM const *const kobj,
                                 RK_MRM_BUF const *const bufPtr)
 {
@@ -111,6 +119,8 @@ static RK_BOOL kMRMBufferValid_(RK_MRM const *const kobj,
                                         dataSizeBytes));
 }
 
+/* Report an invalid MRM pool block and return the corresponding memory-free
+ * error. */
 static RK_ERR kMRMBadPoolBlock_(VOID)
 {
     K_ERR_HANDLER(RK_FAULT_MEM_FREE);
@@ -118,6 +128,8 @@ static RK_ERR kMRMBadPoolBlock_(VOID)
 }
 #endif
 
+/* Clear the buffer's reservation and return its payload and descriptor to
+ * their partitions. */
 static RK_ERR kMRMReleaseBuffer_(RK_MRM *const kobj,
                                  RK_MRM_BUF *const bufPtr)
 {
@@ -132,6 +144,8 @@ static RK_ERR kMRMReleaseBuffer_(RK_MRM *const kobj,
     return (kMemPartitionFree(&kobj->mrmMem, (VOID *)bufPtr));
 }
 
+/* Allocate a descriptor and payload together, releasing the descriptor if
+ * the payload allocation fails. */
 static RK_MRM_BUF *kMRMBufferAlloc_(RK_MRM *const kobj)
 {
     RK_MRM_BUF *const allocPtr = kMemPartitionAlloc(&kobj->mrmMem);
@@ -153,6 +167,7 @@ static RK_MRM_BUF *kMRMBufferAlloc_(RK_MRM *const kobj)
     return (allocPtr);
 }
 
+/* Copy the configured number of words between MRM payload buffers. */
 static VOID kMRMPayloadCopy_(VOID *const dstPtr, VOID const *const srcPtr,
                              ULONG const dataSizeWords)
 {

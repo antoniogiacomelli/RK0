@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -45,6 +44,9 @@ extern RK_TASK_HANDLE RK_gIdleTaskHandle;
 
 void IdleTask(void*);
 void PostProcSysTask(void*);
+/* Call with interrupts disabled. */
+RK_BOOL kPostProcCanDrainTimeouts(VOID);
+VOID kPostProcSignalFromTick(RK_TASK_EVENT flags);
 RK_ERR kPostProcJobEnq(UINT jobType, VOID *const objPtr, UINT nTasks);
 #if defined(RK_QEMU_UNIT_TEST)
 VOID kPostProcTestReset(VOID);

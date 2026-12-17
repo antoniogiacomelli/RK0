@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,7 +17,6 @@
 #include <ksystasks.h>
 #include <ksch.h>
 #include <kerr.h>
-#include <ktaskevents.h>
 #include <ksleepq.h>
 #include <kmesgq.h>
 #include <kbroadcastmesg.h>
@@ -42,7 +40,42 @@ static RK_POSTPROC_JOB_ENTRY RK_gPostProcQ[RK_POSTPROC_Q_LEN];
 static volatile UINT RK_gPostProcHead = 0U;
 static volatile UINT RK_gPostProcTail = 0U;
 static volatile UINT RK_gPostProcCount = 0U;
+static volatile RK_BOOL waitingForPostProcWork = RK_FALSE;
+static volatile RK_TASK_EVENT pendingPostProcWork;
 
+RK_BOOL kPostProcCanDrainTimeouts(VOID)
+{
+    RK_TASK_STATUS const status = RK_gPostProcTaskHandle->status;
+    return (waitingForPostProcWork || (status == RK_READY) ||
+            (status == RK_RUNNING));
+}
+
+/* Latch internal work flags and wake the blocked PostProc task. The caller
+ * holds the critical section. Callbacks use separate event flags. */
+static VOID kPostProcSignal_(RK_TASK_EVENT const flags, RK_BOOL const reschedule)
+{
+    pendingPostProcWork |= flags;
+    if (waitingForPostProcWork)
+    {
+        waitingForPostProcWork = RK_FALSE;
+        if (reschedule)
+        {
+            kReadySwtch(RK_gPostProcTaskHandle);
+        }
+        else
+        {
+            kReadyNoSwtch(RK_gPostProcTaskHandle);
+        }
+    }
+}
+
+VOID kPostProcSignalFromTick(RK_TASK_EVENT const flags)
+{
+    kPostProcSignal_(flags, RK_FALSE);
+}
+
+/* Remove the oldest deferred job while protecting the queue indices from
+ * interrupts. */
 static RK_ERR kPostProcJobDeq_(RK_POSTPROC_JOB_ENTRY *const jobPtr)
 {
     RK_CR_AREA
@@ -62,6 +95,7 @@ static RK_ERR kPostProcJobDeq_(RK_POSTPROC_JOB_ENTRY *const jobPtr)
     return (RK_ERR_SUCCESS);
 }
 
+/* Process up to one queue capacity of deferred jobs per pass. */
 static VOID kRunPostProcJobs_(VOID)
 {
     UINT budget = RK_POSTPROC_Q_LEN;
@@ -107,7 +141,7 @@ static VOID kRunPostProcJobs_(VOID)
 RK_ERR kPostProcJobEnq(UINT jobType, VOID *const objPtr, UINT nTasks)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if (objPtr == NULL)
+    if ((objPtr == NULL) || (RK_gPostProcTaskHandle == NULL))
     {
         K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
         return (RK_ERR_OBJ_NULL);
@@ -159,9 +193,9 @@ RK_ERR kPostProcJobEnq(UINT jobType, VOID *const objPtr, UINT nTasks)
     RK_gPostProcTail = (RK_gPostProcTail + 1U) % RK_POSTPROC_Q_LEN;
     RK_gPostProcCount += 1U;
 
-    RK_ERR const err = kEventSet(RK_gPostProcTaskHandle, RK_POSTPROC_SIG);
+    kPostProcSignal_(RK_POSTPROC_SIG, RK_TRUE);
     RK_CR_EXIT
-    return (err);
+    return (RK_ERR_SUCCESS);
 }
 
 #if defined(RK_QEMU_UNIT_TEST)
@@ -173,26 +207,13 @@ VOID kPostProcTestReset(VOID)
     RK_gPostProcTail = 0U;
     RK_gPostProcCount = 0U;
 
-    if (RK_gPostProcTaskHandle != NULL)
-    {
-        RK_gPostProcTaskHandle->flagsCurr &=
-            ~(RK_POSTPROC_SIG | RK_POSTPROC_TIMER_SIG);
-        if (RK_gPostProcTaskHandle->status == RK_SLEEPING_EV_FLAG)
-        {
-            RK_gPostProcTaskHandle->flagsReq =
-                RK_POSTPROC_SIG | RK_POSTPROC_TIMER_SIG;
-            RK_gPostProcTaskHandle->flagsOpt = RK_OPT_EVENT_ANY;
-        }
-        else
-        {
-            RK_gPostProcTaskHandle->flagsReq = 0UL;
-            RK_gPostProcTaskHandle->flagsOpt = 0UL;
-        }
-    }
+    pendingPostProcWork &= ~(RK_POSTPROC_SIG | RK_POSTPROC_TIMER_SIG);
     RK_CR_EXIT
 }
 #endif
 
+/* Runs when no other task is ready. WFI lets the core sleep until an
+ * interrupt can make work ready. */
 VOID IdleTask(VOID *args)
 {
     RK_UNUSEARGS
@@ -207,18 +228,35 @@ VOID IdleTask(VOID *args)
     }
 }
 
+/* Enables SysTick, then blocks until the kernel signals deferred work.
+ * Processes expired task waits and queued jobs, then runs due callouts and
+ * rearms periodic timers. Task preemption is disabled while PostProc runs. */
 VOID PostProcSysTask(VOID *args)
 {
     RK_UNUSEARGS
 
     RK_REG_SYSTICK_CTRL |= 0x01;
 
+    RK_CR_AREA
     while (1)
     {
-        ULONG gotFlags = 0;
+        RK_CR_ENTER
+        RK_TASK_EVENT const gotFlags = pendingPostProcWork;
+        pendingPostProcWork = 0U;
+        if (gotFlags == 0U)
+        {
+            waitingForPostProcWork = RK_TRUE;
+            RK_gRunPtr->status = RK_BLOCKED;
+            kPendCtxSwtch();
+            RK_CR_EXIT
+            continue;
+        }
+        RK_CR_EXIT
 
-        kEventGet((RK_POSTPROC_SIG | RK_POSTPROC_TIMER_SIG), RK_OPT_EVENT_ANY,
-                  &gotFlags, RK_WAIT_FOREVER);
+        if ((gotFlags & RK_POSTPROC_TIMEOUT_SIG) != 0U)
+        {
+            kProcessExpiredTimeouts();
+        }
 
         if ((gotFlags & RK_POSTPROC_SIG) != 0U)
         {

@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -147,11 +146,13 @@ VOID kSchUnlock(VOID)
 /******************************************************************************/
 /* TASK QUEUE MANAGEMENT                                                      */
 /******************************************************************************/
+/* Check whether the ready bitmap can represent the priority. */
 static inline RK_BOOL kReadyBitmaskTracksPrio_(RK_PRIO prio)
 {
     return ((RK_BOOL)(prio < readyBitmaskPrioLimit));
 }
 
+/* Mark a representable priority as having ready tasks. */
 static inline VOID kReadyBitmaskSet_(RK_PRIO prio)
 {
     if (kReadyBitmaskTracksPrio_(prio) == RK_TRUE)
@@ -160,6 +161,7 @@ static inline VOID kReadyBitmaskSet_(RK_PRIO prio)
     }
 }
 
+/* Clear the ready bit for a priority whose queue has become empty. */
 static inline VOID kReadyBitmaskClear_(RK_PRIO prio)
 {
     if (kReadyBitmaskTracksPrio_(prio) == RK_TRUE)
@@ -314,20 +316,34 @@ RK_ERR kWaitQRemove(RK_TCBQ *const kobj, RK_TCB *const tcbPtr)
 
     return (err);
 }
-/* dequeue a task from a kobj's wait queue head*/
+/* A due waiter stays linked until the deferred timeout is processed. */
+RK_TCB *kWaitQPeek(RK_TCBQ const *const kobj)
+{
+    RK_NODE const *node = kobj->listDummy.nextPtr;
+    while (node != &kobj->listDummy)
+    {
+        RK_TCB *const taskPtr = K_GET_TCB_ADDR(node);
+        if (kTimeoutNodeExpired(&taskPtr->timeoutNode) == RK_FALSE)
+        {
+            return (taskPtr);
+        }
+        node = node->nextPtr;
+    }
+    return (NULL);
+}
+
+/* dequeue the first waiter that can still receive a grant */
 RK_ERR kWaitQDeq(RK_TCBQ *const kobj, RK_TCB **const tcbPPtr)
 {
     K_ASSERT(kobj != NULL);
     K_ASSERT(tcbPPtr != NULL);
 
-    RK_ERR const err = kTCBQDeq(kobj, tcbPPtr);
-    if ((err == RK_ERR_SUCCESS) && (*tcbPPtr != NULL))
+    *tcbPPtr = kWaitQPeek(kobj);
+    if (*tcbPPtr == NULL)
     {
-        K_ASSERT((*tcbPPtr)->waitingQueuePtr == kobj);
-        (*tcbPPtr)->waitingQueuePtr = NULL;
+        return (RK_ERR_LIST_EMPTY);
     }
-
-    return (err);
+    return (kWaitQRemove(kobj, *tcbPPtr));
 }
 
 /* reeschedule a task based on current running priority, preemptibility and
@@ -370,6 +386,7 @@ RK_ERR kReschedRunning(VOID)
     return (RK_ERR_RESCHED_NOT_NEEDED);
 }
 
+/* Choose the more urgent priority using RK0's lower-number-first ordering. */
 static inline RK_PRIO kTaskMinPrio_(RK_PRIO const currentPrio,
                                     RK_PRIO const candidatePrio)
 {
@@ -377,6 +394,8 @@ static inline RK_PRIO kTaskMinPrio_(RK_PRIO const currentPrio,
 }
 
 #if (RK_CONF_MUTEX == ON)
+/* Fold the ceilings and live waiter donations of owned mutexes into the
+ * task's effective priority. */
 static RK_PRIO kTaskOwnedMutexPrio_(RK_TCB *const ownerTcb,
                                     RK_PRIO const currentPrio)
 {
@@ -395,7 +414,7 @@ static RK_PRIO kTaskOwnedMutexPrio_(RK_TCB *const ownerTcb,
         else if ((mtxPtr->protocol == RK_PRIO_INHERITANCE) &&
                  (mtxPtr->waitingQueue.size > 0UL))
         {
-            RK_TCB *waiterPtr = kTCBQPeek(&mtxPtr->waitingQueue);
+            RK_TCB *waiterPtr = kWaitQPeek(&mtxPtr->waitingQueue);
             if (waiterPtr != NULL)
             {
                 newPrio = kTaskMinPrio_(newPrio, waiterPtr->priority);
@@ -411,6 +430,8 @@ static RK_PRIO kTaskOwnedMutexPrio_(RK_TCB *const ownerTcb,
 #endif
 
 #if (RK_CONF_BARRIER == ON)
+/* Apply the ceiling of the task's current barrier participation when
+ * enabled. */
 static RK_PRIO kTaskBarrierCeilingPrio_(RK_TCB *const taskPtr,
                                         RK_PRIO const currentPrio)
 {
@@ -429,6 +450,8 @@ static RK_PRIO kTaskBarrierCeilingPrio_(RK_TCB *const taskPtr,
 #endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
+/* Apply the ceiling of the broadcast cohort the task has joined when
+ * enabled. */
 static RK_PRIO kTaskBroadcastCeilingPrio_(RK_TCB *const taskPtr,
                                      RK_PRIO const currentPrio)
 {
@@ -447,6 +470,7 @@ static RK_PRIO kTaskBroadcastCeilingPrio_(RK_TCB *const taskPtr,
 #endif
 
 #if (RK_CONF_ASYNCH_MESG == ON)
+/* Apply the ceiling of a valid message pool when enabled. */
 static RK_PRIO kTaskAsynchMesgPoolCeilingPrio_(
     RK_MEM_PARTITION const *const poolPtr,
     RK_PRIO const currentPrio)
@@ -566,6 +590,8 @@ static RK_PRIO kTaskCalcEffectivePrio_(RK_TCB *const taskPtr)
     return (newPrio);
 }
 
+/* Apply an effective priority change, reorder the affected queue when
+ * required, and reconsider dispatch. The caller holds the critical section. */
 static RK_BOOL kTaskApplyEffectivePrio_(RK_TCB *const tcbPtr,
                                         RK_PRIO const newPrio,
                                         RK_TCB *const actorPtr)
@@ -639,27 +665,27 @@ RK_BOOL kTaskRaiseEffectivePrio(RK_TCB *const tcbPtr,
     return (changed);
 }
 
-static RK_BOOL kTaskUpdateEffectivePrioFrom_(RK_TCB *const tcbPtr,
-                                             RK_TCB *const actorPtr)
+/* Recompute and apply one task's effective priority atomically.
+ * The caller holds the interrupt mask through the queue update. */
+static RK_BOOL kTaskUpdateEffectivePrioLocked_(RK_TCB *const tcbPtr,
+                                               RK_TCB *const actorPtr)
 {
     if ((tcbPtr == NULL) || (tcbPtr->init != RK_TRUE))
     {
         return (RK_FALSE);
     }
 
-    RK_CR_AREA
-    RK_CR_ENTER
-
     RK_PRIO const newPrio = kTaskCalcEffectivePrio_(tcbPtr);
-    RK_BOOL const changed = kTaskApplyEffectivePrio_(tcbPtr, newPrio, actorPtr);
-
-    RK_CR_EXIT
-    return (changed);
+    return (kTaskApplyEffectivePrio_(tcbPtr, newPrio, actorPtr));
 }
 
 RK_BOOL kTaskUpdateEffectivePrio(RK_TCB *const tcbPtr)
 {
-    return (kTaskUpdateEffectivePrioFrom_(tcbPtr, RK_gRunPtr));
+    RK_CR_AREA
+    RK_CR_ENTER
+    RK_BOOL const changed = kTaskUpdateEffectivePrioLocked_(tcbPtr, RK_gRunPtr);
+    RK_CR_EXIT
+    return (changed);
 }
 
 VOID kTaskUpdateEffectivePrioChain(RK_TCB *const tcbPtr)
@@ -667,51 +693,43 @@ VOID kTaskUpdateEffectivePrioChain(RK_TCB *const tcbPtr)
     kTaskUpdateEffectivePrioChainFrom(tcbPtr, RK_gRunPtr);
 }
 
+/* Return the receiver or mutex owner that inherits this task's priority.
+ * Return NULL when there is no recipient. Call with interrupts disabled. */
+static RK_TCB *kTaskPriorityRecipient_(RK_TCB const *const taskPtr)
+{
+#if (RK_CONF_SYNCH_MESG == ON)
+    RK_CHANNEL const *const channelPtr = taskPtr->waitingChannelPtr;
+    if ((channelPtr != NULL) && (channelPtr->sender == taskPtr) &&
+        (channelPtr->state == RK_CHANNEL_QUEUED))
+    {
+        return (channelPtr->receiver);
+    }
+#endif
+#if (RK_CONF_MUTEX == ON)
+    RK_MUTEX const *const waitMtxPtr = taskPtr->waitingForMutexPtr;
+    if ((taskPtr->status == RK_BLOCKED) && (taskPtr->waitingQueuePtr != NULL) &&
+        (waitMtxPtr != NULL) && (waitMtxPtr->protocol == RK_PRIO_INHERITANCE))
+    {
+        return (waitMtxPtr->ownerPtr);
+    }
+#else
+    K_UNUSE(taskPtr);
+#endif
+    return (NULL);
+}
+
 VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const tcbPtr,
                                        RK_TCB *const actorPtr)
 {
     RK_TCB *currTcbPtr = tcbPtr;
-
+    RK_CR_AREA
     while (currTcbPtr != NULL)
     {
-        RK_BOOL const changed = kTaskUpdateEffectivePrioFrom_(currTcbPtr, actorPtr);
-        if (changed == RK_FALSE)
-        {
-            break;
-        }
-
-#if (RK_CONF_SYNCH_MESG == ON)
-        RK_CHANNEL *const channelPtr = currTcbPtr->waitingChannelPtr;
-        if ((channelPtr != NULL) && (channelPtr->sender == currTcbPtr) &&
-            (channelPtr->state == RK_CHANNEL_QUEUED))
-        {
-            currTcbPtr = channelPtr->receiver;
-            continue;
-        }
-#endif
-#if (RK_CONF_MUTEX == ON)
-        /*
-         * Propagate through inherited mutex wait chains as well. If this
-         * task's effective priority changed while it is blocked on an inherited
-         * mutex, the mutex owner may need to inherit the new value too.
-         */
-        if ((currTcbPtr->status != RK_BLOCKED) ||
-            (currTcbPtr->waitingForMutexPtr == NULL))
-        {
-            break;
-        }
-
-        RK_MUTEX *const waitMtxPtr = currTcbPtr->waitingForMutexPtr;
-        if ((waitMtxPtr->protocol != RK_PRIO_INHERITANCE) ||
-            (waitMtxPtr->ownerPtr == NULL))
-        {
-            break;
-        }
-
-        currTcbPtr = waitMtxPtr->ownerPtr;
-#else
-        break;
-#endif
+        RK_CR_ENTER
+        RK_BOOL const changed = kTaskUpdateEffectivePrioLocked_(currTcbPtr, actorPtr);
+        currTcbPtr = (changed == RK_TRUE) ? kTaskPriorityRecipient_(currTcbPtr) : NULL;
+        /* Restore the caller's interrupt state before visiting the next owner. */
+        RK_CR_EXIT
     }
 
     RK_ISB
@@ -776,6 +794,8 @@ VOID kYield(VOID)
 /******************************************************************************/
 /* TASK CONTROL BLOCK MANAGEMENT                                              */
 /******************************************************************************/
+/* Copy the task name into the TCB and terminate it within the fixed-size
+ * buffer. */
 static inline VOID kWriteTaskName_(RK_TCB *const tcbPtr, CHAR * const  name)
 {
     RK_MEMCPY(tcbPtr->taskName, name, RK_OBJ_MAX_NAME_LEN - 1);
@@ -786,6 +806,7 @@ static inline VOID kWriteTaskName_(RK_TCB *const tcbPtr, CHAR * const  name)
 
 static inline RK_ERR kTaskPoolInit_(ULONG const nTcbs);
 
+/* initialise the TCB pool on first use. */
 static inline RK_ERR kTaskPoolEnsureInit_(ULONG const nTcbs)
 {
     if (RK_gTaskPoolInit == RK_TRUE)
@@ -795,6 +816,7 @@ static inline RK_ERR kTaskPoolEnsureInit_(ULONG const nTcbs)
     return (kTaskPoolInit_(nTcbs));
 }
 
+/* Check the minimum stack size, even word count, and eight-byte alignment. */
 static inline RK_BOOL kTaskStackGeometryValid_(RK_STACK const *const stackBufPtr, ULONG const stackSize)
 {
     if (stackBufPtr == NULL)
@@ -810,6 +832,8 @@ static inline RK_BOOL kTaskStackGeometryValid_(RK_STACK const *const stackBufPtr
     return ((((ULONG)stackBufPtr & 0x7UL) == 0UL) ? RK_TRUE : RK_FALSE);
 }
 
+/* initialise the TCB partition for the requested number of tasks, including
+ * the system tasks. */
 static RK_ERR kTaskPoolInit_(ULONG const nTcbs)
 {
     RK_CR_AREA
@@ -840,7 +864,8 @@ static RK_ERR kTaskPoolInit_(ULONG const nTcbs)
     RK_CR_EXIT
     return (err);
 }
-/* initialises a task control block */
+/* Build the initial stack frame and initialise the task's control block and
+ * resource lists. */
 static RK_ERR kTaskInitTcb_(RK_TCB *const tcbPtr, RK_TID const tid,
                             RK_TASKENTRY const taskFunc, VOID *argsPtr,
                             RK_STACK *const stackBufPtr, ULONG const stackSize)
@@ -895,7 +920,8 @@ static RK_ERR kTaskInitTcb_(RK_TCB *const tcbPtr, RK_TID const tid,
 
     return (RK_ERR_SUCCESS);
 }
-/* grabs a task control block from the task memory pool */
+/* Allocate and initialise a TCB, register its handle, and ready it
+ * immediately when the scheduler is already running. */
 static RK_ERR
 kTaskCreateFromPool_(RK_TASK_HANDLE *taskHandlePtr, RK_TASKENTRY const taskFunc,
                      VOID *argsPtr, CHAR *const taskName,
@@ -950,6 +976,8 @@ kTaskCreateFromPool_(RK_TASK_HANDLE *taskHandlePtr, RK_TASKENTRY const taskFunc,
     return (RK_ERR_SUCCESS);
 }
 #if ((RK_CONF_DYNAMIC_TASK == ON) && (RK_CONF_ASYNCH_MESG == ON))
+/* Check whether any receive filter or queued message still refers to the
+ * task's identity. */
 static RK_BOOL kTaskReferencedByAsynchMesg_(RK_TCB const *taskPtr)
 {
     for (UINT i = 0U; i < RK_NTHREADS; i++)
@@ -988,7 +1016,7 @@ static RK_BOOL kTaskReferencedByAsynchMesg_(RK_TCB const *taskPtr)
 #endif
 
 #if (RK_CONF_DYNAMIC_TASK == ON)
-/* checks if a task can be terminated without affecting progress */
+/* Check for live references that would prevent safe task termination. */
 static RK_BOOL kTaskHasDependents_(RK_TCB const *taskPtr)
 {
     (VOID)taskPtr;
@@ -1522,11 +1550,13 @@ RK_PRIO kTaskGetPrio(RK_TASK_HANDLE taskHandle)
 /******************************************************************************/
 /* KERNEL INITIALISATION                                                      */
 /******************************************************************************/
+/* Reset the kernel's tick and wrap counters during startup. */
 static VOID kInitRunTime_(VOID)
 {
     RK_gRunTime.globalTick = 0UL;
     RK_gRunTime.nWraps = 0UL;
 }
+/* initialise the scheduler's ready queues and reset their bitmap. */
 static RK_ERR kInitQueues_(VOID)
 {
     RK_gReadyBitmask = 0U;
@@ -1626,6 +1656,8 @@ VOID kInit(VOID)
 /******************************************************************************/
 /* TASK SWITCHING LOGIC                                                       */
 /******************************************************************************/
+/* Get the highest ready priority from the bitmap, falling back to idle when
+ * it is empty. */
 static inline RK_PRIO kCalcNextTaskPrio_(VOID)
 {
 
@@ -1644,6 +1676,19 @@ VOID kSwtch(VOID)
     RK_TCB *currRK_gRunPtr = RK_gRunPtr;
     RK_TCB *nextRK_gRunPtr = NULL;
 
+    /* A blocking PostProc callback can itself depend on task timeouts. */
+    if ((kTimeoutsDue() == RK_TRUE) && (kPostProcCanDrainTimeouts() == RK_FALSE))
+    {
+        RK_EN_IRQ
+        kProcessExpiredTimeouts();
+        RK_DIS_IRQ
+        if ((RK_gRunPtr->status == RK_RUNNING) &&
+            (kTickDispatchDecision_(RK_TRUE) == 0U))
+        {
+            return;
+        }
+    }
+
     if (RK_gRunPtr->status == RK_RUNNING)
     {
         kPreemptRunningTask_();
@@ -1660,13 +1705,28 @@ VOID kSwtch(VOID)
     RK_gRunPtr = nextRK_gRunPtr;
     RK_gSchLock = RK_gRunPtr->schLock;
 }
+/* Return the interrupted task to the head of its priority queue, behind a
+ * pending PostProc at the same priority. */
 static inline VOID kPreemptRunningTask_(VOID)
 {
-    kTCBQJam(&RK_gReadyQueue[RK_gRunPtr->priority], RK_gRunPtr);
+    RK_TCBQ *const queue = &RK_gReadyQueue[RK_gRunPtr->priority];
+    if ((RK_gRunPtr->priority == RK_POSTPROC_SYSTASK_PRIO) && (queue->size != 0UL) &&
+        (kTCBQPeek(queue) == RK_gPostProcTaskHandle))
+    {
+        /* PostProc is ahead of user tasks at its own priority. */
+        kListInsertAfter(queue, &RK_gPostProcTaskHandle->tcbNode,
+                         &RK_gRunPtr->tcbNode);
+    }
+    else
+    {
+        kTCBQJam(queue, RK_gRunPtr);
+    }
     RK_COMPILER_BARRIER
     RK_gRunPtr->status = RK_READY;
 }
 
+/* Rotate the running task when an equal- or higher-priority task can run,
+ * respecting the scheduler lock. */
 static inline VOID kYieldRunningTask_(VOID)
 {
     if (kCalcNextTaskPrio_() <= RK_gRunPtr->priority)
@@ -1684,6 +1744,8 @@ static inline VOID kYieldRunningTask_(VOID)
     }
 }
 
+/* Compare the ready head with the running task, giving PostProc precedence
+ * at its own priority. */
 static inline RK_BOOL kReadyTaskPreemptsRunning_(VOID)
 {
     RK_PRIO const readyPrio = kCalcNextTaskPrio_();
@@ -1698,12 +1760,9 @@ static inline RK_BOOL kReadyTaskPreemptsRunning_(VOID)
         return (RK_FALSE);
     }
 
-    /*
-     * PostProc is queued at the head of priority 0 and is effectively above
-     * user priority 0. Other equal-priority tasks only run when the current
-     * task yields or blocks.
-     */
-    if ((readyPrio == 0U) && (RK_gRunPtr->tid != RK_POSTPROC_TASK_ID))
+    /* PostProc precedes user tasks at its own priority. */
+    if ((readyPrio == RK_POSTPROC_SYSTASK_PRIO) &&
+        (RK_gRunPtr->tid != RK_POSTPROC_TASK_ID))
     {
         RK_TCB const *const readyHead = kTCBQPeek(&RK_gReadyQueue[readyPrio]);
         if ((readyHead != NULL) && (readyHead->tid == RK_POSTPROC_TASK_ID))
@@ -1777,7 +1836,8 @@ volatile RK_TIMEOUT_NODE *RK_gTimerListHeadPtr = NULL;
 
 UINT kTickHandler(VOID)
 {
-    RK_BOOL tickMadeTaskReady = RK_FALSE;
+    RK_TASK_EVENT postProcFlags = 0U;
+    RK_BOOL deferToPendSV = RK_FALSE;
     RK_CR_AREA
     RK_CR_ENTER
     RK_gRunTime.globalTick += 1UL;
@@ -1787,23 +1847,22 @@ UINT kTickHandler(VOID)
         RK_gRunTime.nWraps += 1UL;
     }
     kTraceTick();
-    RK_CR_EXIT
-    /* handle time out and sleeping list */
-    /* the list is not empty, decrement only the head  */
-    if (RK_gTimeOutListHeadPtr != NULL)
+
+    if ((RK_gTimeOutListHeadPtr != NULL) && (kHandleTimeoutList() == RK_TRUE))
     {
-        RK_CR_ENTER
-
-        tickMadeTaskReady = (RK_BOOL)kHandleTimeoutList();
-
-        RK_CR_EXIT
+        if (kPostProcCanDrainTimeouts() == RK_TRUE)
+        {
+            postProcFlags |= RK_POSTPROC_TIMEOUT_SIG;
+        }
+        else
+        {
+            deferToPendSV = RK_TRUE;
+        }
     }
 
 #if (RK_CONF_CALLOUT_TIMER == ON)
     if (RK_gTimerListHeadPtr != NULL)
     {
-        RK_CR_ENTER
-
         if (RK_gTimerListHeadPtr->dtick > 0UL)
         {
             --RK_gTimerListHeadPtr->dtick;
@@ -1811,12 +1870,14 @@ UINT kTickHandler(VOID)
 
         if (RK_gTimerListHeadPtr->dtick == 0UL)
         {
-            kEventSetNoSwtch(RK_gPostProcTaskHandle, RK_POSTPROC_TIMER_SIG);
-            tickMadeTaskReady = RK_TRUE;
+            postProcFlags |= RK_POSTPROC_TIMER_SIG;
         }
-
-        RK_CR_EXIT
     }
 #endif
-    return (kTickDispatchDecision_(tickMadeTaskReady));
+    if (postProcFlags != 0U)
+    {
+        kPostProcSignalFromTick(postProcFlags);
+    }
+    RK_CR_EXIT
+    return (deferToPendSV ? 1U : kTickDispatchDecision_(postProcFlags != 0U));
 }

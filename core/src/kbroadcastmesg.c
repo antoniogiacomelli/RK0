@@ -1,5 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Independent copied broadcast cohorts; no queue or ring-buffer dependency. */
+
+/**
+ * @details broadcast message is a blocking 1:N mailbox,
+ *          one task sends the same message to N messages
+ *          it has the option to block until all requested
+ *          receivers are pending or to return.
+ *          besides, entering accessing the mailbox
+ *          might be under control of a ceiling protoocol.
+ */
+
 #define RK_SOURCE_CODE
 #include <kbroadcastmesg.h>
 #include <kapi.h>
@@ -8,11 +18,23 @@
 #include <ksystasks.h>
 
 #if (RK_CONF_BROADCAST_MESG == ON)
-#define BROADCAST_WAIT_RECV ((UINT)0xB001)
-#define BROADCAST_DELIVER ((UINT)0xB002)
-#define BROADCAST_WAIT_SEND ((UINT)0xB101)
+
+#ifndef RK_BROADCAST_WAIT_RECV
+#define RK_BROADCAST_WAIT_RECV ((UINT)0xB001)
+#endif
+
+
+#ifndef RK_BROADCAST_DELIVER
+#define RK_BROADCAST_DELIVER ((UINT)0xB002)
+#endif
+
+#ifndef RK_BROADCAST_WAIT_SEND
+#define RK_BROADCAST_WAIT_SEND ((UINT)0xB101)
+#endif
 
 /** private funcs */
+/* Report a broadcast API validation fault when enabled and return the
+ * original error code. */
 static RK_ERR kBroadcastMesgResult_(RK_ERR const err)
 {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -35,6 +57,7 @@ static RK_ERR kBroadcastMesgResult_(RK_ERR const err)
     return (err);
 }
 
+/* Validate that the handle refers to an initialised broadcast object. */
 static RK_ERR kBroadcastMesgCheck_(RK_BROADCAST_MESG const *const kobj)
 {
     if (kobj == NULL)
@@ -108,6 +131,8 @@ static VOID kBroadcastMesgRetain_(RK_BROADCAST_MESG *const kobj)
     }
 }
 
+/* Release the running task's reference to the broadcast object after the
+ * wait has completed. */
 static VOID kBroadcastMesgRelease_(RK_BROADCAST_MESG *const kobj)
 {
     if (RK_gRunPtr->broadcastWaitingPtr == kobj)
@@ -118,6 +143,8 @@ static VOID kBroadcastMesgRelease_(RK_BROADCAST_MESG *const kobj)
     RK_gRunPtr->broadcastMinReceivers = 0U;
 }
 
+/* Enqueue a receiver as ready and track the highest-priority receiver for
+ * dispatch after fanout. */
 static VOID kBroadcastMesgReadyTop_(RK_TCB **const chosenTCBPtr,
                                     RK_TCB *const taskPtr)
 {
@@ -134,6 +161,8 @@ static VOID kBroadcastMesgReadyTop_(RK_TCB **const chosenTCBPtr,
     }
 }
 
+/* Disarm a receiver's or sender's blocking deadline when the broadcast
+ * satisfies the wait. */
 static VOID kBroadcastMesgClearTimeout_(RK_TCB *const taskPtr)
 {
     if (taskPtr == NULL)
@@ -148,6 +177,7 @@ static VOID kBroadcastMesgClearTimeout_(RK_TCB *const taskPtr)
     }
 }
 
+/* Count receivers whose pending waits can still accept a new broadcast. */
 static ULONG kBroadcastMesgCountWaiters_(RK_BROADCAST_MESG const *const kobj)
 {
     ULONG nWaiters = 0UL;
@@ -162,7 +192,8 @@ static ULONG kBroadcastMesgCountWaiters_(RK_BROADCAST_MESG const *const kobj)
     while (nodePtr != &kobj->waitingReceivers.listDummy)
     {
         RK_TCB const *taskPtr = K_GET_TCB_ADDR(nodePtr);
-        if (taskPtr->timeoutNode.waitInfo == BROADCAST_WAIT_RECV)
+        if ((taskPtr->timeoutNode.waitInfo == RK_BROADCAST_WAIT_RECV) &&
+            (kTimeoutNodeExpired(&taskPtr->timeoutNode) == RK_FALSE))
         {
             nWaiters++;
         }
@@ -172,6 +203,8 @@ static ULONG kBroadcastMesgCountWaiters_(RK_BROADCAST_MESG const *const kobj)
     return (nWaiters);
 }
 
+/* Wake one eligible sender once the active broadcast is drained and enough
+ * receivers are waiting. */
 static VOID kBroadcastMesgWakeSender_(RK_BROADCAST_MESG *const kobj)
 {
     if (kobj->activeReceivers != 0UL)
@@ -181,7 +214,8 @@ static VOID kBroadcastMesgWakeSender_(RK_BROADCAST_MESG *const kobj)
     while (node != &kobj->waitingSenders.listDummy)
     {
         RK_TCB *const task = K_GET_TCB_ADDR(node);
-        if (waiting >= (ULONG)task->broadcastMinReceivers)
+        if ((waiting >= (ULONG)task->broadcastMinReceivers) &&
+            (kTimeoutNodeExpired(&task->timeoutNode) == RK_FALSE))
         {
             if (kWaitQRemove(&kobj->waitingSenders, task) == RK_ERR_SUCCESS)
             {
@@ -196,6 +230,8 @@ static VOID kBroadcastMesgWakeSender_(RK_BROADCAST_MESG *const kobj)
     }
 }
 
+/* Reserve the next eligible receivers for this broadcast and disarm their
+ * deadlines before fanout. */
 static UINT kBroadcastMesgPrepare_(RK_BROADCAST_MESG *const kobj,
                                                  UINT const nTasks)
 {
@@ -207,11 +243,12 @@ static UINT kBroadcastMesgPrepare_(RK_BROADCAST_MESG *const kobj,
         RK_NODE *const nextPtr = nodePtr->nextPtr;
         RK_TCB *const recvTaskPtr = K_GET_TCB_ADDR(nodePtr);
 
-        if (recvTaskPtr->timeoutNode.waitInfo == BROADCAST_WAIT_RECV)
+        if ((recvTaskPtr->timeoutNode.waitInfo == RK_BROADCAST_WAIT_RECV) &&
+            (kTimeoutNodeExpired(&recvTaskPtr->timeoutNode) == RK_FALSE))
         {
             kBroadcastMesgClearTimeout_(recvTaskPtr);
             recvTaskPtr->timeoutNode.waitInfo =
-                BROADCAST_DELIVER;
+                RK_BROADCAST_DELIVER;
             marked++;
         }
         nodePtr = nextPtr;
@@ -221,6 +258,8 @@ static UINT kBroadcastMesgPrepare_(RK_BROADCAST_MESG *const kobj,
 }
 
 
+/* Join the running task to a ceiling-enabled broadcast and apply its
+ * ceiling. */
  static RK_ERR kBroadcastMesgJoinCurrent_(RK_BROADCAST_MESG *const kobj)
 {
     /* no ceiling there is no membership to establish. keep any
@@ -238,6 +277,8 @@ static UINT kBroadcastMesgPrepare_(RK_BROADCAST_MESG *const kobj,
     kTaskUpdateEffectivePrioChain(RK_gRunPtr);
     return (RK_ERR_SUCCESS);
 }
+/* Remove the running task from its broadcast cohort and recompute its
+ * effective priority. */
 static RK_ERR kBroadcastMesgLeaveCurrent_(RK_BROADCAST_MESG *const kobj)
 {
     /* match join's no-op before checking membership: leaving a ceiling-disabled
@@ -282,7 +323,7 @@ RK_ERR kBroadcastMesgWake(RK_BROADCAST_MESG *const kobj, UINT const nTasks)
         while (nodePtr != &kobj->waitingReceivers.listDummy)
         {
             RK_TCB const *const taskPtr = K_GET_TCB_ADDR(nodePtr);
-            if (taskPtr->timeoutNode.waitInfo == BROADCAST_DELIVER)
+            if (taskPtr->timeoutNode.waitInfo == RK_BROADCAST_DELIVER)
                 break;
             nodePtr = nodePtr->nextPtr;
         }
@@ -324,6 +365,8 @@ RK_ERR kBroadcastMesgWake(RK_BROADCAST_MESG *const kobj, UINT const nTasks)
     return (RK_ERR_SUCCESS);
 }
 
+/* Reserve any deferred fanout job, then copy the frame and commit it to the
+ * selected receivers under the caller's critical section. */
 static RK_ERR kBroadcastMesgCommit_(RK_BROADCAST_MESG *const kobj,
                                       VOID const *const sendPtr, UINT const count,
                                       UINT *const nRecvPtr, RK_BOOL const defer)
@@ -345,6 +388,8 @@ static RK_ERR kBroadcastMesgCommit_(RK_BROADCAST_MESG *const kobj,
     return (RK_ERR_SUCCESS);
 }
 /** pvt end */
+
+/** public interface */
 
 RK_ERR kBroadcastMesgSend(RK_BROADCAST_MESG *const kobj,
                           VOID const *const sendPtr, UINT *const nRecvPtr)
@@ -418,7 +463,7 @@ RK_ERR kBroadcastMesgSendWaitN(RK_BROADCAST_MESG *const kobj,
             }
         }
         RK_gRunPtr->status = RK_SENDING;
-        RK_gRunPtr->timeoutNode.waitInfo = BROADCAST_WAIT_SEND;
+        RK_gRunPtr->timeoutNode.waitInfo = RK_BROADCAST_WAIT_SEND;
         RK_gRunPtr->broadcastMinReceivers = minReceivers;
         err = kWaitQEnqByPrio(&kobj->waitingSenders, RK_gRunPtr);
         if (err != RK_ERR_SUCCESS)
@@ -510,7 +555,7 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
         return (kBroadcastMesgResult_(err));
     }
     kBroadcastMesgRetain_(kobj);
-    while (RK_gRunPtr->timeoutNode.waitInfo != BROADCAST_DELIVER)
+    while (RK_gRunPtr->timeoutNode.waitInfo != RK_BROADCAST_DELIVER)
     {
         if (timeout != RK_WAIT_FOREVER)
         {
@@ -523,7 +568,7 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
             }
         }
         RK_gRunPtr->status = RK_RECEIVING;
-        RK_gRunPtr->timeoutNode.waitInfo = BROADCAST_WAIT_RECV;
+        RK_gRunPtr->timeoutNode.waitInfo = RK_BROADCAST_WAIT_RECV;
         err = kWaitQEnqByPrio(&kobj->waitingReceivers, RK_gRunPtr);
         if (err != RK_ERR_SUCCESS)
         {

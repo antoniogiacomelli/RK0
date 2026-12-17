@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -20,9 +19,15 @@
 #include <ksch.h>
 #include <ktrace.h>
 
+
+/**
+* @note when err checking is enabled the memory allocator will not honour
+*          o(1)
+*/
+
 #if (RK_CONF_ERR_CHECK == ON)
 
-/* double free? */
+/* Search the partition's free list to detect a repeated free. */
 RK_FORCE_INLINE
 static inline RK_BOOL kMemPartitionFreeListContains_(RK_MEM_PARTITION const *const kobj,
                                               VOID const *const blockPtr)
@@ -44,6 +49,7 @@ static inline RK_BOOL kMemPartitionFreeListContains_(RK_MEM_PARTITION const *con
 }
 #endif
 
+/* Check that a pointer lies on a block boundary within the partition. */
 RK_FORCE_INLINE
 static inline RK_BOOL kMemPartitionBlockValid_(
     RK_MEM_PARTITION const *const kobj,
@@ -92,7 +98,7 @@ RK_ERR kMemPartitionInit(RK_MEM_PARTITION *const kobj, VOID *memPoolPtr,
 
     if ((blkSize == 0UL) || (numBlocks == 0UL) ||
         (blkSize > (RK_ULONG_MAX - (RK_WORD_SIZE - 1UL))) ||
-        (((ULONG)memPoolPtr & (RK_WORD_SIZE - 1UL)) != 0UL))
+        !RK_IS_WORD_ALIGNED((UINTPTR)memPoolPtr))
     {
 #if (RK_CONF_ERR_CHECK == ON)
         K_ERR_HANDLER(RK_FAULT_INVALID_PARAM);

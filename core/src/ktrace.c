@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -189,6 +188,8 @@ VOID RK_FUNC_WEAK kTraceUartWriteReply(CHAR const *bufPtr, UINT len)
 
 static VOID kTracePrintf_(CHAR const *format, ...) __attribute__((format(printf, 1, 2)));
 
+/* Print to standard output or format a bounded reply for the framed trace
+ * output hook. */
 static VOID kTracePrintf_(CHAR const *format, ...)
 {
     va_list args;
@@ -219,6 +220,7 @@ VOID kTraceInputSignalFromISR(VOID)
     }
 }
 
+/* Copy a name into the fixed-size trace field and ensure it is terminated. */
 static VOID kTraceNameCopy_(CHAR *const dstPtr, CHAR const *srcPtr)
 {
     UINT i = 0U;
@@ -245,6 +247,7 @@ static VOID kTraceNameCopy_(CHAR *const dstPtr, CHAR const *srcPtr)
 }
 
 #if (RK_CONF_MRM == ON)
+/* Copy a name while reserving room for a suffix and the terminating null. */
 static VOID kTraceNameWithSuffix_(CHAR *const dstPtr, CHAR const *srcPtr,
                                   CHAR const suffix)
 {
@@ -267,6 +270,8 @@ static VOID kTraceNameWithSuffix_(CHAR *const dstPtr, CHAR const *srcPtr,
 
 #if ((RK_TRACE_HAS_MESG_OBJECTS == ON) || (RK_CONF_SEMAPHORE == ON) || \
      (RK_CONF_MUTEX == ON))
+/* Copy the owner's task name or use the console placeholder for an unowned
+ * object. */
 static VOID kTraceOwnerNameCopy_(CHAR *const dstPtr,
                                  RK_TCB const *const ownerPtr)
 {
@@ -279,6 +284,7 @@ static VOID kTraceOwnerNameCopy_(CHAR *const dstPtr,
 }
 #endif
 
+/* Locate the writable name field for a supported kernel object type. */
 static CHAR *kTraceObjNameBuf_(VOID *const objPtr, RK_OBJ_ID const objID)
 {
     if (objPtr == NULL)
@@ -335,6 +341,7 @@ static CHAR *kTraceObjNameBuf_(VOID *const objPtr, RK_OBJ_ID const objID)
     }
 }
 
+/* Read the object identifier shared by the supported kernel object layouts. */
 static RK_OBJ_ID kTraceObjectId_(VOID const *const objPtr)
 {
     if (objPtr == NULL)
@@ -345,6 +352,7 @@ static RK_OBJ_ID kTraceObjectId_(VOID const *const objPtr)
     return (((RK_TRACE_NAMED_OBJECT const *)objPtr)->objID);
 }
 
+/* Map a task status to its short console label. */
 static const CHAR *kTraceStatusName_(RK_TASK_STATUS const status)
 {
     switch (status)
@@ -386,6 +394,7 @@ static const CHAR *kTraceStatusName_(RK_TASK_STATUS const status)
     }
 }
 
+/* Map an event wait mode to its console label. */
 static const CHAR *kTraceEventOptName_(RK_OPTION const opt)
 {
     switch (opt)
@@ -399,6 +408,7 @@ static const CHAR *kTraceEventOptName_(RK_OPTION const opt)
     }
 }
 
+/* Map a kernel object identifier to its short type label. */
 static const CHAR *kTraceObjName_(RK_OBJ_ID const objID)
 {
     switch (objID)
@@ -450,6 +460,7 @@ static const CHAR *kTraceObjName_(RK_OBJ_ID const objID)
     }
 }
 
+/* Map a recorded trace operation to its console mnemonic. */
 static const CHAR *kTraceOpName_(RK_TRACE_OP const op)
 {
     switch (op)
@@ -535,6 +546,8 @@ static const CHAR *kTraceOpName_(RK_TRACE_OP const op)
     }
 }
 
+/* Scan past the stack guard and paint pattern to find the first word
+ * touched by the task. */
 static RK_STACK kTraceStackFirstUsedIndex_(RK_TCB const *const taskPtr)
 {
     if ((taskPtr == NULL) || (taskPtr->stackBufPtr == NULL))
@@ -552,6 +565,8 @@ static RK_STACK kTraceStackFirstUsedIndex_(RK_TCB const *const taskPtr)
     return (taskPtr->stackSize);
 }
 
+/* Convert the first used stack index to a free-word count, excluding the
+ * guard. */
 static RK_STACK kTraceStackFreeFromIndex_(RK_STACK const firstUsedIndex)
 {
     if (firstUsedIndex == 0U)
@@ -561,6 +576,8 @@ static RK_STACK kTraceStackFreeFromIndex_(RK_STACK const firstUsedIndex)
     return (firstUsedIndex - 1U);
 }
 
+/* Return the address of a stack word if the index is within the task's
+ * stack. */
 static VOID const *kTraceStackWordPtr_(
     RK_TCB const *const taskPtr,
     RK_STACK const wordIndex)
@@ -573,6 +590,7 @@ static VOID const *kTraceStackWordPtr_(
     return ((VOID const *)&taskPtr->stackBufPtr[wordIndex]);
 }
 
+/* Return the address of the last word in a task's stack. */
 static VOID const *kTraceStackLastPtr_(RK_TCB const *const taskPtr)
 {
     if ((taskPtr == NULL) || (taskPtr->stackSize == 0U))
@@ -582,6 +600,7 @@ static VOID const *kTraceStackLastPtr_(RK_TCB const *const taskPtr)
     return (kTraceStackWordPtr_(taskPtr, taskPtr->stackSize - 1U));
 }
 
+/* Find the registered trace slot for an object by address. */
 static RK_TRACE_OBJECT_SLOT *kTraceFindSlot_(VOID const *const objPtr)
 {
     if (objPtr == NULL)
@@ -599,6 +618,8 @@ static RK_TRACE_OBJECT_SLOT *kTraceFindSlot_(VOID const *const objPtr)
     return (NULL);
 }
 
+/* Append an object event to its history ring and report whether an
+ * overwritten record was queued for persistence. */
 static RK_BOOL kTraceRecordSlot_(RK_TRACE_OBJECT_SLOT *const slotPtr,
                                  RK_TRACE_OP const op,
                                  RK_ERR const result, ULONG const value)
@@ -642,6 +663,8 @@ static RK_BOOL kTraceRecordSlot_(RK_TRACE_OBJECT_SLOT *const slotPtr,
 }
 
 #if (RK_CONF_CALLOUT_TIMER == ON)
+/* Sum the callout's delta and those of its predecessors to get the
+ * remaining ticks. */
 static RK_TICK kTraceTimerRemaining_(RK_TIMER const *const timerPtr)
 {
     RK_TICK remaining = 0UL;
@@ -1171,6 +1194,7 @@ UINT kTraceTaskPrioSnapshot(RK_TASK_HANDLE const taskHandle,
 #endif
 }
 
+/* Test whether two null-terminated console strings match exactly. */
 static RK_BOOL kTraceStrEq_(CHAR const *aPtr, CHAR const *bPtr)
 {
     while ((*aPtr != '\0') && (*bPtr != '\0') && (*aPtr == *bPtr))
@@ -1181,6 +1205,7 @@ static RK_BOOL kTraceStrEq_(CHAR const *aPtr, CHAR const *bPtr)
     return ((*aPtr == '\0') && (*bPtr == '\0')) ? RK_TRUE : RK_FALSE;
 }
 
+/* Check whether a console string begins with the requested command prefix. */
 static RK_BOOL kTraceStrStarts_(CHAR const *strPtr, CHAR const *prefixPtr)
 {
     while (*prefixPtr != '\0')
@@ -1195,6 +1220,7 @@ static RK_BOOL kTraceStrStarts_(CHAR const *strPtr, CHAR const *prefixPtr)
     return (RK_TRUE);
 }
 
+/* Skip leading spaces while preserving a null input. */
 static CHAR const *kTraceSkipSpaces_(CHAR const *strPtr)
 {
     while ((strPtr != NULL) && (*strPtr == ' '))
@@ -1205,6 +1231,7 @@ static CHAR const *kTraceSkipSpaces_(CHAR const *strPtr)
 }
 
 #if (RK_CONF_TRACE_TASK_PRIO_HISTORY == ON)
+/* Parse a decimal task identifier and reject values outside the task table. */
 static RK_BOOL kTraceParsePid_(CHAR const *strPtr, RK_TID *const tidPtr)
 {
     UINT value = 0U;
@@ -1232,6 +1259,7 @@ static RK_BOOL kTraceParsePid_(CHAR const *strPtr, RK_TID *const tidPtr)
     return (RK_TRUE);
 }
 
+/* Find an initialised task by decimal identifier or exact name. */
 static RK_TCB const *kTraceFindTaskByNameOrPid_(CHAR const *const namePtr)
 {
     RK_TID tid = 0U;
@@ -1268,6 +1296,7 @@ static RK_TCB const *kTraceFindTaskByNameOrPid_(CHAR const *const namePtr)
 }
 #endif
 
+/* Resolve a trace actor's PID to a task name or the console placeholder. */
 static CHAR const *kTraceActorName_(RK_TID const tid)
 {
     if ((tid < RK_NTHREADS) && (RK_gTcbs[tid].init == RK_TRUE))
@@ -1277,6 +1306,7 @@ static CHAR const *kTraceActorName_(RK_TID const tid)
     return ("-");
 }
 
+/* Choose an object's registered name, falling back to its type label. */
 static CHAR const *kTraceSlotObjName_(RK_TRACE_OBJECT_SLOT const *const slotPtr)
 {
     CHAR *namePtr = NULL;
@@ -1294,6 +1324,8 @@ static CHAR const *kTraceSlotObjName_(RK_TRACE_OBJECT_SLOT const *const slotPtr)
     return (namePtr);
 }
 
+/* Queue an evicted record for persistence and attach its sequence number
+ * and accumulated drop count. */
 static RK_BOOL kTraceOverflowEnqueue_(
     RK_TRACE_OVERFLOW_INFO const *const infoPtr)
 {
@@ -1327,6 +1359,8 @@ static RK_BOOL kTraceOverflowEnqueue_(
 #endif
 }
 
+/* Copy an evicted object event and its identity fields into the overflow
+ * backlog. */
 static RK_BOOL kTraceOverflowEnqueueObject_(
     RK_TRACE_OBJECT_SLOT const *const slotPtr,
     RK_TRACE_RECORD_INFO const *const recordPtr)
@@ -1365,6 +1399,8 @@ static RK_BOOL kTraceOverflowEnqueueObject_(
 }
 
 #if (RK_CONF_TRACE_TASK_PRIO_HISTORY == ON)
+/* Copy an evicted task priority record and its task identity into the
+ * overflow backlog. */
 static RK_BOOL kTraceOverflowEnqueueTaskPrio_(
     RK_TCB const *const taskPtr,
     RK_TRACE_PRIO_RECORD_INFO const *const recordPtr)
@@ -1403,6 +1439,8 @@ static RK_BOOL kTraceOverflowEnqueueTaskPrio_(
 }
 #endif
 
+/* Copy an evicted task overrun record and its task identity into the
+ * overflow backlog. */
 static RK_BOOL kTraceOverflowEnqueueTaskOverrun_(
     RK_TCB const *const taskPtr,
     RK_TRACE_OVERRUN_RECORD_INFO const *const recordPtr)
@@ -1438,6 +1476,7 @@ static RK_BOOL kTraceOverflowEnqueueTaskOverrun_(
     return (kTraceOverflowEnqueue_(&info));
 }
 
+/* Wake the trace task to drain newly queued overflow records. */
 static VOID kTraceOverflowSignal_(VOID)
 {
     if (traceTaskHandle != NULL)
@@ -1446,6 +1485,8 @@ static VOID kTraceOverflowSignal_(VOID)
     }
 }
 
+/* Remove the oldest overflow record while protecting the backlog shared
+ * with producers. */
 static RK_BOOL kTraceOverflowDequeue_(RK_TRACE_OVERFLOW_INFO *const infoPtr)
 {
 #if (RK_CONF_TRACE_OVERFLOW_BACKLOG > 0U)
@@ -1474,6 +1515,7 @@ static RK_BOOL kTraceOverflowDequeue_(RK_TRACE_OVERFLOW_INFO *const infoPtr)
 #endif
 }
 
+/* Persist queued overflow records from task context. */
 static VOID kTraceOverflowDrain_(VOID)
 {
     RK_TRACE_OVERFLOW_INFO info;
@@ -1486,6 +1528,7 @@ static VOID kTraceOverflowDrain_(VOID)
 
 #if ((RK_CONF_TRACE_FRAME_STDOUT == ON) ||                                  \
      (RK_CONF_TRACE_FRAME_BUFFER_DEPTH > 0U))
+/* Append a byte to the trace frame and return the next offset. */
 static UINT kTraceFramePutU8_(BYTE *const bufPtr, UINT const offset,
                               BYTE const value)
 {
@@ -1493,6 +1536,7 @@ static UINT kTraceFramePutU8_(BYTE *const bufPtr, UINT const offset,
     return (offset + 1U);
 }
 
+/* Append a 16-bit value in little-endian order and return the next offset. */
 static UINT kTraceFramePutU16_(BYTE *const bufPtr, UINT const offset,
                                UINT const value)
 {
@@ -1501,6 +1545,7 @@ static UINT kTraceFramePutU16_(BYTE *const bufPtr, UINT const offset,
     return (offset + 2U);
 }
 
+/* Append a 32-bit value in little-endian order and return the next offset. */
 static UINT kTraceFramePutU32_(BYTE *const bufPtr, UINT const offset,
                                ULONG const value)
 {
@@ -1511,6 +1556,7 @@ static UINT kTraceFramePutU32_(BYTE *const bufPtr, UINT const offset,
     return (offset + 4U);
 }
 
+/* Append the fixed-width name field to a trace frame. */
 static UINT kTraceFramePutName_(BYTE *const bufPtr, UINT offset,
                                 CHAR const *const namePtr)
 {
@@ -1521,12 +1567,14 @@ static UINT kTraceFramePutName_(BYTE *const bufPtr, UINT offset,
     return (offset);
 }
 
+/* Resolve the actor's PID and append its name field to the frame. */
 static UINT kTraceFramePutActorName_(BYTE *const bufPtr, UINT const offset,
                                      RK_TID const tid)
 {
     return (kTraceFramePutName_(bufPtr, offset, kTraceActorName_(tid)));
 }
 
+/* Calculate the frame's 16-bit additive checksum. */
 static UINT kTraceFrameChecksum_(BYTE const *const bufPtr, UINT const len)
 {
     UINT sum = 0U;
@@ -1538,6 +1586,7 @@ static UINT kTraceFrameChecksum_(BYTE const *const bufPtr, UINT const len)
     return (sum);
 }
 
+/* Print an encoded frame as a hexadecimal console record. */
 static VOID kTraceFrameLinePrint_(BYTE const *const bufPtr, UINT const len)
 {
     kTracePrintf_("\r\nKTRACE_FRAME ");
@@ -1548,6 +1597,8 @@ static VOID kTraceFrameLinePrint_(BYTE const *const bufPtr, UINT const len)
     kTracePrintf_("\r\n");
 }
 
+/* Encode an overflow record with the frame header, type-specific payload,
+ * length, and checksum. */
 static RK_BOOL kTraceOverflowFrameBuild_(
     RK_TRACE_OVERFLOW_INFO const *const infoPtr, BYTE *const framePtr,
     UINT *const lenPtr)
@@ -1630,6 +1681,7 @@ static RK_BOOL kTraceOverflowFrameBuild_(
 }
 
 #if (RK_CONF_TRACE_FRAME_BUFFER_DEPTH > 0U)
+/* Keep a frame in the capture ring and count any overwritten frame. */
 static VOID kTraceFrameBufferStore_(BYTE const *const framePtr, UINT const len)
 {
     if ((framePtr == NULL) || (len == 0U) || (len > RK_TRACE_FRAME_MAX_LEN))
@@ -1655,6 +1707,7 @@ static VOID kTraceFrameBufferStore_(BYTE const *const framePtr, UINT const len)
         (traceFrameHead + 1U) % RK_CONF_TRACE_FRAME_BUFFER_DEPTH;
 }
 
+/* Print captured frames in order and optionally reset the capture ring. */
 static VOID kTraceFrameBufferPrint_(RK_BOOL const clear)
 {
     UINT start = 0U;
@@ -1710,6 +1763,8 @@ VOID RK_FUNC_WEAK kTraceOverflowPersist(
 #endif
 }
 
+/* Find the registered object whose display name matches the requested
+ * selector. */
 static RK_TRACE_OBJECT_SLOT *kTraceFindSlotByName_(CHAR const *const namePtr)
 {
     if ((namePtr == NULL) || (namePtr[0] == '\0'))
@@ -1729,6 +1784,8 @@ static RK_TRACE_OBJECT_SLOT *kTraceFindSlotByName_(CHAR const *const namePtr)
 }
 
 #if (RK_TRACE_HAS_MESG_OBJECTS == ON)
+/* Snapshot the owner, buffer usage, and waiter counts for a registered
+ * message object. */
 static RK_BOOL kTraceMesgInfoFromSlot_(
     RK_TRACE_OBJECT_SLOT const *const slotPtr,
     RK_TRACE_OBJECT_INFO *const outPtr)
@@ -1832,6 +1889,8 @@ static RK_BOOL kTraceMesgInfoFromSlot_(
 #endif
 
 #if ((RK_CONF_SEMAPHORE == ON) || (RK_CONF_MUTEX == ON))
+/* Snapshot the owner, availability, protocol, and waiters of a semaphore or
+ * mutex. */
 static RK_BOOL kTraceSyncInfoFromSlot_(
     RK_TRACE_OBJECT_SLOT const *const slotPtr,
     RK_TRACE_SYNC_INFO *const outPtr)
@@ -1888,6 +1947,7 @@ static RK_BOOL kTraceSyncInfoFromSlot_(
 #endif
 
 #if (RK_CONF_CALLOUT_TIMER == ON)
+/* Snapshot the callout's configuration, active state, and remaining delay. */
 static RK_BOOL kTraceTimerInfoFromSlot_(
     RK_TRACE_OBJECT_SLOT const *const slotPtr,
     RK_TRACE_TIMER_INFO *const outPtr)
@@ -1918,6 +1978,8 @@ static RK_BOOL kTraceTimerInfoFromSlot_(
 #endif
 
 #if (RK_TRACE_HAS_IPC == ON)
+/* Check that a task is initialised and its identifier is within the task
+ * table. */
 static RK_BOOL kTraceTaskIsValid_(RK_TCB const *const taskPtr)
 {
     return (((taskPtr != NULL) && (taskPtr->init == RK_TRUE) &&
@@ -1926,6 +1988,7 @@ static RK_BOOL kTraceTaskIsValid_(RK_TCB const *const taskPtr)
                 : RK_FALSE);
 }
 
+/* Set default values and placeholders for an IPC report row. */
 static VOID kTraceIpcRowInit_(RK_TRACE_IPC_ROW *const rowPtr)
 {
     if (rowPtr == NULL)
@@ -1954,6 +2017,7 @@ static VOID kTraceIpcRowInit_(RK_TRACE_IPC_ROW *const rowPtr)
     rowPtr->active = 0U;
 }
 
+/* Copy the task's identity, status, and priorities into an IPC report row. */
 static VOID kTraceIpcRowTaskSet_(RK_TRACE_IPC_ROW *const rowPtr,
                                  RK_TCB const *const taskPtr)
 {
@@ -1970,6 +2034,7 @@ static VOID kTraceIpcRowTaskSet_(RK_TRACE_IPC_ROW *const rowPtr,
     rowPtr->taskNominal = taskPtr->prioNominal;
 }
 
+/* Copy the server's name and priorities into an IPC report row. */
 static VOID kTraceIpcRowServerSet_(RK_TRACE_IPC_ROW *const rowPtr,
                                    RK_TCB const *const serverPtr)
 {
@@ -1984,6 +2049,7 @@ static VOID kTraceIpcRowServerSet_(RK_TRACE_IPC_ROW *const rowPtr,
     rowPtr->serverNominal = serverPtr->prioNominal;
 }
 
+/* Copy the peer's name into an IPC report row when the peer is valid. */
 static VOID kTraceIpcRowPeerSet_(RK_TRACE_IPC_ROW *const rowPtr,
                                  RK_TCB const *const peerPtr)
 {
@@ -1997,6 +2063,7 @@ static VOID kTraceIpcRowPeerSet_(RK_TRACE_IPC_ROW *const rowPtr,
 }
 
 #if (RK_CONF_ASYNCH_MESG == ON)
+/* Get the oldest queued message from a task's asynchronous endpoint. */
 static RK_MESG const *kTraceFirstAsynchMesg_(RK_TCB const *const taskPtr)
 {
     if ((taskPtr == NULL) || (taskPtr->mesgEndpointPtr == NULL) ||
@@ -2009,6 +2076,8 @@ static RK_MESG const *kTraceFirstAsynchMesg_(RK_TCB const *const taskPtr)
                                  RK_MESG, mesgNode));
 }
 
+/* Snapshot a receive-capable endpoint's queued messages, sender filter, and
+ * receive wait. */
 static RK_BOOL kTraceFillAsynchMesgEndpointRow_(
     RK_TCB const *const taskPtr,
     RK_TRACE_IPC_ROW *const rowPtr)
@@ -2064,6 +2133,7 @@ static RK_BOOL kTraceFillAsynchMesgEndpointRow_(
 #endif
 
 #if (RK_CONF_SYNCH_MESG == ON)
+/* Map the channel's transaction and receiver-wait state to a console label. */
 static CHAR const *kTraceChannelState_(RK_CHANNEL const *const kobj)
 {
     switch (kobj->state)
@@ -2076,6 +2146,7 @@ static CHAR const *kTraceChannelState_(RK_CHANNEL const *const kobj)
     }
 }
 
+/* Snapshot a task's pending channel send or call and its receiver. */
 static RK_BOOL kTraceFillChannelSenderRow_(
     RK_TCB const *const taskPtr, RK_TRACE_IPC_ROW *const rowPtr)
 {
@@ -2107,6 +2178,8 @@ static RK_BOOL kTraceFillChannelSenderRow_(
     return (RK_FALSE);
 }
 
+/* Snapshot a task's channel bindings, current transactions, and waiter
+ * counts. */
 static RK_BOOL kTraceFillChannelReceiverRow_(
     RK_TCB const *const taskPtr, RK_TRACE_IPC_ROW *const rowPtr)
 {
@@ -2152,11 +2225,14 @@ static RK_BOOL kTraceFillChannelReceiverRow_(
 }
 #endif
 
+/* Print the column labels for the IPC report. */
 static VOID kTracePrintKipcHeader_(VOID)
 {
     kTracePrintf_("\r\nPID TASK     ST     IPC       SERVER   SVEF SVNOM PEER     TPR TNOM STATE    BYTES PENDQ WAITQ SENDQ ACT\r\n");
 }
 
+/* Print one valid IPC snapshot row and render placeholders for an absent
+ * server. */
 static VOID kTracePrintKipcRow_(RK_TRACE_IPC_ROW const *const rowPtr)
 {
     if ((rowPtr == NULL) || (rowPtr->valid == RK_FALSE))
@@ -2189,6 +2265,8 @@ static VOID kTracePrintKipcRow_(RK_TRACE_IPC_ROW const *const rowPtr)
     }
 }
 
+/* Snapshot each task's endpoints and channels, then print its IPC rows
+ * outside the critical section. */
 static VOID kTracePrintKipc_(VOID)
 {
     RK_BOOL any = RK_FALSE;
@@ -2253,6 +2331,7 @@ static VOID kTracePrintKipc_(VOID)
 }
 #endif
 
+/* List the console commands enabled by this build. */
 static VOID kTracePrintHelp_(VOID)
 {
     kTracePrintf_("\r\nktrace commands:\r\n");
@@ -2287,6 +2366,8 @@ static VOID kTracePrintHelp_(VOID)
     kTracePrintf_("  help\r\n");
 }
 
+/* Print the task snapshot with scheduling, CPU accounting, event, and stack
+ * information. */
 static VOID kTracePrintTop_(VOID)
 {
     kTracePrintf_("\r\nPID NAME     ST     PRIO NOM RUNS  PCHG OVR   LOST CPU%% TICKS OWNMTX STACK     FIRST    LAST     LOWSP    EVCUR    EVREQ    EVOP\r\n");
@@ -2367,6 +2448,8 @@ static VOID kTracePrintTop_(VOID)
 }
 
 #if (RK_TRACE_HAS_MESG_OBJECTS == ON)
+/* Print the registered message objects with their buffer occupancy and
+ * waiters. */
 static VOID kTracePrintKmesg_(VOID)
 {
     kTracePrintf_("\r\nTYPE  NAME     OWNER    BUF/CAP SEND RECV REQ ACTIVE\r\n");
@@ -2397,6 +2480,8 @@ static VOID kTracePrintKmesg_(VOID)
 }
 #endif
 
+/* List registered objects with their retained event counts and latest
+ * traced operation. */
 static VOID kTracePrintKobjects_(VOID)
 {
     kTracePrintf_("\r\nTYPE  NAME     EVENTS LASTOP\r\n");
@@ -2435,6 +2520,7 @@ static VOID kTracePrintKobjects_(VOID)
     }
 }
 
+/* List memory partitions with their block usage and waiters. */
 static VOID kTracePrintKmem_(VOID)
 {
 #if (RK_CONF_ASYNCH_MESG == ON)
@@ -2506,6 +2592,8 @@ static VOID kTracePrintKmem_(VOID)
 }
 
 #if ((RK_CONF_SEMAPHORE == ON) || (RK_CONF_MUTEX == ON))
+/* Print the registered semaphores and mutexes with their availability,
+ * owners, and waiters. */
 static VOID kTracePrintKsema_(VOID)
 {
     kTracePrintf_("\r\nTYPE  NAME     OWNER    LOCK VAL MAX PR WAIT\r\n");
@@ -2536,6 +2624,7 @@ static VOID kTracePrintKsema_(VOID)
 #endif
 
 #if (RK_CONF_SLEEP_QUEUE == ON)
+/* List registered sleep queues with their waiter counts and lost signals. */
 static VOID kTracePrintKsleepq_(VOID)
 {
     kTracePrintf_("\r\nNAME     WAIT LOST\r\n");
@@ -2573,6 +2662,8 @@ static VOID kTracePrintKsleepq_(VOID)
 #endif
 
 #if (RK_CONF_MRM == ON)
+/* Print each MRM object's message size and descriptor and payload pool
+ * usage. */
 static VOID kTracePrintKmrm_(VOID)
 {
     kTracePrintf_("\r\nNAME     WORDS CUR BUF   DATA\r\n");
@@ -2619,6 +2710,8 @@ static VOID kTracePrintKmrm_(VOID)
 #endif
 
 #if (RK_CONF_CALLOUT_TIMER == ON)
+/* List callouts with their active state, phase, period, remaining ticks,
+ * and arguments. */
 static VOID kTracePrintKtimers_(VOID)
 {
     kTracePrintf_("\r\nNAME     ACT RLD PHASE PERIOD REMAIN ARGS\r\n");
@@ -2647,6 +2740,8 @@ static VOID kTracePrintKtimers_(VOID)
     }
 }
 
+/* Print the active callout delta list in deadline order with cumulative
+ * ticks. */
 static VOID kTracePrintKtimerq_(VOID)
 {
     RK_TICK acc = 0UL;
@@ -2673,6 +2768,7 @@ static VOID kTracePrintKtimerq_(VOID)
 }
 #endif
 
+/* Print the retained history for one object from its oldest record onward. */
 static VOID kTracePrintHistSlot_(RK_TRACE_OBJECT_SLOT const *const slotPtr)
 {
     if (slotPtr == NULL)
@@ -2716,6 +2812,8 @@ static VOID kTracePrintHistSlot_(RK_TRACE_OBJECT_SLOT const *const slotPtr)
 }
 
 #if (RK_CONF_TRACE_TASK_PRIO_HISTORY == ON)
+/* Snapshot and print the selected task's retained effective-priority
+ * changes. */
 static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
 {
     RK_TRACE_PRIO_RECORD_INFO records[RK_CONF_TRACE_RECORD_DEPTH];
@@ -2766,6 +2864,7 @@ static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
     }
 }
 #else
+/* Report that the build has task priority history disabled. */
 static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
 {
     K_UNUSE(taskNamePtr);
@@ -2773,6 +2872,8 @@ static VOID kTracePrintTaskPrioHist_(CHAR const *taskNamePtr)
 }
 #endif
 
+/* Route a history request to one object, one task, or all registered
+ * objects. */
 static VOID kTracePrintHist_(CHAR const *namePtr)
 {
     namePtr = kTraceSkipSpaces_(namePtr);
@@ -2814,6 +2915,8 @@ static VOID kTracePrintHist_(CHAR const *namePtr)
     }
 }
 
+/* Emit a delimited capture containing frames, task state, and retained
+ * histories. */
 static VOID kTracePrintCapture_(VOID)
 {
     kTracePrintf_("\r\nKTRACE_CAPTURE_BEGIN\r\n");
@@ -2844,6 +2947,8 @@ static VOID kTracePrintCapture_(VOID)
     kTracePrintf_("\r\nKTRACE_CAPTURE_END\r\n");
 }
 
+/* Parse a console command, run the requested trace report, and print the
+ * next prompt. */
 static VOID kTraceExec_(CHAR const *linePtr)
 {
     linePtr = kTraceSkipSpaces_(linePtr);
@@ -2983,6 +3088,8 @@ VOID kTracePoll(VOID)
     }
 }
 
+/* Drains trace overflow records and handles UART console commands in task
+ * context. Blocks until UART receive or trace overflow signals more work. */
 static VOID kTraceTask_(VOID *args)
 {
     RK_UNUSEARGS

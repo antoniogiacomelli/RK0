@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
  * Encoder functions below are copied unchanged from RK0 core/src/ktrace.c.
- * (C) 2026 Antonio Giacomelli <dev@kernel0.org>
+ * (C) 2026 Antonio Giacomelli < >
  * Source: fc0797645e13ef5ed958ee6a66e3d6d52c76a1d2
  * Harness types and inputs isolate the wire encoder from the target platform.
  */

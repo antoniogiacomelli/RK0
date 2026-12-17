@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -25,8 +24,8 @@
 .equ RUNNING, 0x20
 
 /* armv6m reg addresses */
-.equ SCB_ICSR,   0xE000ED04   
-.equ STICK_CTRL, 0xE000E010   
+.equ SCB_ICSR,   0xE000ED04
+.equ STICK_CTRL, 0xE000E010
 
 /* armv6m reg values */
 .equ ISCR_SETPSV, (1 << 28)
@@ -140,8 +139,8 @@ SysTick_Handler:
     BNE  NOSWTCH
     CPSID I
     LDR   R0, =SCB_ICSR
-    LDR   R1, =ISCR_SETPSV     
-    STR   R1, [R0]             
+    LDR   R1, =ISCR_SETPSV
+    STR   R1, [R0]
     CPSIE I
     NOSWTCH:
     MOV  LR, R4
@@ -212,9 +211,9 @@ SAVE:
     CHECK_STACK_GUARD R1, RESTORE
 .endif
 
- 
+
 RESTORE:
-#ifndef NDEBUG 
+#ifndef NDEBUG
     LDR     R2, [R1, #RUNCNTR_OFFSET]
     ADDS    R2, #1
     STR     R2, [R1, #RUNCNTR_OFFSET]

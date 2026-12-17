@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* RK0 - The Embedded Real-Time Kernel '0' */
-/* (C) 2026 Antonio Giacomelli <dev@kernel0.org> */
+/* (C) 2026 Antonio Giacomelli < > */
 
 /*
  * One publisher broadcasts HUMIDITY, TEMPERATURE and AIRFLOW using task events.

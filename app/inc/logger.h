@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -47,7 +46,7 @@
 extern "C" {
 #endif
 
-/* Initialize once before normal logging. Producers never wait for ring space;
+/* initialise once before normal logging. Producers never wait for ring space;
  * full-ring records are dropped. Task events wake the dedicated consumer.
  */
 VOID logInit(RK_PRIO priority);

@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -204,7 +203,8 @@ RK_ERR kSleepQueueSignal(RK_SLEEP_QUEUE *const kobj)
 
 #endif
 
-    if (kobj->waitingQueue.size == 0)
+    RK_TCB *nextTCBPtr = NULL;
+    if (kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr) != RK_ERR_SUCCESS)
     {
         kobj->lostSignals += 1UL;
         kTraceRecordObject(kobj, RK_TRACE_OP_WAKE,
@@ -213,9 +213,6 @@ RK_ERR kSleepQueueSignal(RK_SLEEP_QUEUE *const kobj)
         return (RK_ERR_EMPTY_WAITING_QUEUE);
     }
 
-    RK_TCB *nextTCBPtr = NULL;
-
-    kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr);
     if (nextTCBPtr->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)
     {
         kRemoveTimeoutNode(&nextTCBPtr->timeoutNode);
@@ -261,7 +258,9 @@ RK_ERR kSleepQueueReady(RK_SLEEP_QUEUE *const kobj, RK_TASK_HANDLE taskHandle)
 
 #endif
 
-    if (kobj->waitingQueue.size == 0)
+    if ((kobj->waitingQueue.size == 0U) || (taskHandle == NULL) ||
+        (taskHandle->waitingQueuePtr != &kobj->waitingQueue) ||
+        (kTimeoutNodeExpired(&taskHandle->timeoutNode) == RK_TRUE))
     {
         kobj->lostSignals += 1UL;
         kTraceRecordObject(kobj, RK_TRACE_OP_WAKE,
@@ -364,7 +363,7 @@ RK_ERR kSleepQueueWake(RK_SLEEP_QUEUE *const kobj, UINT nTasks, UINT *uTasksPtr)
 
     UINT nWaiting = kobj->waitingQueue.size;
 
-    if (nWaiting == 0)
+    if (kWaitQPeek(&kobj->waitingQueue) == NULL)
     {
         kobj->lostSignals += 1UL;
         if (uTasksPtr)
@@ -414,15 +413,8 @@ RK_ERR kSleepQueueWake(RK_SLEEP_QUEUE *const kobj, UINT nTasks, UINT *uTasksPtr)
     for (UINT i = 0U; i < toWake; i++)
     {
         RK_CR_ENTER
-        if (kobj->waitingQueue.size == 0U)
-        {
-            RK_CR_EXIT
-            break;
-        }
-
         RK_TCB *nextTCBPtr = NULL;
-        ret = kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr);
-        if (ret != RK_ERR_SUCCESS)
+        if (kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr) != RK_ERR_SUCCESS)
         {
             RK_CR_EXIT
             break;

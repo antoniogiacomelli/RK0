@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -43,6 +42,8 @@ unsigned long RK_gSysCoreClock = 0;
 #error "STM32F030R8 supports RK_CONF_SYSCORECLK=0UL, 8000000UL, or 48000000UL"
 #endif
 
+/* Set up the STM32F030 clock tree and flash timing for the selected core
+ * speed. */
 static void kCoreBoardClockInit_(void)
 {
     K_F030R8_RCC_CR |= K_F030R8_RCC_CR_HSION;
@@ -94,6 +95,8 @@ static void kCoreBoardClockInit_(void)
 unsigned long RK_gSyTickDiv = RK_CONF_SYSTICK_DIV;
 #endif
 
+/* Validate the reload and program the core-clock tick period. PostProc
+ * enables the counter after startup. */
 static inline unsigned kCoreSysTickConfig_(unsigned ticks)
 {
     /* check if number of ticks is valid (24-bit reload) */
@@ -118,6 +121,7 @@ static inline unsigned kCoreSysTickConfig_(unsigned ticks)
     return (0);
 }
 
+/* Write the encoded priority for a system exception or external IRQ. */
 static inline void kCoreSetInterruptPriority_(int IRQn, unsigned priority)
 {
     /* ARMv6-M supports 4 priority levels (bits 7:6) */

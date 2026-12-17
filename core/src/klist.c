@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -19,10 +18,8 @@
 /******************************************************************************/
 /* GENERIC DOUBLY LIST                                                        */
 /******************************************************************************/
-
 /*
 This generic list is similar to the one found in BSD and Linux, it is handy but harms debugging
-
 */
 RK_ERR kListInit(RK_LIST *const kobj)
 {

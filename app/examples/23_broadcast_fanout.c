@@ -140,9 +140,8 @@ VOID kPostProcTestBroadcastStep(VOID *const object)
     if (irqProbeSteps != 1U)
         return;
 
-    /* Pend real SysTick exceptions until the sleeping priority-0 task becomes
-     * ready. They must execute before the second receiver is readied, while
-     * scheduler protection keeps that task from running. */
+    /* The deadline must expire between receivers while the broadcast owner
+     * retains the scheduler. PostProc will ready the sleeper afterward. */
     for (UINT tick = 0U; tick < (UINT)SHORT_WAIT + 5U; tick++)
     {
         RK_TICK const before = RK_gRunTime.globalTick;
@@ -157,12 +156,13 @@ VOID kPostProcTestBroadcastStep(VOID *const object)
         Check_((RK_BOOL)(RK_gRunTime.globalTick != before),
                 "real SysTick preempts broadcast processing");
         irqProbeTicks++;
-        if (lateHandle->status == RK_READY)
+        if (kTimeoutNodeExpired(&lateHandle->timeoutNode) == RK_TRUE)
             break;
     }
-    Check_((RK_BOOL)((lateHandle->status == RK_READY) &&
+    Check_((RK_BOOL)((lateHandle->status == RK_SLEEPING_DELAY) &&
+                     (kTimeoutNodeExpired(&lateHandle->timeoutNode) == RK_TRUE) &&
                      (results[2] == RK_ERR_ERROR)),
-            "ISR readies another task without preempting the broadcast owner");
+            "ISR records a deadline without readying the sleeper in the ISR");
 }
 
 static VOID ProbeInterrupts_(UINT const mode)

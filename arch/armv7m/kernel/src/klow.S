@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -58,8 +57,8 @@
 .global SVC_Handler
 .type SVC_Handler, %function
 .thumb_func
-.text 
-.balign 4   
+.text
+.balign 4
 SVC_Handler:       /* we start-up from msp               */
     TST LR, #4     /* for MSP, LR rightmost nibble is x9 (0b1001) */
     BNE ERR
@@ -76,7 +75,7 @@ SVC_Handler:       /* we start-up from msp               */
 /* start user application */
 .global USRSTARTUP
 .type USRSTARTUP, %function
-.text 
+.text
 .balign 4
 .thumb_func
  USRSTARTUP:                  /* get camera-ready:                        */
@@ -103,19 +102,19 @@ SVC_Handler:       /* we start-up from msp               */
 .global SysTick_Handler
 .type SysTick_Handler, %function
 .thumb_func
-.text 
+.text
 .balign 4
 SysTick_Handler:
 
 
     PUSH {R0, LR}               /* Save LR, r0 for align */
-    BL kTickHandler            
+    BL kTickHandler
     CMP R0, #1
     BNE NOSWTCH
     /* fallthrough */
     CPSID I
     LDR R0, =SCB_ICSR
-    LDR R1, =ISCR_SETPSV        
+    LDR R1, =ISCR_SETPSV
     STR R1, [R0]
     DSB
     CPSIE I
@@ -142,7 +141,7 @@ SysTick_Handler:
 .global PendSV_Handler
 .type PendSV_Handler, %function
 .thumb_func
-.text 
+.text
 .balign 4
 PendSV_Handler:
     CPSID I
@@ -172,7 +171,7 @@ PendSV_Handler:
     LDR R0, =RK_gRunPtr
      LDR R1, [R0]
 #ifdef __KDEF_STACKOVFLW
-    CHECK_STACK_GUARD R1, RESTORE 
+    CHECK_STACK_GUARD R1, RESTORE
 #endif
 
 

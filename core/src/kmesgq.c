@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -31,6 +30,8 @@
 #define RK_MESGQ_RECV_DIRECT_DELIVER ((UINT)0xD001)
 
 
+/* initialise a copied-message queue with the supplied storage and separate
+ * sender and receiver wait queues. */
 static RK_ERR kMesgQueueInit_(RK_MESG_QUEUE *const kobj, VOID *const bufPtr,
                               const ULONG mesgWords, ULONG const nMesg)
 {
@@ -57,7 +58,7 @@ static RK_ERR kMesgQueueInit_(RK_MESG_QUEUE *const kobj, VOID *const bufPtr,
 
     if ((mesgWords != 1UL) && (mesgWords != 2UL))
     {
-        if (mesgWords % 4UL != 0UL)
+        if ((mesgWords & (4UL - 1UL)) != 0UL)
         {
             K_ERR_HANDLER(RK_FAULT_INVALID_PARAM);
             RK_CR_EXIT
@@ -125,6 +126,7 @@ RK_ERR kMesgQueueInit(RK_MESG_QUEUE *const kobj, VOID *const bufPtr,
 
 
 
+/* Disarm a queue waiter's deadline when another operation claims the wait. */
 static VOID kMesgQueueClearBlockingTimeout_(RK_TCB *const taskPtr)
 {
     if (taskPtr == NULL)
@@ -139,6 +141,7 @@ static VOID kMesgQueueClearBlockingTimeout_(RK_TCB *const taskPtr)
     }
 }
 
+/* Clear the sender's wait tag and deadline before making it ready. */
 static VOID kMesgQueueClearSenderWait_(RK_TCB *const taskPtr)
 {
     if (taskPtr == NULL)
@@ -150,6 +153,7 @@ static VOID kMesgQueueClearSenderWait_(RK_TCB *const taskPtr)
     kMesgQueueClearBlockingTimeout_(taskPtr);
 }
 
+/* Check that the queue has space and the sender's wait has yet to expire. */
 static RK_BOOL kMesgQueueSenderEligible_(RK_MESG_QUEUE const *const kobj,
                                          RK_TCB const *const taskPtr)
 {
@@ -159,10 +163,12 @@ static RK_BOOL kMesgQueueSenderEligible_(RK_MESG_QUEUE const *const kobj,
     }
 
 
-    return ((kobj->ringBuf.nFull < kobj->ringBuf.maxBuf) ? RK_TRUE
-                                                          : RK_FALSE);
+    return ((kobj->ringBuf.nFull < kobj->ringBuf.maxBuf) &&
+            (kTimeoutNodeExpired(&taskPtr->timeoutNode) == RK_FALSE));
 }
 
+/* Remove the first eligible receiver and reset its wait tag. The caller
+ * holds the critical section. */
 static RK_ERR kMesgQueueDeqNormalReceiver_(RK_MESG_QUEUE *const kobj,
                                            RK_TCB **const recvTaskPPtr)
 {
@@ -187,6 +193,8 @@ static RK_ERR kMesgQueueDeqNormalReceiver_(RK_MESG_QUEUE *const kobj,
 }
 
 
+/* Ready one receiver to retry reading the queue and disarm its previous
+ * wait. */
 static VOID kMesgQueueWakeNormalReceiverIfAny_(RK_MESG_QUEUE *const kobj)
 {
     RK_TCB *freeTaskPtr = NULL;
@@ -203,6 +211,7 @@ static VOID kMesgQueueWakeNormalReceiverIfAny_(RK_MESG_QUEUE *const kobj)
     kReadySwtch(freeTaskPtr);
 }
 
+/* Copy one item using the queue's configured item size. */
 static inline VOID kMesgQueueCopy_(RK_MESG_QUEUE const *const kobj,
                                    VOID *const recvPtr,
                                    VOID const *const sendPtr)
@@ -211,6 +220,8 @@ static inline VOID kMesgQueueCopy_(RK_MESG_QUEUE const *const kobj,
     RK_MEMCPY(recvPtr, sendPtr, nBytes);
 }
 
+/* Deliver directly to a waiting receiver when the ring buffer is empty,
+ * then disarm and ready the receiver. */
 static RK_BOOL kMesgQueueDirectSendIfAny_(RK_MESG_QUEUE *const kobj,
                                           VOID const *const sendPtr,
                                           RK_TRACE_OP const traceOp,
@@ -253,6 +264,8 @@ static RK_BOOL kMesgQueueDirectSendIfAny_(RK_MESG_QUEUE *const kobj,
     return (RK_TRUE);
 }
 
+/* Ready the first sender eligible to retry after space becomes available in
+ * the queue. */
 static VOID kMesgQueueWakeSenderIfAny_(RK_MESG_QUEUE *const kobj)
 {
     if ((kobj == NULL) || (kobj->waitingSenders.size == 0UL))
@@ -290,6 +303,7 @@ static VOID kMesgQueueWakeSenderIfAny_(RK_MESG_QUEUE *const kobj)
 
 #if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON) || \
     (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+/* Validate the queue object before changing a notification callback. */
 static RK_ERR kMesgQueueCheckCbk_(RK_MESG_QUEUE const *const kobj)
 {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -904,6 +918,10 @@ RK_ERR kMesgQueueReset(RK_MESG_QUEUE *const kobj)
     kobj->sendNotifyCbk = NULL;
 #endif
 
+#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
+    kobj->recvNotifyCbk = NULL;
+#endif
+
     if (toWake == 0U)
     {
         RK_CR_EXIT
@@ -914,7 +932,10 @@ RK_ERR kMesgQueueReset(RK_MESG_QUEUE *const kobj)
     for (UINT i = 0U; i < toWakeR; i++)
     {
         RK_TCB *nextTCBPtr = NULL;
-        kWaitQDeq(&kobj->waitingReceivers, &nextTCBPtr);
+        if (kWaitQDeq(&kobj->waitingReceivers, &nextTCBPtr) != RK_ERR_SUCCESS)
+        {
+            break;
+        }
         if (nextTCBPtr->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)
         {
             kRemoveTimeoutNode(&nextTCBPtr->timeoutNode);
@@ -932,7 +953,10 @@ RK_ERR kMesgQueueReset(RK_MESG_QUEUE *const kobj)
     for (UINT i = 0U; i < toWakeS; i++)
     {
         RK_TCB *nextTCBPtr = NULL;
-        kWaitQDeq(&kobj->waitingSenders, &nextTCBPtr);
+        if (kWaitQDeq(&kobj->waitingSenders, &nextTCBPtr) != RK_ERR_SUCCESS)
+        {
+            break;
+        }
         kMesgQueueClearSenderWait_(nextTCBPtr);
         kReadyNoSwtch(nextTCBPtr);
         if ((chosenTCBPtr == NULL) ||

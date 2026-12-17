@@ -44,10 +44,10 @@ VOID kApplicationInit(VOID)
 {
     Expect_(kTraceInit(), RK_ERR_SUCCESS, "start trace task");
     Expect_(kMutexInit(&driveMutex, RK_PRIO_INHERITANCE, RK_NO_CEILING),
-            RK_ERR_SUCCESS, "initialize drive mutex");
+            RK_ERR_SUCCESS, "initialise drive mutex");
     Expect_(kTraceNameObject(&driveMutex, "drive"), RK_ERR_SUCCESS, "name mutex");
     Expect_(kSemaBinInit(&sampleReady, 0U, RK_WAIT_PRIORITY),
-            RK_ERR_SUCCESS, "initialize sample semaphore");
+            RK_ERR_SUCCESS, "initialise sample semaphore");
     Expect_(kTraceNameObject(&sampleReady, "sample"), RK_ERR_SUCCESS, "name semaphore");
 
     Expect_(kTaskInit(&driveHandle, DriveTask, RK_NO_ARGS, "Drive", driveStack,

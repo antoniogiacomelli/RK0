@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -49,7 +48,11 @@ RK_ERR kTimeoutNodeAdd(RK_TIMEOUT_NODE*, RK_TICK);
 RK_ERR kTimeoutNodeAddUntil(RK_TIMEOUT_NODE *const node,
                             RK_TICK const timeout, RK_TICK const deadline);
 RK_ERR kTimeoutNodeDisarm(RK_TIMEOUT_NODE*);
-UINT kHandleTimeoutList(VOID);
+/* These queries and the tick update require the kernel critical section. */
+RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const*);
+RK_BOOL kTimeoutsDue(VOID);
+RK_BOOL kHandleTimeoutList(VOID);
+VOID kProcessExpiredTimeouts(VOID);
 RK_ERR kRemoveTimeoutNode(RK_TIMEOUT_NODE*);
 extern volatile struct RK_STRUCT_RUNTIME RK_gRunTime;     /* record of run time */
 RK_ERR kSleepDelay(RK_TICK const);
@@ -68,6 +71,8 @@ RK_ERR kSleepUntil(RK_TICK*, RK_TICK const);
 #endif
 #endif
 
+/* Compare a tick deadline with the current tick using wrap-safe signed
+ * subtraction. */
 RK_FORCE_INLINE
 static inline unsigned kTickIsElapsed(RK_TICK then, RK_TICK now)
 {

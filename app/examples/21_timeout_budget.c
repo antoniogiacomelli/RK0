@@ -9,6 +9,11 @@
 #define ROLLOVER_LEAD 8UL
 #define REQUEST RK_EVENT_1
 #define DONE RK_EVENT_2
+#define CALLOUT_DONE RK_EVENT_3
+#define CALLOUT_RELEASE RK_EVENT_4
+
+static RK_TIMER blockingTimer;
+static volatile RK_BOOL calloutTimedOut;
 
 enum
 {
@@ -132,6 +137,36 @@ static VOID TestClockRollover_(VOID)
                      (RK_gRunTime.nWraps == savedWraps + 1UL)), "clock wraps at zero");
     RK_gRunTime.globalTick = savedTick;
     RK_gRunTime.nWraps = savedWraps;
+    RK_CR_EXIT
+}
+
+static VOID TestDeferredDeltas_(VOID)
+{
+    RK_TIMEOUT_NODE first = { .timeoutType = RK_TIMEOUT_TIME_EVENT };
+    RK_TIMEOUT_NODE second = { .timeoutType = RK_TIMEOUT_TIME_EVENT };
+    RK_TIMEOUT_NODE inserted = { .timeoutType = RK_TIMEOUT_TIME_EVENT };
+    RK_CR_AREA
+    RK_CR_ENTER
+    Check_((RK_BOOL)(RK_gTimeOutListHeadPtr == NULL), "idle timeout list");
+    Expect_(kTimeoutNodeAdd(&first, 1UL), RK_ERR_SUCCESS);
+    Expect_(kTimeoutNodeAdd(&second, 4UL), RK_ERR_SUCCESS);
+    for (unsigned i = 0U; i < 3U; ++i)
+    {
+        Check_(kHandleTimeoutList(), "tick leaves the due head in place");
+    }
+    Check_(kTimeoutNodeExpired(&first), "head expired while deferred");
+    Check_((RK_BOOL)(kTimeoutNodeExpired(&second) == RK_FALSE),
+           "later deadline still in future");
+    Expect_(kTimeoutNodeAdd(&inserted, 2UL), RK_ERR_SUCCESS);
+    Check_(kHandleTimeoutList(), "advance to second deadline");
+    Check_(kTimeoutNodeExpired(&second), "second deadline retained after insertion");
+    Check_((RK_BOOL)(kTimeoutNodeExpired(&inserted) == RK_FALSE),
+           "new delay starts at insertion");
+    Check_(kHandleTimeoutList(), "advance to newly inserted deadline");
+    Check_(kTimeoutNodeExpired(&inserted), "new timeout expires on its own tick");
+    Expect_(kTimeoutNodeDisarm(&first), RK_ERR_SUCCESS);
+    Expect_(kTimeoutNodeDisarm(&second), RK_ERR_SUCCESS);
+    Expect_(kTimeoutNodeDisarm(&inserted), RK_ERR_SUCCESS);
     RK_CR_EXIT
 }
 
@@ -454,7 +489,16 @@ static VOID TestTaskRollover_(UINT const op)
     deadline = BeginTaskRollover_(op, "armed expiry and late dispatch across wrap", &clock);
     kSchLock();
     RK_TICK dispatchDelay = DelayDispatch_(deadline);
-    CheckReadyPending_(RK_TRUE);
+    CheckWaiting_();
+    Check_(kTimeoutNodeExpired(&workerHandle->timeoutNode),
+           "wait expires while PostProc is deferred");
+    if ((op <= QUEUE_RECV) || (op == MESG_ALLOC))
+    {
+        Grant_();
+        CheckWaiting_();
+        Check_(kTimeoutNodeExpired(&workerHandle->timeoutNode),
+               "late grant cannot claim an expired waiter");
+    }
     kSchUnlock();
     Complete_(RK_ERR_TIMEOUT);
     Budget_(dispatchDelay, dispatchDelay + 2UL);
@@ -493,6 +537,39 @@ static VOID TestTaskRollover_(UINT const op)
     scenario = "ordinary ticks";
 }
 
+static VOID BlockingCallout_(VOID *args)
+{
+    RK_UNUSEARGS
+    Expect_(kEventGet(RK_POSTPROC_TIMEOUT_SIG, RK_EVENT_ANY, NULL, 2UL),
+            RK_ERR_TIMEOUT);
+    calloutTimedOut = RK_TRUE;
+    Expect_(kEventGet(CALLOUT_RELEASE, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER),
+            RK_ERR_SUCCESS);
+    Expect_(kEventSet(controlHandle, CALLOUT_DONE), RK_ERR_SUCCESS);
+}
+
+static VOID TestPostProcTimeouts_(VOID)
+{
+    scenario = "priority-zero task leaves room for timeout processing";
+    Prepare_(QUEUE_RECV);
+    Start_(WAIT_TICKS);
+    WaitForBlock_();
+    Check_(kTaskRaiseEffectivePrio(controlHandle, 0U), "raise controller");
+    Expect_(kDelay(WAIT_TICKS + 3UL), RK_ERR_SUCCESS);
+    CheckReadyPending_(RK_TRUE);
+    Check_(kTaskUpdateEffectivePrio(controlHandle), "restore controller priority");
+    Complete_(RK_ERR_TIMEOUT);
+
+    scenario = "a blocked PostProc callout can depend on timeouts";
+    Expect_(kTimerInit(&blockingTimer, 0UL, 1UL, BlockingCallout_, RK_NO_ARGS,
+                       RK_TIMER_ONESHOT), RK_ERR_SUCCESS);
+    Expect_(kSleep(8UL), RK_ERR_SUCCESS);
+    Check_(calloutTimedOut, "PostProc's own bounded wait completed");
+    Expect_(kEventSet(RK_gPostProcTaskHandle, CALLOUT_RELEASE), RK_ERR_SUCCESS);
+    Expect_(kEventGet(CALLOUT_DONE, RK_EVENT_ALL, NULL, SYNC_WAIT), RK_ERR_SUCCESS);
+    scenario = "ordinary ticks";
+}
+
 int main(void)
 {
     kCoreInit();
@@ -522,6 +599,7 @@ VOID ControlTask(VOID *args)
     RK_UNUSEARGS
     TestDeadlineArithmetic_();
     TestClockRollover_();
+    TestDeferredDeltas_();
     for (UINT op = 0U; op < N_OPERATIONS; op++)
     {
         Prepare_(op);
@@ -593,6 +671,7 @@ VOID ControlTask(VOID *args)
     }
     for (UINT op = 0U; op < N_OPERATIONS; op++)
         TestTaskRollover_(op);
+    TestPostProcTimeouts_();
     Check_((RK_BOOL)(budgetFailures == 0U), "finite timeout budget");
     printf("TB PASS finite timeout budgets, retries, late dispatch and task rollover (%u cases)\r\n",
            rolloverCases);

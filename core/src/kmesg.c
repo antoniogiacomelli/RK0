@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -13,7 +12,8 @@
 /******************************************************************************/
 /* COMPONENT: ASYNCHRONOUS MESSAGE ENDPOINT                                   */
 /******************************************************************************/
-/*
+/**
+ * @details
  * Asynchronous messages are pass-by-reference buffers from RK_MESG pools.
  * Each participating task attaches an application-provided RK_MESG_ENDPOINT.
  *
@@ -54,7 +54,8 @@
 
 /* mothers lil helper */
 
-/* payload overflow checj and keeping aligned to 32-bit  */
+/* Compute the word-aligned storage size of a message header and payload,
+ * checking for overflow. */
 static inline ULONG kMesgBlockBytes_(ULONG const payloadBytes)
 {
     if ((payloadBytes == 0UL) ||
@@ -73,6 +74,7 @@ static inline ULONG kMesgBlockBytes_(ULONG const payloadBytes)
     return ((mesgBytes + RK_WORD_SIZE - 1UL) &
             ~(RK_WORD_SIZE - 1UL));
 }
+/* Check that a message pointer has the message object identifier. */
 RK_FORCE_INLINE
 static inline RK_BOOL kMesgIsValid_(RK_MESG const *const mesgPtr)
 {
@@ -81,6 +83,7 @@ static inline RK_BOOL kMesgIsValid_(RK_MESG const *const mesgPtr)
                 : RK_FALSE);
 }
 
+/* Verify that the task has an initialised message endpoint bound to it. */
 static inline RK_BOOL kMesgTaskHasEndpoint_(RK_TCB const *const taskPtr)
 {
     if ((taskPtr == NULL) || (taskPtr->mesgEndpointPtr == NULL))
@@ -93,6 +96,7 @@ static inline RK_BOOL kMesgTaskHasEndpoint_(RK_TCB const *const taskPtr)
             (endpointPtr->init == RK_TRUE) && (endpointPtr->task == taskPtr));
 }
 
+/* Check whether a task's bound endpoint supports receiving. */
 static inline RK_BOOL kMesgTaskCanReceive_(RK_TCB const *const taskPtr)
 {
     return ((kMesgTaskHasEndpoint_(taskPtr) == RK_TRUE) &&
@@ -100,6 +104,8 @@ static inline RK_BOOL kMesgTaskCanReceive_(RK_TCB const *const taskPtr)
 }
 
 
+/* Identify states in which the application owns an allocated or received
+ * message. */
 RK_FORCE_INLINE
 static inline RK_BOOL kMesgStateOwned_(RK_MESG const *const mesgPtr)
 {
@@ -108,6 +114,7 @@ static inline RK_BOOL kMesgStateOwned_(RK_MESG const *const mesgPtr)
                 ? RK_TRUE
                 : RK_FALSE);
 }
+/* Identify states in which a message retains a sender identity. */
 RK_FORCE_INLINE
 static inline RK_BOOL kMesgStateHasSender_(RK_MESG const *const mesgPtr)
 {
@@ -117,7 +124,8 @@ static inline RK_BOOL kMesgStateHasSender_(RK_MESG const *const mesgPtr)
                 : RK_FALSE);
 }
 
-/* test ready return */
+/* Map internal scheduler results to the public result of completing a
+ * message operation. */
 RK_FORCE_INLINE
 static inline RK_ERR kMesgPublicReadyErr_(RK_ERR const err)
 {
@@ -130,6 +138,7 @@ static inline RK_ERR kMesgPublicReadyErr_(RK_ERR const err)
     return (err);
 }
 
+/* Clear the endpoint's receive filter, destination, and wait result. */
 RK_FORCE_INLINE
 static inline VOID kMesgClearWait_(RK_TCB *const taskPtr)
 {
@@ -138,12 +147,15 @@ static inline VOID kMesgClearWait_(RK_TCB *const taskPtr)
     taskPtr->mesgEndpointPtr->waitStatus = RK_ERR_SUCCESS;
 }
 
+/* Clear the endpoint's saved output pointer for a blocked allocation. */
 RK_FORCE_INLINE
 static inline VOID kMesgClearAllocWait_(RK_TCB *const taskPtr)
 {
     taskPtr->mesgEndpointPtr->allocDestPtr = NULL;
 }
 
+/* Check whether the task's effective priority is admissible under the pool's
+ * ceiling. */
 RK_FORCE_INLINE
 static inline RK_BOOL kMesgPoolCeilingAdmits_(RK_MEM_PARTITION const *const poolPtr,
                                               RK_TCB const *const taskPtr)
@@ -234,6 +246,8 @@ static inline VOID kMesgInitAllocatedBuf_(RK_MESG *const mesgPtr,
     kMesgSetOwner_(mesgPtr, ownerPtr);
 }
 
+/* Take a block from the message partition and assign initial ownership to
+ * the calling task when in task context. */
 static RK_ERR kMesgAllocFromPool_(RK_MEM_PARTITION *const poolPtr,
                                   RK_MESG **const mesgPPtr)
 {
@@ -256,10 +270,10 @@ static RK_ERR kMesgAllocFromPool_(RK_MEM_PARTITION *const poolPtr,
  * ceiling ownership to that allocator.
  */
 static RK_ERR kMesgHandoffToWaitingAllocator_(RK_MEM_PARTITION *const poolPtr,
-                                              RK_MESG *const mesgPtr)
+                                              RK_MESG *const mesgPtr,
+                                              RK_TCB *const allocatorPtr)
 {
-    RK_TCB *allocatorPtr = NULL;
-    RK_ERR err = kWaitQDeq(&poolPtr->waitingQueue, &allocatorPtr);
+    RK_ERR err = kWaitQRemove(&poolPtr->waitingQueue, allocatorPtr);
     K_ASSERT(err == RK_ERR_SUCCESS);
     if (err != RK_ERR_SUCCESS)
     {
@@ -288,6 +302,8 @@ static RK_ERR kMesgHandoffToWaitingAllocator_(RK_MEM_PARTITION *const poolPtr,
     return (err);
 }
 
+/* Match the receive filter against the stored sender handle and PID, or
+ * accept any sender. */
 static inline RK_BOOL kMesgSenderMatches_(RK_MESG const *const mesgPtr,
                                           RK_TASK_HANDLE const fromTaskHandle)
 {
@@ -302,6 +318,7 @@ static inline RK_BOOL kMesgSenderMatches_(RK_MESG const *const mesgPtr,
                 : RK_FALSE);
 }
 
+/* Validate a receive filter that names a task or accepts any sender. */
 static RK_ERR kMesgValidateFilter_(RK_TASK_HANDLE const fromTaskHandle)
 {
     if (fromTaskHandle == RK_ANY_TASK)
@@ -328,6 +345,8 @@ static RK_ERR kMesgValidateFilter_(RK_TASK_HANDLE const fromTaskHandle)
     return (RK_ERR_SUCCESS);
 }
 
+/* Remove the first matching message from the receiver's queue and mark it
+ * as received. The caller holds the critical section. */
 static RK_MESG *kMesgDequeueMatching_(RK_TCB *const receiverPtr,
                                       RK_TASK_HANDLE const fromTaskHandle)
 {
@@ -360,6 +379,8 @@ static RK_MESG *kMesgDequeueMatching_(RK_TCB *const receiverPtr,
     return (NULL);
 }
 
+/* Check whether an endpoint has a receive destination whose sender filter
+ * matches the message. */
 static RK_BOOL kMesgReceiverWaitMatches_(RK_TCB const *const receiverPtr,
                                          RK_MESG const *const mesgPtr)
 {
@@ -373,6 +394,8 @@ static RK_BOOL kMesgReceiverWaitMatches_(RK_TCB const *const receiverPtr,
                                 receiverPtr->mesgEndpointPtr->waitSenderPtr));
 }
 
+/* Disarm an armed blocking deadline before a message delivery satisfies the
+ * wait. */
 static RK_ERR kMesgDisarmBlockingTimeout_(RK_TCB *const taskPtr)
 {
     if (taskPtr->timeoutNode.timeoutType != RK_TIMEOUT_BLOCKING)
@@ -383,11 +406,14 @@ static RK_ERR kMesgDisarmBlockingTimeout_(RK_TCB *const taskPtr)
     return (kTimeoutNodeDisarm(&taskPtr->timeoutNode));
 }
 
+/* Deliver a matching message directly to a receiver whose wait is still
+ * eligible and make the receiver ready. */
 static RK_BOOL kMesgDeliverToWaiter_(RK_TCB *const receiverPtr,
                                      RK_MESG *const mesgPtr,
                                      RK_ERR *const errPtr)
 {
     if ((receiverPtr->mesgEndpointPtr->waitingReceivers.size == 0UL) ||
+        (kTimeoutNodeExpired(&receiverPtr->timeoutNode) == RK_TRUE) ||
         (kMesgReceiverWaitMatches_(receiverPtr, mesgPtr) == RK_FALSE))
     {
         return (RK_FALSE);
@@ -870,13 +896,15 @@ RK_ERR kMesgFree(RK_MESG *const mesgPtr)
         return (RK_ERR_INVALID_OBJ);
     }
 
-    if (poolPtr->waitingQueue.size > 0UL)
+    RK_TCB *const allocatorPtr = kWaitQPeek(&poolPtr->waitingQueue);
+    if (allocatorPtr != NULL)
     {
         /*
          * A waiting allocator takes ownership immediately, so the ceiling moves
          * directly from the freeing task to that allocator.
          */
-        RK_ERR const err = kMesgHandoffToWaitingAllocator_(poolPtr, mesgPtr);
+        RK_ERR const err = kMesgHandoffToWaitingAllocator_(poolPtr, mesgPtr,
+                                                         allocatorPtr);
         RK_CR_EXIT
         return (err);
     }

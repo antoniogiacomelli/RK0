@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -128,7 +127,7 @@
 #define RK_CONF_DYNAMIC_TASK (OFF)
 #endif
 
-/* Enables run-time allocation of supported kernel synchronization objects. */
+/* Enables run-time allocation of supported kernel objects from fixed pools. */
 #ifndef RK_CONF_DYNAMIC_OBJECTS
 #define RK_CONF_DYNAMIC_OBJECTS (OFF)
 #endif
@@ -175,23 +174,19 @@
 #endif
 
 /***[ CLOCK AND TIMING *******************************************************/
+
 /** Config CPU clock in Hz; zero selects the platform-provided clock value. */
 #ifndef RK_CONF_SYSCORECLK
 #define RK_CONF_SYSCORECLK (0UL)
 #endif
+
 
 /** Config Tick Resolution
  * @note the desired resolution will be achieved if the hardware-specifc
  * constraints are well-configured; that is to say, the interrupt freq
  * must be a multiple of the tick frequency.
  *
- * The standard is 100Hz or 10ms.
- * because of the idle task must have
- * time to put the processor down. 5ms can be reasonable if using periods
- * that are a multiple of 5. (5, 10, 15...).
- * With 1 or 2ms, the overhead of systick, will prevail, and that is an
- * important overhead. Remember that other interrupt events have nothing
- * to do with the tick.
+ *
  * The best is using delays/periods that are multiples of the tick.
  * Tick frequency in Hz: 1000 = 1 ms, 500 = 2 ms, 100 = 10 ms.
  */
@@ -209,6 +204,12 @@
  * e.g.:
  * At 100 Hz, 15 ms converts to 2 ticks when ON and 1 tick when OFF.
  * With rounding disabled, sub-tick durations convert to zero.
+ *
+ * If you are using 1KHz Tick resolution, this is meaningless, as
+ * your resolution will be 1 tick = 1 millisec. Although the SysTick
+ * overhead is quite low (155 cycles at the case there is no timeout
+ * pending and 240 cycles when both Callout and Blocking Timeout Delta
+ * Queues are checked
  *
  */
 
@@ -297,7 +298,7 @@
 
 /* Invokes a configured callback after a successful queue receive. */
 #ifndef RK_CONF_MESG_QUEUE_RECV_CALLBACK
-#define RK_CONF_MESG_QUEUE_RECV_CALLBACK (OFF)
+#define RK_CONF_MESG_QUEUE_RECV_CALLBACK (ON)
 #endif
 
 /* Adds non-destructive inspection of the message at the queue head. */

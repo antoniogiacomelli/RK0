@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -46,6 +45,7 @@ void kCoreInit(void);
 #define RK_DIS_IRQ RK_ASM volatile("CPSID I" :: : "memory");
 #define RK_EN_IRQ RK_ASM volatile("CPSIE I" :: : "memory");
 
+/* Save PRIMASK and mask interrupts for a critical section. */
 RK_FORCE_INLINE
 static inline unsigned kEnterCR(void)
 {
@@ -55,6 +55,8 @@ static inline unsigned kEnterCR(void)
     return (state);
 }
 
+/* Restore the saved PRIMASK so nested critical sections preserve the
+ * caller's interrupt state. */
 RK_FORCE_INLINE
 static inline void kExitCR(unsigned state)
 {
@@ -80,6 +82,7 @@ static inline void kExitCR(unsigned state)
 
 #define RK_STUP RK_ASM volatile("SVC #0xAA");
 
+/* Return the active exception number, which is zero in thread mode. */
 RK_FORCE_INLINE static inline unsigned kIsISR(void)
 {
 #if defined(RK_QEMU_UNIT_TEST)
@@ -95,6 +98,7 @@ RK_FORCE_INLINE static inline unsigned kIsISR(void)
     return (ipsr_value);
 }
 
+/* Convert the isolated ready-queue bit into its priority index. */
 RK_FORCE_INLINE
 static inline unsigned __getReadyPrio(unsigned mask)
 {
@@ -106,6 +110,8 @@ static inline unsigned __getReadyPrio(unsigned mask)
     return result;
 }
 
+/* Build the initial exception and register frames for a new task and paint
+ * the unused stack. */
 RK_FORCE_INLINE
 static inline RK_ERR kInitStack_(UINT *const stackBufPtr, UINT const stackSize,
                                  RK_TASKENTRY const taskFunc, VOID *argsPtr)

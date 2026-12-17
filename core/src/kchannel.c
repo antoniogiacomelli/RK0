@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -14,7 +13,7 @@
 /* COMPONENT: CHANNEL                                                         */
 /******************************************************************************/
 /**
- * @brief 
+ * @brief
  * This component implements the synchronous message passing, either zero-buffer
  * send or send/receive invocation. Each server task may be bound to at most
  * one channel, using either SYNCH_SEND or SYNCH_INVOCATION. Callers need no
@@ -34,23 +33,28 @@
 /* A new identity on every call also rejects tokens from a previous binding. */
 static ULONG nextCallId;
 
+/* Recover the channel from a node in a task's channel-binding list. */
 static RK_CHANNEL *kChannelFromNode_(RK_NODE const *const nodePtr)
 {
     return (K_GET_CONTAINER_ADDR(nodePtr, RK_CHANNEL_BINDING, node)
                 ->channelPtr);
 }
 
+/* Validate that a channel payload is nonempty and sized in whole words. */
 static RK_BOOL kChannelBytesValid_(ULONG const bytes)
 {
-    return ((RK_BOOL)((bytes != 0UL) && ((bytes % RK_WORD_SIZE) == 0UL)));
+    return ((RK_BOOL)((bytes != 0UL) && RK_IS_WORD_ALIGNED(bytes)));
 }
 
+/* Write a byte count when the caller supplies an output pointer. */
 static VOID kChannelBytesSet_(ULONG *const bytesPtr, ULONG const bytes)
 {
     if (bytesPtr != NULL)
         *bytesPtr = bytes;
 }
 
+/* Report the configured channel-validation fault and preserve the return
+ * code. */
 static RK_ERR kChannelCheckResult_(RK_ERR const err)
 {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -76,6 +80,7 @@ static RK_ERR kChannelCheckResult_(RK_ERR const err)
     return (err);
 }
 
+/* Check that a channel handle refers to an initialised channel. */
 static RK_ERR kChannelCheckObject_(RK_CHANNEL const *const kobj)
 {
     if (kobj == NULL)
@@ -87,6 +92,8 @@ static RK_ERR kChannelCheckObject_(RK_CHANNEL const *const kobj)
     return (RK_ERR_SUCCESS);
 }
 
+/* Validate the caller, mode, timeout, and ownership state before entering a
+ * task-only channel operation. */
 static RK_ERR kChannelCheckTask_(RK_CHANNEL const *const kobj,
                                  RK_OPTION const mode,
                                  RK_BOOL const sending,
@@ -128,6 +135,8 @@ static RK_ERR kChannelCheckTask_(RK_CHANNEL const *const kobj,
     return (RK_ERR_SUCCESS);
 }
 
+/* Check whether a task can become a channel receiver under the endpoint
+ * binding rules. */
 static RK_BOOL kChannelTaskCanBind_(RK_TCB const *const taskPtr)
 {
     RK_NODE const *nodePtr = taskPtr->channelList.listDummy.nextPtr;
@@ -146,6 +155,8 @@ static RK_BOOL kChannelTaskCanBind_(RK_TCB const *const taskPtr)
     return (RK_TRUE);
 }
 
+/* Associate a task with its channel wait and arm a deadline for a finite
+ * wait. Roll back the association if arming fails. */
 static RK_ERR kChannelArmWait_(RK_CHANNEL *const kobj,
                                RK_TCB *const taskPtr,
                                UINT const timeoutType,
@@ -166,6 +177,8 @@ static RK_ERR kChannelArmWait_(RK_CHANNEL *const kobj,
     return (RK_ERR_SUCCESS);
 }
 
+/* Disarm the task's deadline and ready it after a channel operation commits
+ * its result. */
 static RK_ERR kChannelWake_(RK_TCB *const taskPtr)
 {
     if (kTimeoutNodeIsArmed(&taskPtr->timeoutNode) == RK_TRUE)
@@ -181,6 +194,8 @@ static RK_ERR kChannelWake_(RK_TCB *const taskPtr)
              (err == RK_ERR_RESCHED_NOT_NEEDED)) ? RK_ERR_SUCCESS : err);
 }
 
+/* Bind the sender to the channel and register that binding on the sender's
+ * task. */
 static VOID kChannelRetainSender_(RK_CHANNEL *const kobj,
                                   RK_TCB *const taskPtr)
 {
@@ -188,12 +203,15 @@ static VOID kChannelRetainSender_(RK_CHANNEL *const kobj,
     kListAddTail(&taskPtr->channelList, &kobj->senderRef.node);
 }
 
+/* Unlink the sender's binding and clear the channel's retained sender. */
 static VOID kChannelReleaseSender_(RK_CHANNEL *const kobj)
 {
     kListRemove(&kobj->sender->channelList, &kobj->senderRef.node);
     kobj->sender = NULL;
 }
 
+/* Finish a suspended channel operation, consume any timeout, and release
+ * the sender when the transaction permits it. */
 static RK_ERR kChannelWaitResult_(RK_CHANNEL *const kobj,
                                   RK_TCB *const taskPtr,
                                   RK_BOOL const sending)
@@ -210,17 +228,35 @@ static RK_ERR kChannelWaitResult_(RK_CHANNEL *const kobj,
     return (err);
 }
 
+/* Clear the retained request buffer and size after transfer or expiry. */
 static VOID kChannelClearRequest_(RK_CHANNEL *const kobj)
 {
     kobj->requestPtr = NULL;
     kobj->requestBytes = 0UL;
 }
 
+/* Clear the invocation's retained reply destination and its associated
+ * output fields. */
 static VOID kChannelClearReply_(RK_CHANNEL *const kobj)
 {
     kobj->data.invocation.replyPtr = NULL;
     kobj->data.invocation.replyCapacity = 0UL;
     kobj->data.invocation.replyBytesPtr = NULL;
+}
+
+/* Test whether the channel has a queued sender whose deadline still permits
+ * acceptance. */
+static RK_BOOL kChannelRequestPending_(RK_CHANNEL const *const kobj)
+{
+    return ((kobj->state == RK_CHANNEL_QUEUED) &&
+            (kTimeoutNodeExpired(&kobj->sender->timeoutNode) == RK_FALSE));
+}
+
+/* Test whether a receiver is waiting and can still accept a delivery. */
+static RK_BOOL kChannelReceiverWaiting_(RK_CHANNEL const *const kobj)
+{
+    return (kobj->receiverWaiting &&
+            (kTimeoutNodeExpired(&kobj->receiver->timeoutNode) == RK_FALSE));
 }
 
 /* Binds a Channel to a Task. Before the Channel would live within the TCB. */
@@ -319,11 +355,11 @@ RK_ERR kChannelDestroy(RK_CHANNEL *const kobj)
     return (RK_ERR_SUCCESS);
 }
 
-/**** 
-Sends a message through the channel to a Server 
+/****
+Sends a message through the channel to a Server
     Validate sender/task state and message size
-    
-    1. If the receiver is already waiting, cpy the 
+
+    1. If the receiver is already waiting, cpy the
     message directly to that receiver’s buffer and wake the receiver
     Otherwise:
     2. arm timeout tracking for the sender
@@ -331,7 +367,7 @@ Sends a message through the channel to a Server
         store the request pointer and size
         set channel state to QUEUED
         block the sender by switching context
-        When the receiver eventually accepts and receives the message, 
+        When the receiver eventually accepts and receives the message,
         sender resume
 ****/
 RK_ERR kChannelSend(RK_CHANNEL *const kobj, VOID const *const mesgPtr,
@@ -352,7 +388,7 @@ RK_ERR kChannelSend(RK_CHANNEL *const kobj, VOID const *const mesgPtr,
         RK_CR_EXIT
         return (kChannelCheckResult_(err));
     }
-    if (kobj->receiverWaiting)
+    if (kChannelReceiverWaiting_(kobj) == RK_TRUE)
     {
         if (mesgBytes > kobj->data.send.capacity)
         {
@@ -399,13 +435,13 @@ RK_ERR kChannelSend(RK_CHANNEL *const kobj, VOID const *const mesgPtr,
 
 
 /* Receiver waits for a pending send */
-/*** 
+/***
     Validate the receiver task and buffer size
     If a request is queued, copy it into the receive buffer
     Clear the request
     Mark channel idle
     Wake the sender
-    Otherwise block until a message arrives or timeout occurs 
+    Otherwise block until a message arrives or timeout occurs
 
 ***/
 
@@ -428,7 +464,7 @@ RK_ERR kChannelRecv(RK_CHANNEL *const kobj, VOID *const recvPtr,
         RK_CR_EXIT
         return (kChannelCheckResult_(err));
     }
-    if (kobj->state == RK_CHANNEL_QUEUED)
+    if (kChannelRequestPending_(kobj) == RK_TRUE)
     {
         if (kobj->requestBytes > capacity)
         {
@@ -528,7 +564,7 @@ RK_ERR kChannelCall(RK_CHANNEL *const kobj,
     kobj->state = RK_CHANNEL_QUEUED;
     senderPtr->status = RK_RECEIVING;
     kTaskUpdateEffectivePrioChain(kobj->receiver);
-    if (kobj->receiverWaiting)
+    if (kChannelReceiverWaiting_(kobj) == RK_TRUE)
     {
         kobj->receiverWaiting = RK_FALSE;
         err = kChannelWake_(kobj->receiver);
@@ -569,7 +605,7 @@ populate a RK_CHANNEL_CALL_DATA structure:
 clear the request
 set state to ACTIVE
 record acceptedPriority from the caller’s priority
-the receiver now processes the request 
+the receiver now processes the request
 ***/
 
 RK_ERR kChannelAccept(RK_CHANNEL *const kobj,
@@ -597,7 +633,7 @@ RK_ERR kChannelAccept(RK_CHANNEL *const kobj,
     }
     RK_TCB *const receiverPtr = kobj->receiver;
     RK_TICK const deadline = K_TICK_ADD(kTickGet(), timeout);
-    while (kobj->state != RK_CHANNEL_QUEUED)
+    while (kChannelRequestPending_(kobj) == RK_FALSE)
     {
         if (timeout == RK_NO_WAIT)
         {
@@ -661,7 +697,7 @@ RK_ERR kChannelAccept(RK_CHANNEL *const kobj,
 /* Server sends back the result */
 
 /***
-  
+
     1. Checks:
 
     caller is still the same task
@@ -721,7 +757,8 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
         return (kChannelCheckResult_(RK_ERR_TASK_INVALID_ST));
     }
 #endif
-    if (kobj->state == RK_CHANNEL_ABANDONED)
+    if ((kobj->state == RK_CHANNEL_ABANDONED) ||
+        (kTimeoutNodeExpired(&kobj->sender->timeoutNode) == RK_TRUE))
     {
         kobj->state = RK_CHANNEL_IDLE;
         kChannelClearReply_(kobj);
@@ -732,7 +769,7 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
         return (RK_ERR_SUCCESS);
     }
     if (((replyBytes != 0UL) && (replyPtr == NULL)) ||
-        ((replyBytes % RK_WORD_SIZE) != 0UL))
+        !RK_IS_WORD_ALIGNED(replyBytes))
     {
         RK_CR_EXIT
         return (kChannelCheckResult_(RK_ERR_INVALID_MSG_SIZE));
@@ -766,7 +803,7 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
 }
 
 /***
- 
+
 1. If the task timing out is the sender:
 
     clear pending request
@@ -775,19 +812,19 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
 
     otherwise return to IDLE
 
-    update priority chain
+    return the receiver so PostProc can update its priority
 
 2. If the task timing out is the receiver:
 
     receiverWaiting = FALSE
     for SYNCH_SEND clear temporary receive callback state
 
-This ensures the channel is left in a consistent, 
+This ensures the channel is left in a consistent,
 recoverable state when a task times out.
 
  ***/
 
-VOID kChannelTimeout(RK_TCB *const taskPtr)
+RK_TCB *kChannelTimeout(RK_TCB *const taskPtr)
 {
     RK_CHANNEL *const kobj = taskPtr->waitingChannelPtr;
     K_ASSERT(kobj != NULL);
@@ -807,23 +844,21 @@ VOID kChannelTimeout(RK_TCB *const taskPtr)
             if (kobj->mode == SYNCH_INVOCATION)
                 kChannelClearReply_(kobj);
         }
-        kTaskUpdateEffectivePrioChain(kobj->receiver);
+        return (kobj->receiver);
     }
-    else
+
+    kobj->receiverWaiting = RK_FALSE;
+    if (kobj->mode == SYNCH_SEND)
     {
-        kobj->receiverWaiting = RK_FALSE;
-        if (kobj->mode == SYNCH_SEND)
-        {
-            kobj->data.send.recvPtr = NULL;
-            kobj->data.send.bytesPtr = NULL;
-        }
+        kobj->data.send.recvPtr = NULL;
+        kobj->data.send.bytesPtr = NULL;
     }
-    kTraceRecordObject(kobj, RK_TRACE_OP_TIMEOUT, RK_ERR_TIMEOUT, 0UL);
+    return (NULL);
 }
 
-/**** 
+/****
 
-Priority Handling 
+Priority Handling
 
 1. IF INVOCATION:
 
@@ -834,7 +869,7 @@ caller’s priority while servicing the request
 
 2. IF SEND->RECEIVE:
 if a receiver is waiting and a sender has higher priority than the receiver,
-the receiver’s effective priority may be boosted so the receiver can run and 
+the receiver’s effective priority may be boosted so the receiver can run and
 accept the send promptly
 
 NOTE: CALL ID MATTERS:
@@ -857,7 +892,8 @@ RK_PRIO kChannelTaskBasePrio(RK_TCB const *const taskPtr,
     {
         RK_CHANNEL const *const kobj = kChannelFromNode_(nodePtr);
         if ((kobj->receiver == taskPtr) && (kobj->mode == SYNCH_INVOCATION) &&
-            ((kobj->state == RK_CHANNEL_ACTIVE) ||
+            (((kobj->state == RK_CHANNEL_ACTIVE) &&
+              (kTimeoutNodeExpired(&kobj->sender->timeoutNode) == RK_FALSE)) ||
              (kobj->state == RK_CHANNEL_REPLIED)))
             return (kobj->data.invocation.acceptedPriority);
         nodePtr = nodePtr->nextPtr;
@@ -873,7 +909,7 @@ RK_PRIO kChannelTaskWaiterPrio(RK_TCB const *const taskPtr,
     while (nodePtr != &taskPtr->channelList.listDummy)
     {
         RK_CHANNEL const *const kobj = kChannelFromNode_(nodePtr);
-        if ((kobj->receiver == taskPtr) && (kobj->state == RK_CHANNEL_QUEUED) &&
+        if ((kobj->receiver == taskPtr) && (kChannelRequestPending_(kobj) == RK_TRUE) &&
             (kobj->sender->priority < newPrio))
             newPrio = kobj->sender->priority;
         nodePtr = nodePtr->nextPtr;

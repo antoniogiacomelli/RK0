@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -34,6 +33,7 @@
 #define K_SEMA_IS_BINARY(kobj) ((kobj)->maxValue == 1U)
 #endif
 
+/* Translate internal reschedule results to semaphore-post success. */
 static inline RK_ERR kSemaphorePublicReadyErr_(RK_ERR const err)
 {
     if ((err == RK_ERR_RESCHED_PENDING) ||
@@ -237,9 +237,8 @@ RK_ERR kSemaphorePost(RK_SEMAPHORE *const kobj)
 
     RK_TCB *nextTCBPtr = NULL;
     RK_ERR ret = -1;
-    if (kobj->waitingQueue.size > 0)
+    if (kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr) == RK_ERR_SUCCESS)
     {
-        kWaitQDeq(&(kobj->waitingQueue), &nextTCBPtr);
         if (nextTCBPtr->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)
         {
             kRemoveTimeoutNode(&nextTCBPtr->timeoutNode);

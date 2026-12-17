@@ -2,9 +2,8 @@
 /******************************************************************************/
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** (C) 2026 Antonio Giacomelli <dev@kernel0.org>                             */
 /**                                                                           */
-/** VERSION: V0.93.2                                                          */
+/** VERSION: V0.93.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -16,7 +15,7 @@
 
 /**
  * @brief
- * This file implements a generic ring buffer data structure used 
+ * This file implements a generic ring buffer data structure used
  * by the Message Queue.
  */
 
@@ -24,9 +23,9 @@
 
 #include <kringbuf.h>
 
-/** 
+/**
  This macro performs a copy from a source address to a destination address,
- of z WORDS. D and Z must be pointers to ULONG, and Z must be greater than 0. 
+ of z WORDS. D and Z must be pointers to ULONG, and Z must be greater than 0.
  Note that if z is 1, while(){} is skipped.
 */
 #ifndef K_RINGBUF_CPY
@@ -43,7 +42,7 @@
 #endif
 
 /* Advance the buffer pointer. */
-static inline ULONG *kRingBufAdvance_(struct RK_STRUCT_RING_BUFFER const 
+static inline ULONG *kRingBufAdvance_(struct RK_STRUCT_RING_BUFFER const
     *const kobj,  ULONG *ptr)
 {
     /* walk forward */
@@ -101,7 +100,7 @@ RK_ERR kRingBufInit(struct RK_STRUCT_RING_BUFFER *const kobj,
 
 VOID kRingBufReset(struct RK_STRUCT_RING_BUFFER *const kobj)
 {
-    
+
     kobj->nFull = 0UL; /* number of full slots */
 
     /* On reset read and write positions are the same */
@@ -119,7 +118,7 @@ RK_BOOL kRingBufIsFull(struct RK_STRUCT_RING_BUFFER const *const kobj)
     return ((kobj->nFull >= kobj->maxBuf) ? RK_TRUE : RK_FALSE);
 }
 
- 
+
 VOID kRingBufWrite(struct RK_STRUCT_RING_BUFFER *const kobj,
                    ULONG const *srcPtr)
 {
@@ -163,13 +162,13 @@ VOID kRingBufJam(struct RK_STRUCT_RING_BUFFER *const kobj, ULONG const *srcPtr)
 
     /* Moves readPtr backward one slot */
     kobj->readPtr = kRingBufRetreat_(kobj, kobj->readPtr);
-    
+
     /* Write new value at the location pointed to by readPtr */
     /* do not advance readPtr */
     ULONG *dstPtr = kobj->readPtr;
-    
+
     K_RINGBUF_CPY(dstPtr, srcPtr, kobj->dataSize);
-    
+
     /* Increments the number of full slots */
     kobj->nFull++;
 }
