@@ -140,8 +140,8 @@ VOID kPostProcTestBroadcastStep(VOID *const object)
     if (irqProbeSteps != 1U)
         return;
 
-    /* The deadline must expire between receivers while the broadcast owner
-     * retains the scheduler. PostProc will ready the sleeper afterward. */
+    /* SysTick readies the lone expired sleeper between receivers while
+     * scheduler protection keeps the sleeper from running. */
     for (UINT tick = 0U; tick < (UINT)SHORT_WAIT + 5U; tick++)
     {
         RK_TICK const before = RK_gRunTime.globalTick;
@@ -156,13 +156,14 @@ VOID kPostProcTestBroadcastStep(VOID *const object)
         Check_((RK_BOOL)(RK_gRunTime.globalTick != before),
                 "real SysTick preempts broadcast processing");
         irqProbeTicks++;
-        if (kTimeoutNodeExpired(&lateHandle->timeoutNode) == RK_TRUE)
+        if (lateHandle->status == RK_READY)
             break;
     }
-    Check_((RK_BOOL)((lateHandle->status == RK_SLEEPING_DELAY) &&
-                     (kTimeoutNodeExpired(&lateHandle->timeoutNode) == RK_TRUE) &&
-                     (results[2] == RK_ERR_ERROR)),
-            "ISR records a deadline without readying the sleeper in the ISR");
+    Check_((RK_BOOL)((lateHandle->status == RK_READY) &&
+                     (kTimeoutNodeIsArmed(&lateHandle->timeoutNode) == RK_FALSE)),
+            "SysTick readies the lone sleeper and disarms its timeout");
+    Check_((RK_BOOL)(results[2] == RK_ERR_ERROR),
+            "sleeper does not run during broadcast fanout");
 }
 
 static VOID ProbeInterrupts_(UINT const mode)
