@@ -2843,10 +2843,7 @@ another. RK0 0.93.2 uses <code>RK_TASK_EVENT</code> for these 32-bit masks.</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">/* SPDX-License-Identifier: Apache-2.0 */
-/* RK0 - The Embedded Real-Time Kernel '0' */
-/* (C) 2026 Antonio Giacomelli &lt;dev@kernel0.org&gt; */
-
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">
 /*
  * One publisher broadcasts HUMIDITY, TEMPERATURE and AIRFLOW using task events.
  * Each subject has an event bit. A task subscribes by selecting its subject mask
@@ -2939,7 +2936,7 @@ static VOID Publish_(Subject const *const subject, ULONG const sequence)
 
     RK_TASK_EVENT doneEvents = 0UL;
     /* Broadcast only to tasks that subscribed to this subject. */
-    kSchLock();
+    kSchLock(); /** <-- we do not use a mutex lock here because we shall guarantee no preemption to avoid deadlocks in this case */
     for (UINT i = 0U; i &lt; N_SUBSCRIBERS; i++)
     {
         if ((subscriptions[i].subjects &amp; subject-&gt;event) != 0UL)
