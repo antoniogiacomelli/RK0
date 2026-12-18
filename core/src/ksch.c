@@ -316,7 +316,10 @@ RK_ERR kWaitQRemove(RK_TCBQ *const kobj, RK_TCB *const tcbPtr)
 
     return (err);
 }
-/* A due waiter stays linked until the deferred timeout is processed. */
+/* Return the first live waiter in queue order. A logically expired task
+ * may still be linked until deferred processing claims its timeout.
+ * Skipping such tasks prevents a late resource grant and excludes their
+ * donations when calculating an owner's inherited priority. */
 RK_TCB *kWaitQPeek(RK_TCBQ const *const kobj)
 {
     RK_NODE const *node = kobj->listDummy.nextPtr;
@@ -368,7 +371,7 @@ RK_ERR kReschedTask(RK_TCB *tcbPtr)
     return (RK_ERR_RESCHED_NOT_NEEDED); /* RUNNING prio is higher */
 }
 
-/* Re-evaluate dispatch after the RUNNING task priority changes in place. */
+/* reeval dispatch after the RUNNING task priority changes in place. */
 RK_ERR kReschedRunning(VOID)
 {
     RK_PRIO const readyPrio = kCalcNextTaskPrio_();
@@ -394,8 +397,9 @@ static inline RK_PRIO kTaskMinPrio_(RK_PRIO const currentPrio,
 }
 
 #if (RK_CONF_MUTEX == ON)
-/* Fold the ceilings and live waiter donations of owned mutexes into the
- * task's effective priority. */
+/*  kWaitQPeek() selects
+ the next eligible donor, allowing the owner to retain the strongest
+  priority required by its remaining waiters and owned mutexes. */
 static RK_PRIO kTaskOwnedMutexPrio_(RK_TCB *const ownerTcb,
                                     RK_PRIO const currentPrio)
 {
@@ -430,8 +434,7 @@ static RK_PRIO kTaskOwnedMutexPrio_(RK_TCB *const ownerTcb,
 #endif
 
 #if (RK_CONF_BARRIER == ON)
-/* Apply the ceiling of the task's current barrier participation when
- * enabled. */
+/* ceiling of the task's current barrier participation */
 static RK_PRIO kTaskBarrierCeilingPrio_(RK_TCB *const taskPtr,
                                         RK_PRIO const currentPrio)
 {
@@ -450,8 +453,8 @@ static RK_PRIO kTaskBarrierCeilingPrio_(RK_TCB *const taskPtr,
 #endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
-/* Apply the ceiling of the broadcast cohort the task has joined when
- * enabled. */
+/*  the ceiling of the broadcast cohort (fancy word)
+the task has joined whe enabled. */
 static RK_PRIO kTaskBroadcastCeilingPrio_(RK_TCB *const taskPtr,
                                      RK_PRIO const currentPrio)
 {
@@ -470,7 +473,7 @@ static RK_PRIO kTaskBroadcastCeilingPrio_(RK_TCB *const taskPtr,
 #endif
 
 #if (RK_CONF_ASYNCH_MESG == ON)
-/* Apply the ceiling of a valid message pool when enabled. */
+/*  ceiling of a valid message pool when enabled. */
 static RK_PRIO kTaskAsynchMesgPoolCeilingPrio_(
     RK_MEM_PARTITION const *const poolPtr,
     RK_PRIO const currentPrio)
@@ -486,11 +489,10 @@ static RK_PRIO kTaskAsynchMesgPoolCeilingPrio_(
 }
 
 /*
- * Apply the asynchronous-message priority ceiling. Each owned message points
- * back to its pool, and each pool may contribute one ceiling. A task waiting to
- * allocate from a ceiling-enabled pool is also raised while it remains queued
- * on that pool. Lower numeric RK_PRIO values are higher scheduler priorities.
- */
+  apply the asynchronous-message priority ceiling. Each owned message points
+  back to its pool, and each pool may contribute one ceiling. A task waiting to
+  allocate from a ceiling-enabled pool is also raised while it remains queued
+  on that pool */
 static RK_PRIO kTaskAsynchMesgCeilingPrio_(RK_TCB *const taskPtr,
                                            RK_PRIO const currentPrio)
 {
@@ -718,6 +720,12 @@ static RK_TCB *kTaskPriorityRecipient_(RK_TCB const *const taskPtr)
     return (NULL);
 }
 
+/* Propagate a priority change through the affected mutex owners and
+ * channel receivers. For each task, recalculate its effective priority,
+ * update queue membership and identify the next recipient atomically.
+ * An unchanged priority ends propagation. In deferred timeout processing,
+ * restoring the interrupt state between owners allows SysTick and other
+ * IRQs to run during a potentially long inheritance chain. */
 VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const tcbPtr,
                                        RK_TCB *const actorPtr)
 {
@@ -1676,12 +1684,17 @@ VOID kSwtch(VOID)
     RK_TCB *currRK_gRunPtr = RK_gRunPtr;
     RK_TCB *nextRK_gRunPtr = NULL;
 
-    /* A blocking PostProc callback can itself depend on task timeouts. */
+    /* PendSV normally selects from the ready queues with IRQs masked.
+     * A blocked PostProc callback may depend on task timeouts to make
+     * progress, so PendSV drains due expirations when PostProc cannot.
+     * Allow IRQs around this work, which takes its own critical sections. */
     if ((kTimeoutsDue() == RK_TRUE) && (kPostProcCanDrainTimeouts() == RK_FALSE))
     {
         RK_EN_IRQ
         kProcessExpiredTimeouts();
         RK_DIS_IRQ
+        /* Re-evaluate dispatch with the updated ready queues. The timeout
+         * work may have completed without requiring a different task. */
         if ((RK_gRunPtr->status == RK_RUNNING) &&
             (kTickDispatchDecision_(RK_TRUE) == 0U))
         {
@@ -1781,11 +1794,11 @@ RK_COMPILER_BARRIER\
 }while(0)
 
 
-/*
- * SysTick is not a time-slice. Equal-priority tasks rotate only when the
- * running task yields or blocks; tick preemption is only for work made ready
- * by tick processing that outranks the running task.
- */
+/* Decide whether the current tick requires a PendSV request. A running
+ * preemptible task can be displaced when tick processing has made more
+ * urgent work ready. PostProc has precedence at its own priority. Equal
+ * priority user tasks rotate on yield or block. A scheduler lock defers
+ * preemption until unlock, while a blocked task requires dispatch. */
 RK_FORCE_INLINE
 static inline UINT kTickDispatchDecision_(RK_BOOL const tickMadeTaskReady)
 {
@@ -1829,11 +1842,21 @@ static inline UINT kTickDispatchDecision_(RK_BOOL const tickMadeTaskReady)
 /* TICK MANAGEMENT                                                            */
 /******************************************************************************/
 
-/* called from SysTick_Handler */
-
+/* Separate delta lists for task delays/bounded waits and callout timers. */
 volatile RK_TIMEOUT_NODE *RK_gTimeOutListHeadPtr = NULL;
 volatile RK_TIMEOUT_NODE *RK_gTimerListHeadPtr = NULL;
 
+/* Called by SysTick_Handler once per serviced tick. Limit expiry processing
+ * to constant-time list checks and at most one sleep expiry.
+ * Task timeout and callout deadlines are advanced independently.
+ *
+ *   SysTick
+ *      +-- lone plain sleep -------> ready queue
+ *      +-- other task expiries ----> PostProc or PendSV --> ready queue
+ *      +-- due callouts -----------> PostProc (callbacks and reload)
+ *
+ * A return value of 1 requests PendSV from the exception handler. PendSV
+ * performs the actual task selection and context switch. */
 UINT kTickHandler(VOID)
 {
     RK_TASK_EVENT postProcFlags = 0U;
@@ -1851,21 +1874,30 @@ UINT kTickHandler(VOID)
 
     if ((RK_gTimeOutListHeadPtr != NULL) && (kHandleTimeoutList() == RK_TRUE))
     {
+        /* A single sleep can be unlinked and made ready immediately,
+         * allowing direct dispatch to the sleeper at exception exit. */
         if (kWakeSingleExpiredSleep() == RK_TRUE)
         {
             tickMadeTaskReady = RK_TRUE;
         }
         else if (kPostProcCanDrainTimeouts() == RK_TRUE)
         {
+            /* Delegate batch expiry, object cleanup and priority repair to
+             * the non-preemptible PostProc task. */
             postProcFlags |= RK_POSTPROC_TIMEOUT_SIG;
         }
         else
         {
+            /* PostProc is blocked within a callback. Request PendSV even
+             * when a task has yet to become ready, so the scheduler can
+             * complete the due expirations and unblock dependent tasks. */
             deferToPendSV = RK_TRUE;
         }
     }
 
 #if (RK_CONF_CALLOUT_TIMER == ON)
+    /* Stop the callout list's head at zero and signal PostProc to remove
+     * expired timers, invoke callbacks and reload periodic timers. */
     if (RK_gTimerListHeadPtr != NULL)
     {
         if (RK_gTimerListHeadPtr->dtick > 0UL)
@@ -1881,6 +1913,9 @@ UINT kTickHandler(VOID)
 #endif
     if (postProcFlags != 0U)
     {
+        /* Latch both kinds of deferred work together. PostProc is made
+         * ready if it is waiting for internal work, and the dispatch
+         * decision then uses the updated ready queues. */
         kPostProcSignalFromTick(postProcFlags);
         tickMadeTaskReady = RK_TRUE;
     }

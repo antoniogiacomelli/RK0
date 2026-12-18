@@ -225,9 +225,10 @@
  * required periods exactly.
  */
 
-/* Builds scheduler-start phase sleep for static tasks through kSleepRelease(). */
+/* Builds scheduler-start phase sleep for
+static tasks through kSleepRelease(). */
 #ifndef RK_CONF_SLEEP_RELEASE
-#define RK_CONF_SLEEP_RELEASE (OFF)
+#define RK_CONF_SLEEP_RELEASE (ON)
 #endif
 
 /* Builds absolute-deadline sleep through kSleepUntil(). */

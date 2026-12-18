@@ -26,8 +26,24 @@
 
 ULONG RK_gSysTickInterval = 0;
 
-/* Ticks that the delta list has yet to absorb while its head is due. */
-static RK_TICK pendingTimeoutTicks;
+
+/*
+RK_gTimeOutListHeadPtr are tasks waiting for a condition other than an applica_
+tion timer expired
+
+RK_gTimerListHeadPtr are the callout timer countdown (apptimer)
+
+ Both are delta-lists, so the head is checked
+ When the head becomes due, SysTick may leave it linked for deferred
+processing. Further ticks accumulate in pendingTimeoutTicks. A node is
+logically due as soon as the sum of deltas from the head through that
+ node is less than or equal to pendingTimeoutTicks. This keeps later
+ deadlines accurate even when PostProc runs late.
+*/
+
+
+static RK_TICK pendingTimeoutTicks; /* solely for the timeout list */
+
 
 RK_TICK kTickGet(void)
 {
@@ -55,12 +71,15 @@ RK_TICK kTickGetMs(VOID)
     return (ret);
 }
 
+/* listRefPtr identifies the owning list until the node is removed.
+a due node can therefore remain armed while awaiting deferred expiry. */
 RK_BOOL kTimeoutNodeIsArmed(RK_TIMEOUT_NODE const *node)
 {
     return (((node != NULL) && (node->listRefPtr != NULL)) ? RK_TRUE
                                                            : RK_FALSE);
 }
 
+/* clean list */
 VOID kTimeoutNodeReset(RK_TIMEOUT_NODE *node)
 {
     if (node == NULL)
@@ -77,6 +96,7 @@ VOID kTimeoutNodeReset(RK_TIMEOUT_NODE *node)
     node->waitInfo = 0U;
 }
 
+/* cancel an activated node */
 RK_ERR kTimeoutNodeDisarm(RK_TIMEOUT_NODE *node)
 {
     RK_ERR err = kRemoveTimeoutNode(node);
@@ -142,8 +162,8 @@ RK_ERR kDelay(RK_TICK const ticks)
 /******************************************************************************
  * CALLOUT TIMERS
  *****************************************************************************/
-/* Arm a callout timer at its initial phase plus its period and record its
- * next deadline. */
+/* arm a callout timer at its initial phase plus its period and record its
+ NEXT deadline. */
 static inline RK_ERR kTimerListAdd_(RK_TIMER *kobj, RK_TICK phase,
                                     RK_TICK countTicks, RK_TIMER_CALLOUT funPtr,
                                     VOID *argsPtr, RK_OPTION reload)
@@ -218,6 +238,8 @@ RK_ERR kTimerInit(RK_TIMER *const kobj, RK_TICK const phase,
     return (err);
 }
 
+/* REarm a periodic callout using the delay to the NEXT
+deadline calculated  by PostProc after the callback  */
 VOID kTimerReload(RK_TIMER *kobj, RK_TICK delay)
 {
     kobj->timeoutNode.timeoutType = RK_TIMEOUT_CALL;
@@ -226,6 +248,7 @@ VOID kTimerReload(RK_TIMER *kobj, RK_TICK delay)
     kTraceRecordObject(kobj, RK_TRACE_OP_RELOAD, err, delay);
 }
 
+/* remove a due callout node before PostProc invokes its callback. */
 VOID kRemoveTimerNode(RK_TIMEOUT_NODE *node)
 {
     RK_ERR err = kTimeoutNodeDisarm(node);
@@ -266,6 +289,8 @@ RK_ERR kTimerCancel(RK_TIMER *const kobj)
 /*******************************************************************************
  * SLEEP TIMER AND BLOCKING TIME-OUT
  ******************************************************************************/
+/* timeout insertion and transition to a sleeping
+ state take place in the same critical section. */
 RK_ERR kSleepDelay(RK_TICK ticks)
 {
     RK_CR_AREA
@@ -312,6 +337,8 @@ RK_ERR kSleepDelay(RK_TICK ticks)
 }
 
 #if (RK_CONF_SLEEP_RELEASE == ON)
+/* end the current activation and sleep until the next release on the
+ * scheduler-start phase grid, advancing past any elapsed releases. */
 RK_ERR kSleepRelease(RK_TICK period)
 {
 
@@ -348,7 +375,7 @@ RK_ERR kSleepRelease(RK_TICK period)
     }
 
 #if (RK_CONF_DYNAMIC_TASK == ON)
-    /* The scheduler-start phase grid is reserved for static tasks. */
+    /* reserved for static tasks as dynamic tasks dont have a common grid */
     if (kTaskIsDynamic(RK_gRunPtr) == RK_TRUE)
     {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -359,20 +386,14 @@ RK_ERR kSleepRelease(RK_TICK period)
     }
 #endif
 
-    /* a call to sleep release means end cycle + schedule next activation */
-    /* first waketime is 0, meaning the initial baseWake for every task is */
-    /* when the schedular starts, so, on the first activation of every task */
-    /* the accumulated delay until the end of its computation time is taken */
-    /* into account. */
-    /* offsetFactor is 1 for no overrun */
-    /* then, offset is factor x period.    */
-    /* delay = offset+current */
-
+    /* wakeTime initially refers to scheduler start,  later calls it
+     holds the previous scheduled release, preserving the task's phase
+     across variations in execution time and dispatch latency. gzuz */
     RK_TICK current = kTickGet();
     RK_TICK baseWake = RK_gRunPtr->wakeTime;
     RK_TICK elapsed = K_TICK_DELTA(current, baseWake);
 
-    /* elapsed/period is > 0 iff */
+    /* Choose the first release strictly after the current tick. */
     RK_TICK offsetFactor = ((elapsed / period) + 1);
     if (offsetFactor > 1)
     {
@@ -395,11 +416,8 @@ RK_ERR kSleepRelease(RK_TICK period)
             return (RK_ERR_ERROR);
         }
 #else
-        {
-            /* this is not supposed to happen, but a possible fallback is
-            to set reassign delay to remaining time next phase */
-
-            /* get remainder */
+        {   /* not supposed to happen, if ever
+             recover choosing the next period boundary from tick zero */
             RK_TICK rem = current - (current / period) * period;
             delay = (rem == 0UL) ? period : (period - rem);
             nextWake = K_TICK_ADD(current, delay);
@@ -423,7 +441,7 @@ RK_ERR kSleepRelease(RK_TICK period)
 #endif
 
 #if (RK_CONF_SLEEP_UNTIL == ON)
-/* sleep for time, relative to local anchored tick */
+
 RK_ERR kSleepUntil(RK_TICK *lastTickPtr, RK_TICK const ticks)
 {
     RK_CR_AREA
@@ -464,10 +482,10 @@ RK_ERR kSleepUntil(RK_TICK *lastTickPtr, RK_TICK const ticks)
 
     RK_TICK now = kTickGet();
 
-    /* advance   */
+    /* add to the absolute deadline, allowing for tick counter wrap. */
     *lastTickPtr = K_TICK_ADD(*lastTickPtr, ticks);
 
-    /* late or on-time  */
+    /* A deadline at or before the current tick has already elapsed. */
     if (kTickIsElapsed(*lastTickPtr, now))
     {
         RK_gRunPtr->overrunCount += 1U;
@@ -493,8 +511,12 @@ RK_ERR kSleepUntil(RK_TICK *lastTickPtr, RK_TICK const ticks)
 }
 #endif
 
-/* Insert a relative deadline into the delta list, preserving the absolute
- * deadlines of its neighbours. */
+/*
+  delta list management:
+  insert a delay relative to the list's current time base. Subtract the
+  deltas of earlier nodes, then subtract the inserted delta from its
+  successor to preserve every existing deadline. Equal deadlines have
+  zero intervening deltas. */
 static void kTimeoutListInsertDelta_(RK_TIMEOUT_NODE **headPtr,
                                      RK_TIMEOUT_NODE *node)
 {
@@ -508,7 +530,7 @@ static void kTimeoutListInsertDelta_(RK_TIMEOUT_NODE **headPtr,
         currPtr = currPtr->nextPtr;
     }
 
-    /* Link node in between prevPtr and currPtr */
+    /* Link the new node and transfer its share of the successor's delta. */
     node->nextPtr = currPtr;
     node->prevPtr = prevPtr;
 
@@ -528,7 +550,12 @@ static void kTimeoutListInsertDelta_(RK_TIMEOUT_NODE **headPtr,
     }
 }
 
-/* Rebase the list before inserting a new delay relative to the current tick. */
+/* add accumulated ticks before inserting a new task timeout, so the new
+  delay starts from the actual current tick. Reduce every elapsed deadline
+  to a zero delta and apply the remainder to the first future deadline.
+
+  due nodes remain linked for expiry processing. the caller holds the
+  critical section throughout the traversal. */
 static VOID kApplyPendingTimeoutTicks_(VOID)
 {
     volatile RK_TIMEOUT_NODE *node = RK_gTimeOutListHeadPtr;
@@ -546,7 +573,7 @@ static VOID kApplyPendingTimeoutTicks_(VOID)
     pendingTimeoutTicks = 0UL;
 }
 
-/* Select the task-timeout or callout list for this node. */
+/* grab task-timeout or callout list for this node. */
 RK_FORCE_INLINE static inline volatile RK_TIMEOUT_NODE **
 kTimeoutNodeListRef_(RK_TIMEOUT_NODE *const node)
 {
@@ -560,7 +587,10 @@ kTimeoutNodeListRef_(RK_TIMEOUT_NODE *const node)
     return (&RK_gTimeOutListHeadPtr);
 }
 
-/* add caller to timeout list (delta-list) */
+/* arm timeout node. task's new
+ wait starts with a clear timeout result.
+ task callers hold the critical
+ section through list insertion and the change to a blocked state. */
 RK_ERR kTimeoutNodeAdd(RK_TIMEOUT_NODE *timeOutNode, RK_TICK timeout)
 {
     if (timeout == 0)
@@ -625,8 +655,7 @@ RK_ERR kTimeoutNodeAdd(RK_TIMEOUT_NODE *timeOutNode, RK_TICK timeout)
     return (RK_ERR_SUCCESS);
 }
 /*
- * A normal wake removes the task's timeout node before it runs again. Retrying
- * a wait must retain the original deadline instead of restarting its budget.
+  retrying  a wait must retain the original deadline instead of restarting its budget.
  */
 RK_ERR kTimeoutNodeAddUntil(RK_TIMEOUT_NODE *const node,
                             RK_TICK const timeout, RK_TICK const deadline)
@@ -647,7 +676,7 @@ RK_ERR kTimeoutNodeAddUntil(RK_TIMEOUT_NODE *const node,
 }
 
 #if (RK_CONF_SYNCH_MESG == ON)
-/* Identify timeout types that require synchronous channel cleanup. */
+/* what timeout types that require synchronous channel cleanup? */
 static RK_BOOL kTimeoutIsChannelWait_(UINT const timeoutType)
 {
     return ((timeoutType == RK_TIMEOUT_SYNCH_SEND) ||
@@ -656,7 +685,9 @@ static RK_BOOL kTimeoutIsChannelWait_(UINT const timeoutType)
 }
 #endif
 
-/* Claim the wait with the timeout-list removal, before allowing an IRQ grant. */
+/*  claim an unlinked timeout while interrupts are still masked:
+  detach the task from its object wait or change its wait state so a concurrent IRQcant complete the expired operation. Store the affected mutex owner
+  or channel receiver in priorityRecipient for subsequent recalculation. */
 static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
                                  RK_TCB **const priorityRecipient)
 {
@@ -672,6 +703,7 @@ static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
 #if (RK_CONF_MUTEX == ON)
         if (err == RK_ERR_SUCCESS)
         {
+            /* Identify the owner while the waiter and mutex state are stable. */
             *priorityRecipient = kMutexTimeoutOwner(taskPtr);
         }
 #endif
@@ -683,7 +715,8 @@ static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
     }
     if (taskPtr->timeoutNode.timeoutType == RK_TIMEOUT_EVENTFLAGS)
     {
-        /* A later signal can latch flags for the next wait. */
+        /* Leave the flag-wait state so a later IRQ can latch flags for the
+         * next wait while the current wait completes with a timeout. */
         taskPtr->status = RK_BLOCKED;
         return (RK_ERR_SUCCESS);
     }
@@ -699,7 +732,10 @@ static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
     return (RK_ERR_ERROR);
 }
 
-/* Publish a completed wait on the ready queue with interrupts masked. */
+/* Publish a completed wait on the ready queue at its current effective
+  priority.
+ A plain sleep ends normally.
+ An expired object or event wait reports a timeout on resumption. */
 static RK_BOOL kTimeoutEnqueueReady_(RK_TCB *const taskPtr,
                                      RK_BOOL const timedOut)
 {
@@ -714,8 +750,12 @@ static RK_BOOL kTimeoutEnqueueReady_(RK_TCB *const taskPtr,
     return (err == RK_ERR_SUCCESS);
 }
 
-/* Apply any priority changes caused by a claimed expiry, then put the task
- * on the ready queue. Each priority update protects its own shared state. */
+/* end a claimed timeout in deferred context. recalc any affected
+  priority inheritance chain before publishing the waiter as ready.
+  Each mutex owner or channel receiver derives its effective priority from its
+  remaining priority constraints, so expiry of the highest-priority waiter
+  allows the next highest donation to take effect. The priority operations
+  protect their own calculations and queue updates with critical sections. */
 static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
                               RK_TCB *const priorityRecipient)
 {
@@ -726,7 +766,8 @@ static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
         kTaskUpdateEffectivePrioChainFrom(priorityRecipient, actor);
     }
 #if (RK_CONF_ASYNCH_MESG == ON)
-    /* Only a pool allocation can give the waiter a ceiling for queueing. */
+    /*  expired message allocation can withdraw the ceiling acquired
+     while waiting for a pool block. Recompute the waiter's own priority. */
     if ((timeoutType == RK_TIMEOUT_BLOCKING) && (taskPtr->status == RK_WAITING_ALLOC))
     {
         kTaskUpdateEffectivePrioChain(taskPtr);
@@ -746,12 +787,19 @@ static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
     RK_CR_EXIT
 }
 
+/* head is the earliest deadline. Its delta and the accumulated ticks
+  are sufficient to test whether the task list has any due nodes. */
 RK_BOOL kTimeoutsDue(VOID)
 {
     return ((RK_gTimeOutListHeadPtr != NULL) &&
             (RK_gTimeOutListHeadPtr->dtick <= pendingTimeoutTicks));
 }
 
+/* Test a particular tsk's deadline while its timeout remains armed. Wait
+  grants and priority calculations use this during deferred expiry. Walk
+  backwards! to consume the deltas through the head, returning early if
+  the available pending ticks cannot cover them. The caller protects the
+  list with a critical section. */
 RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const *node)
 {
     if ((node->listRefPtr != &RK_gTimeOutListHeadPtr) ||
@@ -773,7 +821,10 @@ RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const *node)
     return (RK_TRUE);
 }
 
-/* SysTick advances the head or records time for PostProc to apply. */
+/* advance the task timeout clock by one serviced SysTick in constant time.
+ Decrement the head directly while it is in the future. With an expiry
+  outstanding, accumulate further elapsed ticks for the next processing
+  pass. Return whether at least one deadline is due. */
 RK_BOOL kHandleTimeoutList(VOID)
 {
     if (RK_gTimeOutListHeadPtr == NULL)
@@ -786,13 +837,15 @@ RK_BOOL kHandleTimeoutList(VOID)
     }
     else if (pendingTimeoutTicks < RK_MAX_PERIOD)
     {
-        /* Every delay in this list is at most RK_MAX_PERIOD from its base. */
+        /* By RK_MAX_PERIOD elapsed ticks, every existing timeout is due. */
         pendingTimeoutTicks++;
     }
     return (kTimeoutsDue());
 }
 
-/* Consume the head's delta and unlink it without moving later deadlines. */
+/* consume an expired head's delta from the pending ticks. Setting its
+  delta to zero before removal keeps the successor's relative interval
+  intact.  remaining elapsed ticks will be applied to later nodes. */
 static RK_ERR kRemoveExpiredTimeoutHead_(RK_TIMEOUT_NODE *const node)
 {
     pendingTimeoutTicks -= node->dtick;
@@ -802,6 +855,12 @@ static RK_ERR kRemoveExpiredTimeoutHead_(RK_TIMEOUT_NODE *const node)
     return (err);
 }
 
+/* complete one plain sleep directly during SysTick. kSleepDelay(),
+ kSleepUntil() and kSleepRelease() all use RK_TIMEOUT_TIME_EVENT. An
+ isolated expiry requires only unlinking the timeout and updating the
+ ready queue. The sleeper retains its current effective priority.
+ a batch or an object wait uses deferred processing to bound ISR time.
+ the caller has established that the head is due and masked interrupts. */
 RK_BOOL kWakeSingleExpiredSleep(VOID)
 {
     RK_TIMEOUT_NODE *const node = (RK_TIMEOUT_NODE *)RK_gTimeOutListHeadPtr;
@@ -812,6 +871,8 @@ RK_BOOL kWakeSingleExpiredSleep(VOID)
 
     RK_TIMEOUT_NODE *const next = node->nextPtr;
     RK_TICK const remaining = pendingTimeoutTicks - node->dtick;
+    /* If the successor is due too, defer the whole batch.
+     * All subsequent deadlines follow in non-decreasing order. */
     if ((next != NULL) && (next->dtick <= remaining))
     {
         return (RK_FALSE);
@@ -823,6 +884,7 @@ RK_BOOL kWakeSingleExpiredSleep(VOID)
     }
     if (next != NULL)
     {
+        /* Express the next future deadline relative to the current tick. */
         next->dtick -= remaining;
     }
     pendingTimeoutTicks = 0UL;
@@ -831,7 +893,20 @@ RK_BOOL kWakeSingleExpiredSleep(VOID)
     return (kTimeoutEnqueueReady_(taskPtr, RK_FALSE));
 }
 
-VOID kProcessExpiredTimeouts(VOID)
+/*
+!! critical:
+  an IRQ cannot grant a wait during its expiry transition, while
+  interrupts can run between priority updates. The scheduler can dispatch
+ the completed task after deferred processing yields or finishes.
+
+  Drain due task timeouts in PostProc, or in PendSV when PostProc is
+  blocked inside a callback. Each iteration proceeds in three stages.
+
+   mask IRQ -> unlink timeout and claim wait -> restore IRQ state
+   recompute affected priorities (one critical section per task)
+mask IRQ -> publish ready task -> restore IRQ state
+*/
+ VOID kProcessExpiredTimeouts(VOID)
 {
     RK_CR_AREA
     while (1)
@@ -840,6 +915,7 @@ VOID kProcessExpiredTimeouts(VOID)
         RK_TIMEOUT_NODE *const node = (RK_TIMEOUT_NODE *)RK_gTimeOutListHeadPtr;
         if (kTimeoutsDue() == RK_FALSE)
         {
+            /* Apply any leftover ticks to the first future deadline. */
             if (node != NULL)
             {
                 node->dtick -= pendingTimeoutTicks;
@@ -866,6 +942,7 @@ VOID kProcessExpiredTimeouts(VOID)
         }
     }
 }
+/* remove an armed node from either delta list. */
 RK_ERR kRemoveTimeoutNode(RK_TIMEOUT_NODE *node)
 {
     if (node == NULL)
