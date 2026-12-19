@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.94.0 | DocBook: 0940.0.0.1">
+<meta name="author" content="System: V0.94.0 | DocBook: 0940.0.0.2">
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -443,7 +443,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <div id="header">
 <h1>RK0: The Real-Time Kernel '0'</h1>
 <div class="details">
-<span id="author" class="author">System: V0.94.0 | DocBook: 0940.0.0.1</span><br>
+<span id="author" class="author">System: V0.94.0 | DocBook: 0940.0.0.2</span><br>
 </div>
 <div id="toc" class="toc2">
 <div id="toctitle">Table of Contents</div>
@@ -645,34 +645,6 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </div>
 <div class="paragraph">
 <p>RK0 does not reject generic services; it provides them where generality is beneficial. Additionally, RK0 offers services whose semantics directly encode common real-time coordination patterns. The objective is not to prevent composition, but to eliminate the need for applications to reconstruct complex real-time semantics from weak primitives.</p>
-</div>
-<div class="paragraph">
-<p>Several concrete examples illustrate this approach:</p>
-</div>
-<div class="olist arabic">
-<ol class="arabic">
-<li>
-<p>RK0 provides an application-owned byte FIFO (<code>RK_FIFO</code>). It transfers arbitrary byte counts by copy, up to the available space or data, and returns the actual number transferred. An application can compose a blocking pipe from the FIFO and a Monitor, as shown in <a href="#blocking_pipe">Usage Example: Blocking Pipe Using a Monitor</a>. The application selects the synchronisation policy that suits its tasks and data flow.</p>
-</li>
-<li>
-<p>The single-slot Mailbox provides a bounded pick-up point for a discrete message, with optional receiver ownership and priority inheritance. For queued asynchronous messages, task-bound endpoints transfer ownership of pool-backed messages and an optional pool ceiling protects the producer while preparing the payload, as well as the receiver while it holds the message.</p>
-</li>
-<li>
-<p>The Most-Recent Message protocol addresses a recurring pattern: 1:N communication in which consumers require the latest relevant state rather than a backlog of samples. Last-message semantics is necessary for responsive control structures, including cascaded or hierarchical control loops. Keeping data integrity in a 1:N fully asynchronous setting (e.g., using double/triple buffering) is not trivial and is a common need.</p>
-</li>
-<li>
-<p>Mutexes illustrate another design guideline. RK0 does not support recursive mutex locking; such attempts are treated as faults. The mutex service supports both <a href="https://antoniogiacomelli.github.io/RK0/#design_approach"><em>fully transitive priority inheritance over nested locks</em></a> and the Immediate Priority Ceiling Protocol. The application selects the protocol that best matches each resource dependency.</p>
-</li>
-</ol>
-</div>
-<div class="paragraph">
-<p>Nevertheless, the critical factor is not only recognising common concurrency needs as a kernel concern, but also handling their worst-case scenarios.</p>
-</div>
-<div class="paragraph">
-<p>Examples of this criterion applied: we have different <code>sleep()</code> primitives, but the property (sleep time) is inherent to each Task; non-opaque treatment of monitors, because application policy is needed to design these mechanisms efficiently, impacting execution progress differently.</p>
-</div>
-<div class="paragraph">
-<p>The <a href="https://github.com/antoniogiacomelli/RK0/wiki/">Wiki</a> provides operational guidance; the <a href="https://www.rkernel0.org/blog">Blog</a> has essays with design insights.</p>
 </div>
 </div>
 </div>
@@ -6703,7 +6675,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-19 19:00:49 -0300
+Last updated 2026-12-19 19:04:33 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
