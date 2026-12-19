@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -14,173 +14,99 @@
 /******************************************************************************/
 
 /**
- * @brief
- * This file implements a generic ring buffer data structure used
- * by the Message Queue.
+ * @brief Nonblocking FIFO for arbitrary byte streams in application storage.
  */
-
 #define RK_SOURCE_CODE
 
 #include <kringbuf.h>
+#include <kstring.h>
 
-/**
- This macro performs a copy from a source address to a destination address,
- of z WORDS. D and Z must be pointers to ULONG, and Z must be greater than 0.
- Note that if z is 1, while(){} is skipped.
-*/
-#ifndef K_RINGBUF_CPY
-#define K_RINGBUF_CPY(d, s, z)                                                 \
-    do                                                                         \
-    {                                                                          \
-        ULONG words_ = (z);                                                    \
-        while (--words_)                                                       \
-        {                                                                      \
-            *(d)++ = *(s)++;                                                   \
-        }                                                                      \
-        *(d)++ = *(s)++;                                                       \
-    } while (0)
-#endif
-
-/* Advance the buffer pointer. */
-static inline ULONG *kRingBufAdvance_(struct RK_STRUCT_RING_BUFFER const
-    *const kobj,  ULONG *ptr)
+RK_ERR kFIFOInit(RK_FIFO *const kobj, VOID *const bufferPtr,
+                 ULONG const capacity)
 {
-    /* walk forward */
-    ptr += kobj->dataSize;
-    /* then wrap around if reaching end of buffer */
-    if (ptr == kobj->bufEndPtr)
-    {
-        ptr = kobj->bufPtr;
-    }
-    /* return the position address */
-    return (ptr);
-}
-
-/* Walk back the buffer pointer. */
-static inline ULONG *kRingBufRetreat_(struct RK_STRUCT_RING_BUFFER const *const kobj,
-                               ULONG *ptr)
-{
-    /* Wrap around first, if beginning of buffer */
-    if (ptr == kobj->bufPtr)
-    {
-        ptr = kobj->bufEndPtr;
-    }
-    /* Then walk back */
-    ptr -= kobj->dataSize;
-    /* Return the position address */
-    return (ptr);
-}
-
-RK_ERR kRingBufInit(struct RK_STRUCT_RING_BUFFER *const kobj,
-                    VOID *const bufPtr, ULONG const dataSize,
-                    ULONG const maxBuf)
-{
-    if ((kobj == NULL) || (bufPtr == NULL) || (dataSize == 0UL) ||
-        (maxBuf == 0UL))
+#if (RK_CONF_ERR_CHECK == ON)
+    if ((kobj == NULL) || (bufferPtr == NULL) || (capacity == 0UL) ||
+        !RK_IS_WORD_ALIGNED((UINTPTR)bufferPtr))
     {
         return (RK_ERR_INVALID_PARAM);
     }
+#endif
 
-    /* Assign numerical values*/
-    kobj->dataSize = dataSize;
-    kobj->maxBuf = maxBuf;
-
-    /* Assign buffer addr */
-    kobj->bufPtr = (ULONG *)bufPtr;
-
-    /* Address of the end of the buffer */
-    kobj->bufEndPtr = kobj->bufPtr + (dataSize * maxBuf);
-
-    /* Reset, so read and write positions are the same, what means
-    * the buffer is empty */
-    kRingBufReset(kobj);
-
+    kobj->bufPtr = (BYTE *)bufferPtr;
+    kobj->capacity = capacity;
+    kobj->used = 0UL;
+    kobj->writePos = 0UL;
+    kobj->readPos = 0UL;
     return (RK_ERR_SUCCESS);
 }
 
-VOID kRingBufReset(struct RK_STRUCT_RING_BUFFER *const kobj)
+RK_BOOL kFIFOIsEmpty(RK_FIFO const *const kobj)
 {
-
-    kobj->nFull = 0UL; /* number of full slots */
-
-    /* On reset read and write positions are the same */
-    kobj->writePtr = kobj->bufPtr;
-    kobj->readPtr = kobj->bufPtr;
+    return ((RK_BOOL)(kobj->used == 0UL));
 }
 
-RK_BOOL kRingBufIsEmpty(struct RK_STRUCT_RING_BUFFER const *const kobj)
+RK_BOOL kFIFOIsFull(RK_FIFO const *const kobj)
 {
-    return ((kobj->nFull == 0UL) ? RK_TRUE : RK_FALSE);
+    return ((RK_BOOL)(kobj->used == kobj->capacity));
 }
 
-RK_BOOL kRingBufIsFull(struct RK_STRUCT_RING_BUFFER const *const kobj)
+ULONG kFIFOWrite(RK_FIFO *const kobj, VOID const *const srcPtr,
+                 ULONG const bytes)
 {
-    return ((kobj->nFull >= kobj->maxBuf) ? RK_TRUE : RK_FALSE);
-}
-
-
-VOID kRingBufWrite(struct RK_STRUCT_RING_BUFFER *const kobj,
-                   ULONG const *srcPtr)
-{
-
-    K_RINGBUF_CPY(kobj->writePtr, srcPtr, kobj->dataSize);
-    if (kobj->writePtr == kobj->bufEndPtr)
+#if (RK_CONF_ERR_CHECK == ON)
+    if ((kobj == NULL) || (srcPtr == NULL))
     {
-        kobj->writePtr = kobj->bufPtr;
+        return (0UL);
     }
-        /* Increase the number of full slots */
-    kobj->nFull++;
-}
+#endif
 
-VOID kRingBufRead(struct RK_STRUCT_RING_BUFFER *const kobj, ULONG *dstPtr)
-{
-    /* Read */
-    K_RINGBUF_CPY(dstPtr, kobj->readPtr, kobj->dataSize);
-    if (kobj->readPtr == kobj->bufEndPtr)
+    ULONG const space = kobj->capacity - kobj->used;
+    ULONG const count = (bytes < space) ? bytes : space;
+    if (count == 0UL)
     {
-        kobj->readPtr = kobj->bufPtr;
+        return (0UL);
     }
-    /* Reduce the number of full slots */
-    kobj->nFull--;
+
+    BYTE const *const src = (BYTE const *)srcPtr;
+    ULONG const tail = kobj->capacity - kobj->writePos;
+    ULONG const first = (count < tail) ? count : tail;
+    RK_MEMCPY(kobj->bufPtr + kobj->writePos, src, first);
+    if (count > first)
+    {
+        RK_MEMCPY(kobj->bufPtr, src + first, count - first);
+    }
+
+    kobj->writePos = (count >= tail) ? count - tail : kobj->writePos + count;
+    kobj->used += count;
+    return (count);
 }
 
-VOID kRingBufPeek(struct RK_STRUCT_RING_BUFFER const *const kobj, ULONG *dstPtr)
+ULONG kFIFORead(RK_FIFO *const kobj, VOID *const dstPtr,
+                ULONG const bytes)
 {
-    /* Current read position */
-    ULONG *srcPtr = kobj->readPtr;
+#if (RK_CONF_ERR_CHECK == ON)
+    if ((kobj == NULL) || (dstPtr == NULL))
+    {
+        return (0UL);
+    }
+#endif
 
-    /* Copy data word by word */
-    /* !Do not advance the read pointer, because it is a peek */
+    ULONG const count = (bytes < kobj->used) ? bytes : kobj->used;
+    if (count == 0UL)
+    {
+        return (0UL);
+    }
 
-    K_RINGBUF_CPY(dstPtr, srcPtr, kobj->dataSize);
+    BYTE *const dst = (BYTE *)dstPtr;
+    ULONG const tail = kobj->capacity - kobj->readPos;
+    ULONG const first = (count < tail) ? count : tail;
+    RK_MEMCPY(dst, kobj->bufPtr + kobj->readPos, first);
+    if (count > first)
+    {
+        RK_MEMCPY(dst + first, kobj->bufPtr, count - first);
+    }
 
-}
-
-
-VOID kRingBufJam(struct RK_STRUCT_RING_BUFFER *const kobj, ULONG const *srcPtr)
-{
-
-    /* Moves readPtr backward one slot */
-    kobj->readPtr = kRingBufRetreat_(kobj, kobj->readPtr);
-
-    /* Write new value at the location pointed to by readPtr */
-    /* do not advance readPtr */
-    ULONG *dstPtr = kobj->readPtr;
-
-    K_RINGBUF_CPY(dstPtr, srcPtr, kobj->dataSize);
-
-    /* Increments the number of full slots */
-    kobj->nFull++;
-}
-
-/* Copies a single record to the current write pointer, overwriting it */
-VOID kRingBufOverwrite(struct RK_STRUCT_RING_BUFFER *const kobj,
-                       ULONG const *srcPtr)
-{
-    ULONG *dstPtr = kobj->writePtr;
-
-    K_RINGBUF_CPY(dstPtr, srcPtr, kobj->dataSize);
-    kobj->writePtr = kobj->bufPtr;
-    kobj->readPtr = kobj->bufPtr;
-    kobj->nFull = 1UL;
+    kobj->readPos = (count >= tail) ? count - tail : kobj->readPos + count;
+    kobj->used -= count;
+    return (count);
 }

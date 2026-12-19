@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -23,20 +23,11 @@ extern "C" {
 #endif
 
 
-RK_ERR kRingBufInit(struct RK_STRUCT_RING_BUFFER *const,
-                    VOID *const,
-                    ULONG const, ULONG const);
-VOID kRingBufReset(struct RK_STRUCT_RING_BUFFER *const);
-RK_BOOL kRingBufIsEmpty(struct RK_STRUCT_RING_BUFFER const *const);
-RK_BOOL kRingBufIsFull(struct RK_STRUCT_RING_BUFFER const *const);
-VOID kRingBufWrite(struct RK_STRUCT_RING_BUFFER *const,
-                   ULONG const*);
-VOID kRingBufRead(struct RK_STRUCT_RING_BUFFER *const, ULONG *);
-VOID kRingBufPeek(struct RK_STRUCT_RING_BUFFER const *const,
-                  ULONG *);
-VOID kRingBufJam(struct RK_STRUCT_RING_BUFFER *const, ULONG const *);
-VOID kRingBufOverwrite(struct RK_STRUCT_RING_BUFFER *const,
-                       ULONG const *);
+RK_ERR kFIFOInit(RK_FIFO *const, VOID *const, ULONG const);
+RK_BOOL kFIFOIsEmpty(RK_FIFO const *const);
+RK_BOOL kFIFOIsFull(RK_FIFO const *const);
+ULONG kFIFOWrite(RK_FIFO *const, VOID const *const, ULONG const);
+ULONG kFIFORead(RK_FIFO *const, VOID *const, ULONG const);
 
 #ifdef __cplusplus
 }

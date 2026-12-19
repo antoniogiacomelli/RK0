@@ -45,7 +45,7 @@ digraph RK0Architecture {
           kdynobjs.{c,h} / optional dynamic object lifecycle</TD></TR>
         <TR><TD ALIGN="LEFT" BGCOLOR="#e0ebfc"><B>IPC CONTROL RESPONSIBILITIES</B><BR ALIGN="LEFT"/>
           kbroadcastmesg.{c,h} / cohort selection and ceilings<BR ALIGN="LEFT"/>
-          kmesgq.{c,h} / queue availability and waiter selection<BR ALIGN="LEFT"/>
+          kmailbox.{c,h} / slot ownership, waits and priority inheritance<BR ALIGN="LEFT"/>
           kmesg.{c,h} / ownership, endpoint waits, pool ceilings<BR ALIGN="LEFT"/>
           kchannel.{c,h} / transactions, priority donation, timeouts<BR ALIGN="LEFT"/>
           kmrm.{c,h} / publication state and buffer references</TD></TR>
@@ -56,8 +56,8 @@ digraph RK0Architecture {
         <TR><TD BGCOLOR="#235f59"><FONT COLOR="white" POINT-SIZE="17"><B>DATA</B></FONT><BR/><FONT COLOR="white">Payload transfer, storage, and access</FONT></TD></TR>
         <TR><TD ALIGN="LEFT"><B>POINTER AND COPIED-MESSAGE TRANSFER</B><BR ALIGN="LEFT"/>
           kbroadcastmesg.{c,h} / copy a frame to parked receivers<BR ALIGN="LEFT"/>
-          kmesgq.{c,h} / copy messages into queues and mailboxes<BR ALIGN="LEFT"/>
-          Includes direct delivery and one-to-many delivery</TD></TR>
+          kmailbox.{c,h} / single-slot message transfer and publication<BR ALIGN="LEFT"/>
+          Supports one-to-many delivery</TD></TR>
         <TR><TD ALIGN="LEFT" BGCOLOR="#dff0eb"><B>OWNED MESSAGES AND SYNCHRONOUS PAYLOADS</B><BR ALIGN="LEFT"/>
           kmesg.{c,h} / pool-backed buffers and endpoint delivery<BR ALIGN="LEFT"/>
           kchannel.{c,h} / synchronous send and request/reply copies<BR ALIGN="LEFT"/>
@@ -67,7 +67,7 @@ digraph RK0Architecture {
           Holds publication data and protects buffers in use</TD></TR>
         <TR><TD ALIGN="LEFT" BGCOLOR="#dff0eb"><B>STORAGE AND MEMORY OPERATIONS</B><BR ALIGN="LEFT"/>
           kmem.{c,h} / fixed-size memory partitions<BR ALIGN="LEFT"/>
-          kringbuf.{c,h} / copied-queue storage<BR ALIGN="LEFT"/>
+          kringbuf.{c,h} / generic ring-buffer storage<BR ALIGN="LEFT"/>
           core/inc/kstring.h / compiler memory and string builtins<BR ALIGN="LEFT"/>
           Partitions also back kernel objects and dynamic task stacks</TD></TR>
       </TABLE>>];

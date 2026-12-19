@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -145,9 +145,9 @@
 #ifndef RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX
 #define RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX (4U)
 #endif
-/* Maximum number of dynamically allocated message queue objects. */
-#ifndef RK_CONF_DYNAMIC_MESG_QUEUES_MAX
-#define RK_CONF_DYNAMIC_MESG_QUEUES_MAX (4U)
+/* Maximum number of dynamically allocated Mailbox objects. */
+#ifndef RK_CONF_DYNAMIC_MAILBOXES_MAX
+#define RK_CONF_DYNAMIC_MAILBOXES_MAX (4U)
 #endif
 /* Maximum number of dynamically allocated BroadcastMesg objects. */
 #ifndef RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX
@@ -284,58 +284,17 @@ static tasks through kSleepRelease(). */
 
 /*** MESSAGE-PASSING MECHANISMS ***/
 
-/* Builds fixed-size copied-message queues. */
-#ifndef RK_CONF_MESG_QUEUE
-#define RK_CONF_MESG_QUEUE (ON)
+/* Builds single-slot mailboxes with optional receiver priority inheritance. */
+#ifndef RK_CONF_MAILBOX
+#define RK_CONF_MAILBOX (ON)
 #endif
-
-#if (RK_CONF_MESG_QUEUE == ON)
-
-/* Invokes a configured callback after a successful queue send. */
-#ifndef RK_CONF_MESG_QUEUE_SEND_CALLBACK
-
-#define RK_CONF_MESG_QUEUE_SEND_CALLBACK (ON)
-#endif
-
-/* Invokes a configured callback after a successful queue receive. */
-#ifndef RK_CONF_MESG_QUEUE_RECV_CALLBACK
-#define RK_CONF_MESG_QUEUE_RECV_CALLBACK (ON)
-#endif
-
-/* Adds non-destructive inspection of the message at the queue head. */
-#ifndef RK_CONF_MESG_QUEUE_PEEK
-#define RK_CONF_MESG_QUEUE_PEEK (ON)
-#endif
-
-/* Adds insertion of messages at the queue head. */
-#ifndef RK_CONF_MESG_QUEUE_JAM
-#define RK_CONF_MESG_QUEUE_JAM (ON)
-#endif
-
-/* Adds replacement of the oldest message when a queue is full. */
-#ifndef RK_CONF_MESG_QUEUE_OVERWRITE
-#define RK_CONF_MESG_QUEUE_OVERWRITE (ON)
-#endif
-
-/* Adds run-time queue depth and capacity queries. */
-#ifndef RK_CONF_MESG_QUEUE_QUERY
-#define RK_CONF_MESG_QUEUE_QUERY (ON)
-#endif
-
-/* Adds queue reset, including release of tasks blocked on that queue. */
-#ifndef RK_CONF_MESG_QUEUE_RESET
-#define RK_CONF_MESG_QUEUE_RESET (ON)
-#endif
-
-#endif /* RK_CONF_MESG_QUEUE */
 
 /* Independent copied broadcast, with optional priority ceilings. */
 #ifndef RK_CONF_BROADCAST_MESG
 #define RK_CONF_BROADCAST_MESG (ON)
 #endif
 
-/* Builds task-bound endpoints for owned, pool-backed asynchronous messages
- * independently of RK_CONF_MESG_QUEUE. */
+/* Builds task-bound endpoints for owned, pool-backed asynchronous messages. */
 #ifndef RK_CONF_ASYNCH_MESG
 #define RK_CONF_ASYNCH_MESG (ON)
 #endif
@@ -408,14 +367,7 @@ static tasks through kSleepRelease(). */
      !RK_CONFIG_BOOL_VALID(RK_CONF_SLEEP_QUEUE) ||                          \
      !RK_CONFIG_BOOL_VALID(RK_CONF_BARRIER) ||                              \
      !RK_CONFIG_BOOL_VALID(RK_CONF_CONDVAR) ||                              \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE) ||                           \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_SEND_CALLBACK) ||             \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_RECV_CALLBACK) ||             \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_PEEK) ||                      \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_JAM) ||                       \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_OVERWRITE) ||                 \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_QUERY) ||                     \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_MESG_QUEUE_RESET) ||                     \
+     !RK_CONFIG_BOOL_VALID(RK_CONF_MAILBOX) ||                              \
      !RK_CONFIG_BOOL_VALID(RK_CONF_BROADCAST_MESG) ||                       \
      !RK_CONFIG_BOOL_VALID(RK_CONF_ASYNCH_MESG) ||                          \
      !RK_CONFIG_BOOL_VALID(RK_CONF_SYNCH_MESG) ||                           \
@@ -429,16 +381,6 @@ static tasks through kSleepRelease(). */
 #error "Error-handling switches must be ON or OFF"
 #endif
 
-
-#if ((RK_CONF_MESG_QUEUE == OFF) &&                                         \
-     ((RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON) ||                           \
-      (RK_CONF_MESG_QUEUE_PEEK == ON) ||                                    \
-      (RK_CONF_MESG_QUEUE_JAM == ON) ||                                     \
-      (RK_CONF_MESG_QUEUE_OVERWRITE == ON) ||                               \
-      (RK_CONF_MESG_QUEUE_QUERY == ON) ||                                   \
-      (RK_CONF_MESG_QUEUE_RESET == ON)))
-#error "Message-queue options require RK_CONF_MESG_QUEUE"
-#endif
 
 /******************************************************************************/
 /********* QEMU UNIT TEST CONFIGURATION ***************************************/
@@ -464,20 +406,8 @@ static tasks through kSleepRelease(). */
 #define RK_CONF_SLEEP_QUEUE (ON)
 #undef RK_CONF_CONDVAR
 #define RK_CONF_CONDVAR (ON)
-#undef RK_CONF_MESG_QUEUE
-#define RK_CONF_MESG_QUEUE (ON)
-#undef RK_CONF_MESG_QUEUE_SEND_CALLBACK
-#define RK_CONF_MESG_QUEUE_SEND_CALLBACK (ON)
-#undef RK_CONF_MESG_QUEUE_PEEK
-#define RK_CONF_MESG_QUEUE_PEEK (ON)
-#undef RK_CONF_MESG_QUEUE_JAM
-#define RK_CONF_MESG_QUEUE_JAM (ON)
-#undef RK_CONF_MESG_QUEUE_OVERWRITE
-#define RK_CONF_MESG_QUEUE_OVERWRITE (ON)
-#undef RK_CONF_MESG_QUEUE_QUERY
-#define RK_CONF_MESG_QUEUE_QUERY (ON)
-#undef RK_CONF_MESG_QUEUE_RESET
-#define RK_CONF_MESG_QUEUE_RESET (ON)
+#undef RK_CONF_MAILBOX
+#define RK_CONF_MAILBOX (ON)
 #undef RK_CONF_BROADCAST_MESG
 #define RK_CONF_BROADCAST_MESG (ON)
 #undef RK_CONF_ASYNCH_MESG

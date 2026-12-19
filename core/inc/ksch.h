@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -80,6 +80,9 @@ RK_BOOL kTaskRaiseEffectivePrio(RK_TCB *const, RK_PRIO const);
 RK_BOOL kTaskUpdateEffectivePrio(RK_TCB *const);
 VOID kTaskUpdateEffectivePrioChain(RK_TCB *const);
 VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const, RK_TCB *const);
+/* Identify a priority inheritance recipient before detaching the wait.
+ * The caller holds the kernel critical section. */
+RK_TCB *kTaskPriorityRecipient(RK_TCB const *const);
 RK_ERR kReadySwtch(RK_TCB *const);
 RK_ERR kReadyNoSwtch(RK_TCB *const);
 

@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -41,7 +41,7 @@
 #define RK_TRACE_HAS_IPC (OFF)
 #endif
 
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
+#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MAILBOX == ON) || \
      (RK_TRACE_HAS_IPC == ON))
 #define RK_TRACE_HAS_MESG_OBJECTS (ON)
 #else
@@ -312,13 +312,13 @@ static CHAR *kTraceObjNameBuf_(VOID *const objPtr, RK_OBJ_ID const objID)
         case RK_MUTEX_KOBJ_ID:
             return (((RK_MUTEX *)objPtr)->objName);
 #endif
-#if (RK_CONF_MESG_QUEUE == ON)
-        case RK_MESGQQUEUE_KOBJ_ID:
-            return (((RK_MESG_QUEUE *)objPtr)->objName);
-#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
         case RK_BROADCAST_MESG_KOBJ_ID:
             return (((RK_BROADCAST_MESG *)objPtr)->objName);
+#endif
+#if (RK_CONF_MAILBOX == ON)
+        case RK_MAILBOX_KOBJ_ID:
+            return (((RK_MAILBOX *)objPtr)->objName);
 #endif
 #if (RK_CONF_ASYNCH_MESG == ON)
         case RK_MESG_ENDPOINT_KOBJ_ID:
@@ -427,13 +427,13 @@ static const CHAR *kTraceObjName_(RK_OBJ_ID const objID)
         case RK_MRM_KOBJ_ID:
             return ("mrm");
 #endif
-#if (RK_CONF_MESG_QUEUE == ON)
-        case RK_MESGQQUEUE_KOBJ_ID:
-            return ("mesgq");
-#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
         case RK_BROADCAST_MESG_KOBJ_ID:
             return ("bcast");
+#endif
+#if (RK_CONF_MAILBOX == ON)
+        case RK_MAILBOX_KOBJ_ID:
+            return ("mbox");
 #endif
 #if (RK_CONF_ASYNCH_MESG == ON)
         case RK_MESG_ENDPOINT_KOBJ_ID:
@@ -1795,6 +1795,26 @@ static RK_BOOL kTraceMesgInfoFromSlot_(
         return (RK_FALSE);
     }
 
+#if (RK_CONF_MAILBOX == ON)
+    if (slotPtr->objID == RK_MAILBOX_KOBJ_ID)
+    {
+        RK_MAILBOX const *const objPtr = slotPtr->objPtr;
+        if ((objPtr == NULL) || (objPtr->init != RK_TRUE))
+            return (RK_FALSE);
+        outPtr->objID = slotPtr->objID;
+        kTraceNameCopy_(outPtr->objName, objPtr->objName);
+        outPtr->objPtr = objPtr;
+        kTraceOwnerNameCopy_(outPtr->ownerName, objPtr->owner);
+        outPtr->ownerPtr = objPtr->owner;
+        outPtr->buffered = objPtr->full ? 1UL : 0UL;
+        outPtr->capacity = 1UL;
+        outPtr->waitingSenders = objPtr->waitingSenders.size;
+        outPtr->waitingReceivers = objPtr->waitingReceivers.size;
+        outPtr->waitingRequesters = 0UL;
+        outPtr->active = objPtr->full;
+        return (RK_TRUE);
+    }
+#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
     if (slotPtr->objID == RK_BROADCAST_MESG_KOBJ_ID)
     {
@@ -1812,28 +1832,6 @@ static RK_BOOL kTraceMesgInfoFromSlot_(
         outPtr->waitingReceivers = objPtr->waitingReceivers.size;
         outPtr->waitingRequesters = 0UL;
         outPtr->active = (objPtr->activeReceivers != 0UL) ? 1U : 0U;
-        return (RK_TRUE);
-    }
-#endif
-#if (RK_CONF_MESG_QUEUE == ON)
-    if (slotPtr->objID == RK_MESGQQUEUE_KOBJ_ID)
-    {
-        RK_MESG_QUEUE const *objPtr = (RK_MESG_QUEUE const *)slotPtr->objPtr;
-        if ((objPtr == NULL) || (objPtr->init != RK_TRUE))
-        {
-            return (RK_FALSE);
-        }
-        outPtr->objID = slotPtr->objID;
-        kTraceNameCopy_(outPtr->objName, objPtr->objName);
-        outPtr->objPtr = objPtr;
-        kTraceOwnerNameCopy_(outPtr->ownerName, NULL);
-        outPtr->ownerPtr = NULL;
-        outPtr->buffered = objPtr->ringBuf.nFull;
-        outPtr->capacity = objPtr->ringBuf.maxBuf;
-        outPtr->waitingSenders = objPtr->waitingSenders.size;
-        outPtr->waitingReceivers = objPtr->waitingReceivers.size;
-        outPtr->waitingRequesters = 0UL;
-        outPtr->active = 0U;
         return (RK_TRUE);
     }
 #endif

@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -203,7 +203,7 @@ VOID kTraceRecordTaskOverrun(RK_TRACE_OVERRUN_KIND const, RK_TICK const,
 VOID kTraceOverflowPersist(RK_TRACE_OVERFLOW_INFO const *const);
 
 UINT kTraceTaskSnapshot(RK_TRACE_TASK_INFO *const, UINT const);
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
+#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MAILBOX == ON) || \
      (RK_CONF_SYNCH_MESG == ON) || (RK_CONF_ASYNCH_MESG == ON))
 UINT kTraceMesgSnapshot(RK_TRACE_OBJECT_INFO *const, UINT const);
 #endif

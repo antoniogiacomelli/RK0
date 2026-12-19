@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -26,6 +26,7 @@ extern "C" {
 #include <kversion.h>
 #include <ksch.h>
 #include <klist.h>
+#include <kringbuf.h>
 #include <ktaskevents.h>
 #include <kmem.h>
 #include <kdynobjs.h>
@@ -35,7 +36,7 @@ extern "C" {
 #include <ksema.h>
 #include <kmutex.h>
 #include <kmesg.h>
-#include <kmesgq.h>
+#include <kmailbox.h>
 #include <kbroadcastmesg.h>
 #include <kchannel.h>
 #include <kmrm.h>

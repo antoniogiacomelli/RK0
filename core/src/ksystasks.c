@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,7 +18,6 @@
 #include <ksch.h>
 #include <kerr.h>
 #include <ksleepq.h>
-#include <kmesgq.h>
 #include <kbroadcastmesg.h>
 #include <ktrace.h>
 
@@ -115,11 +114,6 @@ static VOID kRunPostProcJobs_(VOID)
                 kSleepQueueWake((RK_SLEEP_QUEUE *)job.objPtr, job.nTasks, NULL);
                 break;
 #endif
-#if ((RK_CONF_MESG_QUEUE == ON) && (RK_CONF_MESG_QUEUE_RESET == ON))
-            case RK_POSTPROC_JOB_MESGQ_RESET:
-                kMesgQueueReset((RK_MESG_QUEUE *)job.objPtr);
-                break;
-#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
             case RK_POSTPROC_JOB_BROADCAST_MESG_WAKE:
                 kBroadcastMesgWake((RK_BROADCAST_MESG *)job.objPtr,
@@ -150,12 +144,6 @@ RK_ERR kPostProcJobEnq(UINT jobType, VOID *const objPtr, UINT nTasks)
     UINT validType = RK_FALSE;
 #if (RK_CONF_SLEEP_QUEUE == ON)
     if (jobType == RK_POSTPROC_JOB_SLEEPQ_WAKE)
-    {
-        validType = RK_TRUE;
-    }
-#endif
-#if ((RK_CONF_MESG_QUEUE == ON) && (RK_CONF_MESG_QUEUE_RESET == ON))
-    if (jobType == RK_POSTPROC_JOB_MESGQ_RESET)
     {
         validType = RK_TRUE;
     }

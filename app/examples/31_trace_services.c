@@ -37,7 +37,6 @@ static RK_TIMER clockTimer;
 static RK_TIMER audit;
 static ULONG sensorValue;
 
-RK_DECLARE_MESG_QUEUE(samples, sampleStorage, ULONG, 2U)
 RK_DECLARE_MESG_POOL(reports, reportStorage, ULONG, 2U)
 RK_DECLARE_BROADCAST_MESG(status, statusStorage, ULONG)
 
@@ -102,10 +101,7 @@ static VOID Sample_(ULONG round)
 
 static VOID SendSample_(ULONG round)
 {
-    Delay_(20UL);
-    Require_(kMesgQueueSend(&samples, &round, RK_WAIT_FOREVER), "queue sample copy");
-
-    Delay_(10UL);
+    Delay_(30UL);
     RK_MESG *report = NULL;
     Require_(kMesgAlloc(&reports, &report, RK_WAIT_FOREVER), "allocate report");
     *RK_MESG_PAYLOAD(report, ULONG) = round;
@@ -180,8 +176,6 @@ VOID ControlTask(VOID *args)
         Require_(kMutexUnlock(&sensor), "release sensor reader");
 
         ULONG received = 0UL;
-        Require_(kMesgQueueRecv(&samples, &received, RK_WAIT_FOREVER), "receive copied sample");
-        Check_(received == round, "copied sample value");
         RK_MESG *report = NULL;
         Require_(kMesgWait(samplerHandle, &report, RK_WAIT_FOREVER), "receive owned report");
         Check_(*RK_MESG_PAYLOAD(report, ULONG) == round, "owned report value");
@@ -239,7 +233,6 @@ VOID kApplicationInit(VOID)
     Require_(kMutexInit(&sensor, RK_PRIO_INHERITANCE, RK_NO_CEILING), "initialise sensor mutex");
     Require_(kBarrierInit(&cycle, 3U), "initialise cycle barrier");
     Require_(kSleepQueueInit(&ack, RK_WAIT_FIFO), "initialise acknowledgement queue");
-    Require_(kMesgQueueInit(&samples, sampleStorage, 1UL, 2UL), "initialise sample queue");
     Require_(kChannelInit(&probe, &monitorHandle, SYNCH_SEND), "bind monitor channel");
     Require_(kChannelInit(&convert, &samplerHandle, SYNCH_INVOCATION), "bind conversion channel");
     Require_(kMesgEndpointInit(&sender, samplerHandle, RK_MESG_SEND_ONLY), "bind sender endpoint");
@@ -258,7 +251,6 @@ VOID kApplicationInit(VOID)
     Require_(kTraceNameObject(&sensor, "sensor"), "name sensor mutex");
     Require_(kTraceNameObject(&cycle, "cycle"), "name cycle barrier");
     Require_(kTraceNameObject(&ack, "ack"), "name acknowledgement queue");
-    Require_(kTraceNameObject(&samples, "samples"), "name sample queue");
     Require_(kTraceNameObject(&probe, "probe"), "name monitor channel");
     Require_(kTraceNameObject(&convert, "convert"), "name conversion channel");
     Require_(kTraceNameObject(&sender, "sender"), "name sender endpoint");

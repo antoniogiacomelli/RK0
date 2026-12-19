@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,13 +18,11 @@ extern "C" {
 #endif
 struct RK_STRUCT_RING_BUFFER
 {
-    ULONG dataSize;
-    ULONG maxBuf;
-    ULONG nFull;
-    ULONG *bufPtr;
-    ULONG *writePtr;
-    ULONG *readPtr;
-    ULONG *bufEndPtr;
+    BYTE *bufPtr;
+    ULONG capacity;
+    ULONG used;
+    ULONG writePos;
+    ULONG readPos;
 } K_ALIGN(4);
 struct  RK_STRUCT_TIMEOUT_NODE
 {
@@ -105,9 +103,6 @@ struct  RK_OBJ_TCB
     RK_OPTION flagsOpt;  /* a task expects ANY or ALL of */
     RK_TASK_EVENT flagsReq;  /* the events set here */
 
-#if (RK_CONF_MESG_QUEUE == ON)
-    VOID *mesgQueueRecvBufPtr;
-#endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
     struct RK_OBJ_BROADCAST_MESG *broadcastCeilingPtr;
@@ -123,6 +118,11 @@ struct  RK_OBJ_TCB
     /* At most one server binding and one retained outgoing transaction. */
     struct RK_STRUCT_LIST channelList;
     struct RK_OBJ_CHANNEL *waitingChannelPtr;
+#endif
+
+#if (RK_CONF_MAILBOX == ON)
+    struct RK_STRUCT_LIST ownedMailboxList;
+    RK_MAILBOX *waitingMailboxPtr;
 #endif
 
 #if (RK_CONF_MUTEX == ON)
@@ -245,23 +245,24 @@ struct RK_OBJ_BARRIER
 
 #endif /* RK_CONF_BARRIER */
 
-#if (RK_CONF_MESG_QUEUE == ON)
-struct RK_OBJ_MESG_QUEUE
+
+#if (RK_CONF_MAILBOX == ON)
+struct RK_OBJ_MAILBOX
 {
     RK_OBJ_ID objID;
     CHAR objName[RK_NAME_SIZE];
-    UINT init;
-    struct RK_STRUCT_LIST waitingReceivers;
+    RK_BOOL init;
+    RK_TASK_HANDLE owner;
+    struct RK_STRUCT_LIST_NODE ownerNode;
     struct RK_STRUCT_LIST waitingSenders;
-    struct RK_STRUCT_RING_BUFFER ringBuf;
-#if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON)
-    VOID (*sendNotifyCbk)(struct RK_OBJ_MESG_QUEUE *const);
-#endif
-#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
-    VOID (*recvNotifyCbk)(struct RK_OBJ_MESG_QUEUE *const);
-#endif
+    struct RK_STRUCT_LIST waitingReceivers;
+    VOID *bufferPtr;
+    ULONG mesgWords;
+    RK_BOOL full;
+    RK_MAILBOX_CALLBACK sendNotifyCbk;
+    RK_MAILBOX_CALLBACK recvNotifyCbk;
 } K_ALIGN(4);
-#endif /* RK_CONF_MESG_QUEUE */
+#endif
 
 #if (RK_CONF_BROADCAST_MESG == ON)
 struct RK_OBJ_BROADCAST_MESG
@@ -352,7 +353,7 @@ struct RK_OBJ_CHANNEL
             ULONG replyCapacity;
             ULONG *replyBytesPtr;
             ULONG callId;
-            RK_PRIO acceptedPriority;
+            RK_PRIO acceptedPriority; /* Latched at accept and reply commit. */
         } invocation;
     } data;
 } K_ALIGN(4);

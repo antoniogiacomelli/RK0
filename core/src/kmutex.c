@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -58,13 +58,6 @@ static VOID kMutexRaiseOwnerToCeiling_(RK_MUTEX const *const mtxPtr,
                                        RK_TCB *const ownerTcb)
 {
     kTaskRaiseEffectivePrio(ownerTcb, mtxPtr->mutexPrioCeiling);
-}
-
-RK_TCB *kMutexTimeoutOwner(RK_TCB const *const waiterPtr)
-{
-    RK_MUTEX const *const mtxPtr = waiterPtr->waitingForMutexPtr;
-    return (((mtxPtr != NULL) && (mtxPtr->protocol == RK_PRIO_INHERITANCE))
-                ? mtxPtr->ownerPtr : NULL);
 }
 
 /* Mutex Operations */

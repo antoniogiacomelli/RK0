@@ -40,13 +40,6 @@ package "Executive / IPC: control and data" #F1F8F6 {
     +kBroadcastMesgJoin()
     +kBroadcastMesgLeave()
   }
-  class "Copied queues and mailboxes" as kmesgq <<C module>> {
-    .. Files ..
-    kmesgq.c / kmesgq.h
-    .. Operations ..
-    +kMesgQueueSend()
-    +kMesgQueueRecv()
-  }
   class "Owned messages" as kmesg <<C module>> {
     .. Files ..
     kmesg.c / kmesg.h
@@ -62,6 +55,15 @@ package "Executive / IPC: control and data" #F1F8F6 {
     +kChannelCall()
     +kChannelReply()
     +kChannelTimeout()
+  }
+  class "Single-slot mailboxes" as kmailbox <<C module>> {
+    .. Files ..
+    kmailbox.c / kmailbox.h
+    .. Operations ..
+    +kMailboxSend()
+    +kMailboxRecv()
+    +kMailboxOverwrite()
+    +kMailboxPeek()
   }
   class "Most-recent messages" as kmrm <<C module>> {
     .. Files ..
@@ -80,6 +82,8 @@ package "Executive / execution control" #EDF3FD {
     +kTaskInit()
     +kSwtch()
     +kWaitQEnq()
+    +kTaskUpdateEffectivePrioChain()
+    +kTaskPriorityRecipient()
     +kTickHandler()
   }
   class "Time and timeouts" as ktimer <<C module>> {
@@ -155,8 +159,8 @@ package "Storage" #F3F7F5 {
     .. Files ..
     kringbuf.c / kringbuf.h
     .. Operations ..
-    +kRingBufWrite()
-    +kRingBufRead()
+    +kFIFOWrite()
+    +kFIFORead()
   }
 }
 
@@ -175,26 +179,22 @@ package "Selected architecture port" #EAF5F3 {
 kbroadcastmesg ..> ksch
 kbroadcastmesg ..> ktimer
 kbroadcastmesg ..> ksystasks
-kmesgq ..> ksch
-kmesgq ..> ktimer
-kmesgq ..> ksystasks
-kmesgq ..> kringbuf
 kmesg ..> ksch
 kmesg ..> ktimer
 kmesg ..> kmem
 kchannel ..> ksch
 kchannel ..> ktimer
+kmailbox ..> ksch
+kmailbox ..> ktimer
 kmrm ..> kmem
 ksch ..> ktimer
 ksch ..> ksystasks
-ksch ..> kchannel
 ksch ..> kmem
 ktimer ..> ksch
 ktimer ..> kchannel
 ksystasks ..> ksch
 ksystasks ..> ktimer
 ksystasks ..> kbroadcastmesg
-ksystasks ..> kmesgq
 klow ..> ksch
 
 ' Module-to-type dependencies, checked against the source rather than nm symbols.
@@ -215,8 +215,8 @@ legend bottom left
   Dashed open arrows: dependencies on modules or types.
   Filled diamonds: embedded fields. Solid arrow: pointer reference.
   Structures show selected fields; additional members depend on configuration.
-  22 selected module dependencies + task-state type and structural relationships.
-  Full module graph: 90 internal + 4 boundary edges.
+  23 selected module dependencies + task-state type and structural relationships.
+  Full module graph: 92 internal + 4 boundary edges.
   See kernel-dependencies.svg for the complete dependency set.
 endlegend
 @enduml

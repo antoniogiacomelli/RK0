@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -16,7 +16,6 @@
 #define RK_SOURCE_CODE
 #include "ktimer.h"
 #include <kchannel.h>
-#include <kmutex.h>
 #include <ksch.h>
 #include <ktrace.h>
 
@@ -686,8 +685,9 @@ static RK_BOOL kTimeoutIsChannelWait_(UINT const timeoutType)
 #endif
 
 /*  claim an unlinked timeout while interrupts are still masked:
-  detach the task from its object wait or change its wait state so a concurrent IRQcant complete the expired operation. Store the affected mutex owner
-  or channel receiver in priorityRecipient for subsequent recalculation. */
+  detach the task from its object wait or change its wait state so a concurrent
+  IRQ cannot complete the expired operation. Store the affected priority
+  recipient for subsequent recalculation. */
 static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
                                  RK_TCB **const priorityRecipient)
 {
@@ -699,12 +699,14 @@ static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
             return (RK_ERR_ERROR);
         }
 
+        *priorityRecipient = kTaskPriorityRecipient(taskPtr);
         RK_ERR const err = kWaitQRemove(taskPtr->waitingQueuePtr, taskPtr);
-#if (RK_CONF_MUTEX == ON)
-        if (err == RK_ERR_SUCCESS)
+#if (RK_CONF_MAILBOX == ON)
+        if ((err == RK_ERR_SUCCESS) && (taskPtr->waitingMailboxPtr != NULL))
         {
-            /* Identify the owner while the waiter and mutex state are stable. */
-            *priorityRecipient = kMutexTimeoutOwner(taskPtr);
+            kTraceRecordObject(taskPtr->waitingMailboxPtr, RK_TRACE_OP_TIMEOUT,
+                               RK_ERR_TIMEOUT, 0UL);
+            taskPtr->waitingMailboxPtr = NULL;
         }
 #endif
         return (err);
@@ -726,8 +728,6 @@ static RK_ERR kTimeoutNodeClaim_(RK_TCB *const taskPtr,
         *priorityRecipient = kChannelTimeout(taskPtr);
         return (RK_ERR_SUCCESS);
     }
-#elif (RK_CONF_MUTEX != ON)
-    K_UNUSE(priorityRecipient);
 #endif
     return (RK_ERR_ERROR);
 }
@@ -752,7 +752,7 @@ static RK_BOOL kTimeoutEnqueueReady_(RK_TCB *const taskPtr,
 
 /* end a claimed timeout in deferred context. recalc any affected
   priority inheritance chain before publishing the waiter as ready.
-  Each mutex owner or channel receiver derives its effective priority from its
+  Each resource owner or receiver derives its effective priority from its
   remaining priority constraints, so expiry of the highest-priority waiter
   allows the next highest donation to take effect. The priority operations
   protect their own calculations and queue updates with critical sections. */

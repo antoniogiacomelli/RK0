@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -22,7 +22,6 @@
 #include <ktaskevents.h>
 #include <ktimer.h>
 #include <ktrace.h>
-#include <kchannel.h>
 #include <kmesg.h>
 
 /* scheduler info shared across the system */
@@ -433,6 +432,75 @@ static RK_PRIO kTaskOwnedMutexPrio_(RK_TCB *const ownerTcb,
 }
 #endif
 
+#if (RK_CONF_MAILBOX == ON)
+/* Owned mailboxes inherit from their most urgent eligible senders. */
+static RK_PRIO kTaskOwnedMailboxPrio_(RK_TCB const *const taskPtr,
+                                      RK_PRIO const currentPrio)
+{
+    RK_PRIO newPrio = currentPrio;
+    RK_NODE const *nodePtr = taskPtr->ownedMailboxList.listDummy.nextPtr;
+    while (nodePtr != &taskPtr->ownedMailboxList.listDummy)
+    {
+        RK_MAILBOX const *const mboxPtr = K_GET_CONTAINER_ADDR(nodePtr, RK_MAILBOX, ownerNode);
+        RK_TCB const *const senderPtr = kWaitQPeek(&mboxPtr->waitingSenders);
+        if (senderPtr != NULL)
+        {
+            newPrio = kTaskMinPrio_(newPrio, senderPtr->priority);
+        }
+        nodePtr = nodePtr->nextPtr;
+        RK_COMPILER_BARRIER
+    }
+    return (newPrio);
+}
+#endif
+
+#if (RK_CONF_SYNCH_MESG == ON)
+/* An active invocation uses its caller's effective priority as the server's
+ * base. A committed reply retains the final priority until receipt. */
+static RK_PRIO kTaskChannelBasePrio_(RK_TCB const *const taskPtr,
+                                     RK_PRIO const currentPrio)
+{
+    RK_NODE const *nodePtr = taskPtr->channelList.listDummy.nextPtr;
+    while (nodePtr != &taskPtr->channelList.listDummy)
+    {
+        RK_CHANNEL const *const channelPtr =
+            K_GET_CONTAINER_ADDR(nodePtr, RK_CHANNEL_BINDING, node)->channelPtr;
+        if ((channelPtr->receiver == taskPtr) && (channelPtr->mode == SYNCH_INVOCATION))
+        {
+            if ((channelPtr->state == RK_CHANNEL_ACTIVE) &&
+                (kTimeoutNodeExpired(&channelPtr->sender->timeoutNode) == RK_FALSE))
+                return (channelPtr->sender->priority);
+            if (channelPtr->state == RK_CHANNEL_REPLIED)
+                return (channelPtr->data.invocation.acceptedPriority);
+        }
+        nodePtr = nodePtr->nextPtr;
+        RK_COMPILER_BARRIER
+    }
+    return (currentPrio);
+}
+
+/* Queued sends and calls contribute their live sender's effective priority. */
+static RK_PRIO kTaskChannelWaiterPrio_(RK_TCB const *const taskPtr,
+                                       RK_PRIO const currentPrio)
+{
+    RK_PRIO newPrio = currentPrio;
+    RK_NODE const *nodePtr = taskPtr->channelList.listDummy.nextPtr;
+    while (nodePtr != &taskPtr->channelList.listDummy)
+    {
+        RK_CHANNEL const *const channelPtr =
+            K_GET_CONTAINER_ADDR(nodePtr, RK_CHANNEL_BINDING, node)->channelPtr;
+        if ((channelPtr->receiver == taskPtr) && (channelPtr->state == RK_CHANNEL_QUEUED) &&
+            (kTimeoutNodeExpired(&channelPtr->sender->timeoutNode) == RK_FALSE))
+        {
+            newPrio = kTaskMinPrio_(newPrio, channelPtr->sender->priority);
+        }
+        nodePtr = nodePtr->nextPtr;
+        RK_COMPILER_BARRIER
+    }
+    return (newPrio);
+}
+#endif
+
 #if (RK_CONF_BARRIER == ON)
 /* ceiling of the task's current barrier participation */
 static RK_PRIO kTaskBarrierCeilingPrio_(RK_TCB *const taskPtr,
@@ -548,7 +616,7 @@ static RK_PRIO kTaskCalcEffectivePrio_(RK_TCB *const taskPtr)
      * During an active extended rendezvous, the server adopts the caller's
      * priority as its scheduling base. This can raise or lower the server.
      */
-    newPrio = kChannelTaskBasePrio(taskPtr, newPrio);
+    newPrio = kTaskChannelBasePrio_(taskPtr, newPrio);
 #endif
 
 #if (RK_CONF_BARRIER == ON)
@@ -578,7 +646,11 @@ static RK_PRIO kTaskCalcEffectivePrio_(RK_TCB *const taskPtr)
      * Plain-rendezvous receivers inherit from queued direct senders. Servers
      * inherit from queued invocation callers while they remain queued.
      */
-    newPrio = kChannelTaskWaiterPrio(taskPtr, newPrio);
+    newPrio = kTaskChannelWaiterPrio_(taskPtr, newPrio);
+#endif
+
+#if (RK_CONF_MAILBOX == ON)
+    newPrio = kTaskOwnedMailboxPrio_(taskPtr, newPrio);
 #endif
 
 #if (RK_CONF_ASYNCH_MESG == ON)
@@ -695,14 +767,23 @@ VOID kTaskUpdateEffectivePrioChain(RK_TCB *const tcbPtr)
     kTaskUpdateEffectivePrioChainFrom(tcbPtr, RK_gRunPtr);
 }
 
-/* Return the receiver or mutex owner that inherits this task's priority.
+/* Return the receiver or resource owner that inherits this task's priority.
  * Return NULL when there is no recipient. Call with interrupts disabled. */
-static RK_TCB *kTaskPriorityRecipient_(RK_TCB const *const taskPtr)
+RK_TCB *kTaskPriorityRecipient(RK_TCB const *const taskPtr)
 {
+#if (RK_CONF_MAILBOX == ON)
+    RK_MAILBOX const *const mboxPtr = taskPtr->waitingMailboxPtr;
+    if ((mboxPtr != NULL) && (mboxPtr->owner != NULL) &&
+        (taskPtr->waitingQueuePtr == &mboxPtr->waitingSenders))
+    {
+        return (mboxPtr->owner);
+    }
+#endif
 #if (RK_CONF_SYNCH_MESG == ON)
     RK_CHANNEL const *const channelPtr = taskPtr->waitingChannelPtr;
     if ((channelPtr != NULL) && (channelPtr->sender == taskPtr) &&
-        (channelPtr->state == RK_CHANNEL_QUEUED))
+        ((channelPtr->state == RK_CHANNEL_QUEUED) ||
+         (channelPtr->state == RK_CHANNEL_ACTIVE)))
     {
         return (channelPtr->receiver);
     }
@@ -720,8 +801,8 @@ static RK_TCB *kTaskPriorityRecipient_(RK_TCB const *const taskPtr)
     return (NULL);
 }
 
-/* Propagate a priority change through the affected mutex owners and
- * channel receivers. For each task, recalculate its effective priority,
+/* Propagate a priority change through the affected resource owners and
+ * receivers. For each task, recalculate its effective priority,
  * update queue membership and identify the next recipient atomically.
  * An unchanged priority ends propagation. In deferred timeout processing,
  * restoring the interrupt state between owners allows SysTick and other
@@ -735,7 +816,7 @@ VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const tcbPtr,
     {
         RK_CR_ENTER
         RK_BOOL const changed = kTaskUpdateEffectivePrioLocked_(currTcbPtr, actorPtr);
-        currTcbPtr = (changed == RK_TRUE) ? kTaskPriorityRecipient_(currTcbPtr) : NULL;
+        currTcbPtr = (changed == RK_TRUE) ? kTaskPriorityRecipient(currTcbPtr) : NULL;
         /* Restore the caller's interrupt state before visiting the next owner. */
         RK_CR_EXIT
     }
@@ -901,9 +982,6 @@ static RK_ERR kTaskInitTcb_(RK_TCB *const tcbPtr, RK_TID const tid,
     tcbPtr->waitingQueuePtr = NULL;
     tcbPtr->init = RK_TRUE;
 
-#if (RK_CONF_MESG_QUEUE == ON)
-    tcbPtr->mesgQueueRecvBufPtr = NULL;
-#endif
 #if (RK_CONF_BROADCAST_MESG == ON)
     tcbPtr->broadcastCeilingPtr = NULL;
     tcbPtr->broadcastWaitingPtr = NULL;
@@ -917,6 +995,9 @@ static RK_ERR kTaskInitTcb_(RK_TCB *const tcbPtr, RK_TID const tid,
     tcbPtr->waitingChannelPtr = NULL;
 #endif
 
+#if (RK_CONF_MAILBOX == ON)
+    kListInit(&tcbPtr->ownedMailboxList);
+#endif
 
 #if (RK_CONF_MUTEX == ON)
     kListInit(&tcbPtr->ownedMutexList);
@@ -1028,6 +1109,14 @@ static RK_BOOL kTaskReferencedByAsynchMesg_(RK_TCB const *taskPtr)
 static RK_BOOL kTaskHasDependents_(RK_TCB const *taskPtr)
 {
     (VOID)taskPtr;
+
+#if (RK_CONF_MAILBOX == ON)
+    if ((taskPtr->ownedMailboxList.size != 0UL) ||
+        (taskPtr->waitingMailboxPtr != NULL))
+    {
+        return (RK_TRUE);
+    }
+#endif
 
 #if (RK_CONF_SYNCH_MESG == ON)
     /* Server bindings and pending transactions retain the task identity. */
@@ -1447,9 +1536,6 @@ RK_ERR kTaskTerminate(RK_TASK_HANDLE *taskHandlePtr)
             return (RK_ERR_TASK_INVALID_ST);
     }
 
-#if (RK_CONF_MESG_QUEUE == ON)
-    taskPtr->mesgQueueRecvBufPtr = NULL;
-#endif
 
 #if (RK_CONF_ASYNCH_MESG == ON)
     if (taskPtr->mesgEndpointPtr != NULL)

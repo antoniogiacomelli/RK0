@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -34,9 +34,6 @@ extern RK_TASK_HANDLE RK_gIdleTaskHandle;
 #endif
 
 #define RK_POSTPROC_JOB_SLEEPQ_WAKE     ((UINT)0x2)
-#if ((RK_CONF_MESG_QUEUE == ON) && (RK_CONF_MESG_QUEUE_RESET == ON))
-#define RK_POSTPROC_JOB_MESGQ_RESET     ((UINT)0x3)
-#endif
 #define RK_POSTPROC_JOB_TASK_TERMINATE  ((UINT)0x4)
 #if (RK_CONF_BROADCAST_MESG == ON)
 #define RK_POSTPROC_JOB_BROADCAST_MESG_WAKE ((UINT)0x5)

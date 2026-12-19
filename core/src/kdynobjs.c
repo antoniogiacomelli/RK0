@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,8 +18,8 @@
 #include <kdynobjs.h>
 #include <kerr.h>
 #include <kmem.h>
-#include <kmesgq.h>
 #include <kbroadcastmesg.h>
+#include <kmailbox.h>
 #include <kmrm.h>
 #include <kmutex.h>
 #include <ksema.h>
@@ -51,10 +51,10 @@ static ULONG dynSleepqPool[RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX]
                            [RK_TYPE_WORD_COUNT(RK_SLEEP_QUEUE)] K_ALIGN(4);
 #endif
 
-#if ((RK_CONF_MESG_QUEUE == ON) && (RK_CONF_DYNAMIC_MESG_QUEUES_MAX > 0U))
-static RK_MEM_PARTITION dynMesgqPart;
-static ULONG dynMesgqPool[RK_CONF_DYNAMIC_MESG_QUEUES_MAX]
-                          [RK_TYPE_WORD_COUNT(RK_MESG_QUEUE)] K_ALIGN(4);
+#if ((RK_CONF_MAILBOX == ON) && (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U))
+static RK_MEM_PARTITION dynMailboxPart;
+static ULONG dynMailboxPool[RK_CONF_DYNAMIC_MAILBOXES_MAX]
+                           [RK_TYPE_WORD_COUNT(RK_MAILBOX)] K_ALIGN(4);
 #endif
 
 #if ((RK_CONF_BROADCAST_MESG == ON) && (RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX > 0U))
@@ -200,6 +200,14 @@ RK_ERR kObjPartitionsInit(VOID)
 
     RK_ERR err = RK_ERR_SUCCESS;
 
+#if ((RK_CONF_MAILBOX == ON) && (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U))
+    err = kDynObjInitPart_(&dynMailboxPart, dynMailboxPool,
+                          sizeof(RK_MAILBOX),
+                          RK_CONF_DYNAMIC_MAILBOXES_MAX, "DynMbox");
+    if (err != RK_ERR_SUCCESS)
+        return (err);
+#endif
+
 #if ((RK_CONF_BROADCAST_MESG == ON) && (RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX > 0U))
     err = kDynObjInitPart_(&dynBroadcastPart, dynBroadcastPool,
                            sizeof(RK_BROADCAST_MESG),
@@ -236,15 +244,6 @@ RK_ERR kObjPartitionsInit(VOID)
     }
 #endif
 
-#if ((RK_CONF_MESG_QUEUE == ON) && (RK_CONF_DYNAMIC_MESG_QUEUES_MAX > 0U))
-    err = kDynObjInitPart_(&dynMesgqPart, dynMesgqPool,
-                           sizeof(RK_MESG_QUEUE),
-                           RK_CONF_DYNAMIC_MESG_QUEUES_MAX, "DynMsg");
-    if (err != RK_ERR_SUCCESS)
-    {
-        return (err);
-    }
-#endif
 
 #if ((RK_CONF_CALLOUT_TIMER == ON) && (RK_CONF_DYNAMIC_TIMERS_MAX > 0U))
     err = kDynObjInitPart_(&dynTimerPart, dynTimerPool, sizeof(RK_TIMER),
@@ -594,113 +593,110 @@ RK_ERR kSleepQueueDestroy(RK_SLEEP_QUEUE_HANDLE *const sleepqHandlePtr)
 }
 #endif
 
-#if (RK_CONF_MESG_QUEUE == ON)
-RK_ERR kMesgQueueCreate(RK_MESG_QUEUE_HANDLE *const queueHandlePtr,
-                        VOID *const bufPtr,
-                        ULONG const mesgWords,
-                        ULONG const depth)
-{
-    if (queueHandlePtr == NULL)
-    {
+
+#if (RK_CONF_MAILBOX == ON)
 #if (RK_CONF_ERR_CHECK == ON)
-        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
+RK_BOOL kDynObjOwnsMailbox(RK_MAILBOX const *const kobj)
+{
+#if (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U)
+    return (kDynObjPartOwnsBlock_(&dynMailboxPart, kobj, sizeof(RK_MAILBOX)));
+#else
+    K_UNUSE(kobj);
+    return (RK_FALSE);
 #endif
+}
+#endif
+
+RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *const handlePtr,
+                      VOID *const bufferPtr, ULONG const mesgWords,
+                      RK_TASK_HANDLE const owner)
+{
+#if (RK_CONF_ERR_CHECK == ON)
+    if (handlePtr == NULL)
+    {
+        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
         return (RK_ERR_OBJ_NULL);
     }
-    *queueHandlePtr = NULL;
-
-    RK_ERR err = kDynObjCheckReady_();
-    if (err != RK_ERR_SUCCESS)
-    {
-        return (err);
-    }
-
-#if (RK_CONF_DYNAMIC_MESG_QUEUES_MAX > 0U)
-    RK_MESG_QUEUE_HANDLE queuePtr =
-        (RK_MESG_QUEUE_HANDLE)kMemPartitionAlloc(&dynMesgqPart);
-    if (queuePtr == NULL)
-    {
+#endif
+    *handlePtr = NULL;
+#if (RK_CONF_ERR_CHECK == ON)
+    RK_ERR const readyErr = kDynObjCheckReady_();
+    if (readyErr != RK_ERR_SUCCESS)
+        return (readyErr);
+#endif
+#if (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U)
+    RK_MAILBOX_HANDLE const obj = kMemPartitionAlloc(&dynMailboxPart);
+    if (obj == NULL)
         return (RK_ERR_MEM_EMPTY);
-    }
-
-    RK_MEMSET(queuePtr, 0, sizeof(RK_MESG_QUEUE));
-    err = kMesgQueueInit(queuePtr, bufPtr, mesgWords, depth);
+    RK_MEMSET(obj, 0, sizeof(*obj));
+    RK_ERR const err = kMailboxInit(obj, bufferPtr, mesgWords, owner);
     if (err != RK_ERR_SUCCESS)
     {
-        RK_MEMSET(queuePtr, 0, sizeof(RK_MESG_QUEUE));
-        kMemPartitionFree(&dynMesgqPart, queuePtr);
+        kDynObjReleaseBlock_(&dynMailboxPart, obj, sizeof(*obj));
         return (err);
     }
-
-    *queueHandlePtr = queuePtr;
+    *handlePtr = obj;
     return (RK_ERR_SUCCESS);
 #else
+    K_UNUSE(bufferPtr);
+    K_UNUSE(mesgWords);
+    K_UNUSE(owner);
     return (RK_ERR_MEM_EMPTY);
 #endif
 }
 
-RK_ERR kMesgQueueDestroy(RK_MESG_QUEUE_HANDLE *const queueHandlePtr)
+RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *const handlePtr)
 {
-    if ((queueHandlePtr == NULL) || (*queueHandlePtr == NULL))
-    {
 #if (RK_CONF_ERR_CHECK == ON)
+    if ((handlePtr == NULL) || (*handlePtr == NULL))
+    {
         K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
-#endif
         return (RK_ERR_OBJ_NULL);
     }
-
-    RK_ERR err = kDynObjCheckReady_();
-    if (err != RK_ERR_SUCCESS)
-    {
-        return (err);
-    }
-
-#if (RK_CONF_DYNAMIC_MESG_QUEUES_MAX > 0U)
+    RK_ERR const readyErr = kDynObjCheckReady_();
+    if (readyErr != RK_ERR_SUCCESS)
+        return (readyErr);
+#endif
+#if (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U)
     RK_CR_AREA
     RK_CR_ENTER
-
-    RK_MESG_QUEUE_HANDLE const queuePtr = *queueHandlePtr;
-    if (kDynObjPartOwnsBlock_(&dynMesgqPart, queuePtr,
-                              sizeof(RK_MESG_QUEUE)) == RK_FALSE)
+    RK_MAILBOX_HANDLE const obj = *handlePtr;
+#if (RK_CONF_ERR_CHECK == ON)
+    if (kDynObjOwnsMailbox(obj) == RK_FALSE)
     {
         RK_CR_EXIT
         return (kDynObjBadPoolBlock_());
     }
-
-    if ((queuePtr->objID != RK_MESGQQUEUE_KOBJ_ID) ||
-        (queuePtr->init != RK_TRUE))
+    if ((obj->objID != RK_MAILBOX_KOBJ_ID) || (obj->init != RK_TRUE))
     {
-#if (RK_CONF_ERR_CHECK == ON)
-        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
-#endif
         RK_CR_EXIT
+        K_ERR_HANDLER(RK_FAULT_INVALID_OBJ);
         return (RK_ERR_INVALID_OBJ);
     }
-
-    if ((queuePtr->waitingReceivers.size > 0UL) ||
-        (queuePtr->waitingSenders.size > 0UL) ||
-        (queuePtr->ringBuf.nFull > 0UL)
-        )
+    if (RK_crState != 0U)
     {
         RK_CR_EXIT
         return (kDynObjInvalidState_());
     }
-
-    kTraceRecordObject(queuePtr, RK_TRACE_OP_FREE, RK_ERR_SUCCESS, 0UL);
-    kTraceUnregisterObject(queuePtr);
-    err = kDynObjReleaseBlock_(&dynMesgqPart, queuePtr,
-                               sizeof(RK_MESG_QUEUE));
-    if (err == RK_ERR_SUCCESS)
+#endif
+    RK_ERR err = kMailboxDetach(obj);
+    if (err != RK_ERR_SUCCESS)
     {
-        *queueHandlePtr = NULL;
+        RK_CR_EXIT
+        return (err);
     }
+    kTraceRecordObject(obj, RK_TRACE_OP_FREE, RK_ERR_SUCCESS, 0UL);
+    kTraceUnregisterObject(obj);
+    err = kDynObjReleaseBlock_(&dynMailboxPart, obj, sizeof(*obj));
+    if (err == RK_ERR_SUCCESS)
+        *handlePtr = NULL;
     RK_CR_EXIT
     return (err);
 #else
     return (RK_ERR_MEM_EMPTY);
 #endif
 }
-#endif
+#endif /* RK_CONF_MAILBOX */
 
 #if (RK_CONF_BROADCAST_MESG == ON)
 RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,

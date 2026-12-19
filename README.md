@@ -1,5 +1,5 @@
 [![CI](https://github.com/antoniogiacomelli/RK0/actions/workflows/ci.yml/badge.svg)](https://github.com/antoniogiacomelli/RK0/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.93.3-blue)](https://github.com/antoniogiacomelli/RK0/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.94.0-blue)](https://github.com/antoniogiacomelli/RK0/blob/main/CHANGELOG.md)
 [![Docs](https://img.shields.io/badge/docs-HTML-orange)](https://antoniogiacomelli.github.io/RK0/)
 
 

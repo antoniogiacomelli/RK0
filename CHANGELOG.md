@@ -1,5 +1,14 @@
 # CHANGELOG
 
+**0.94.0** (2026-12-19)
+
+- Removed the public message queue service. Replaced by 1-depth Mailbox.
+  It was adding no value.
+- Exposed `RK_FIFO` as a raw-byte mechanism, as a building block for
+  application.
+- Fixed transitive priority inheritance through active invocations when
+  a task is both a server and a client.
+
 **0.93.3** (2026-12-17)
 
 - Moved task sleep and blocking timeout expiry out of SysTick into the PostProc

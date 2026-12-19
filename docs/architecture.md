@@ -6,7 +6,7 @@ and communication. The ARM port implements exception entry, context switching,
 critical sections, and core hardware initialisation. Application tasks call the
 kernel directly through its C API.
 
-This map describes RK0 0.93.3, updated on 2026-12-17. It covers 22 core C files,
+This map describes RK0 0.94.0, updated on 2026-12-19. It covers 22 core C files,
 27 associated core headers, and both architecture ports. Application files
 appear only where they supply entry points or console hooks.
 
@@ -21,14 +21,16 @@ In the diagram, `name.{c,h}` associates `core/src/name.c` with
   priority protocols, synchronisation, timeouts, and object lifecycle.
   `ksch` is the **high-level scheduler**; `klow.S` supplies the low-level
   context-switching mechanism in the selected architecture port.
-- **Data** handles payload transfer and storage: copied queues, broadcast
-  frames, owned buffers, synchronous request/reply payloads, most-recent
+- **Data** handles payload transfer and storage: broadcast
+  frames, single-slot mailboxes, owned buffers, synchronous request/reply payloads, most-recent
   publication buffers, memory partitions, and ring-buffer storage.
 
 IPC modules appear in both columns because their implementations combine
-these responsibilities. For example, `kmesgq.c` copies or queues a message
-and readies an eligible waiting receiver. `kchannel.c` copies request/reply
+these responsibilities. For example, `kbroadcastmesg.c` copies a frame
+and readies its waiting receivers. `kchannel.c` copies request/reply
 payloads while managing transaction state, priority donation, and timeouts.
+`kmailbox.c` copies a fixed-size message and manages slot ownership, blocking
+transfers and priority inheritance from waiting senders.
 `kmrm.c` publishes data while tracking which buffers are still in use.
 
 The split describes the existing implementation. Both sides share
@@ -58,7 +60,7 @@ The executive has three closely connected implementation centres:
 A finite service timeout supplies one tick budget for the operation, including
 internal wake/retry cycles. Services that may retry keep an absolute deadline
 in a local variable on the calling task's stack. For example, `kBroadcastMesgSendWaitN()`,
-the copied queue operations, `kMesgAlloc()`, and `kMesgWait()` calculate
+`kMesgAlloc()`, and `kMesgWait()` calculate
 `deadline = K_TICK_ADD(kTickGet(), timeout)` once. Before each blocking attempt,
 [kTimeoutNodeAddUntil()](../core/src/ktimer.c) computes the remaining ticks and
 passes that relative interval to `kTimeoutNodeAdd()`. An exhausted deadline
@@ -190,24 +192,24 @@ or architecture macros.
 
 | Module and files | Responsibility | Core symbol providers |
 | --- | --- | --- |
-| [kmesgq.c](../core/src/kmesgq.c) + [kmesgq.h](../core/inc/kmesgq.h) | Copied queues / mailboxes | `kerr`, `klist`, `kringbuf`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
 | [kbroadcastmesg.c](../core/src/kbroadcastmesg.c) + [kbroadcastmesg.h](../core/inc/kbroadcastmesg.h) | Independent copied broadcast cohorts / ceilings | `kerr`, `klist`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
 | [kmesg.c](../core/src/kmesg.c) + [kmesg.h](../core/inc/kmesg.h) | Owned asynchronous messages | `kerr`, `klist`, `kmem`, `ksch`, `ktimer`, `ktrace`† |
 | [kchannel.c](../core/src/kchannel.c) + [kchannel.h](../core/inc/kchannel.h) | Synchronous channels | `klist`, `ksch`, `ktimer`, `ktrace`† |
+| [kmailbox.c](../core/src/kmailbox.c) + [kmailbox.h](../core/inc/kmailbox.h) | Single-slot mailboxes / optional receiver inheritance | `kdynobjs`†, `kerr`, `klist`, `ksch`, `ktimer`, `ktrace`† |
 | [kmrm.c](../core/src/kmrm.c) + [kmrm.h](../core/inc/kmrm.h) | Most-recent messages | `kerr`, `kmem`, `ktrace`† |
 | [ksema.c](../core/src/ksema.c) + [ksema.h](../core/inc/ksema.h) | Semaphores | `kerr`, `ksch`, `ktimer`, `ktrace`† |
 | [kmutex.c](../core/src/kmutex.c) + [kmutex.h](../core/inc/kmutex.h) | Mutex protocols | `kerr`, `klist`, `ksch`, `ktimer`, `ktrace`† |
 | [kbarrier.c](../core/src/kbarrier.c) + [kbarrier.h](../core/inc/kbarrier.h) | Reusable barriers | `kerr`, `ksch`, `ktrace`† |
 | [ksleepq.c](../core/src/ksleepq.c) + [ksleepq.h](../core/inc/ksleepq.h) | Sleep queues / condition variables | `kerr`, `kmutex`, `ksch`, `ksystasks`, `ktimer`, `ktrace`† |
 | [kmem.c](../core/src/kmem.c) + [kmem.h](../core/inc/kmem.h) | Fixed-block partitions | `kerr`, `ksch`, `ktrace`† |
-| [kdynobjs.c](../core/src/kdynobjs.c) + [kdynobjs.h](../core/inc/kdynobjs.h) | Dynamic object lifecycle | `kbroadcastmesg`†, `kerr`†, `kmem`†, `kmesgq`†, `kmrm`†, `kmutex`†, `ksema`†, `ksleepq`†, `ktimer`†, `ktrace`† |
+| [kdynobjs.c](../core/src/kdynobjs.c) + [kdynobjs.h](../core/inc/kdynobjs.h) | Dynamic object lifecycle | `kbroadcastmesg`†, `kerr`†, `kmailbox`†, `kmem`†, `kmrm`†, `kmutex`†, `ksema`†, `ksleepq`†, `ktimer`†, `ktrace`† |
 | [ktasksuspend.c](../core/src/ktasksuspend.c) + [ktasksuspend.h](../core/inc/ktasksuspend.h) | Suspend / resume | `kerr`, `ksch` |
 | [ktaskevents.c](../core/src/ktaskevents.c) + [ktaskevents.h](../core/inc/ktaskevents.h) | Private task events | `kerr`, `ksch`, `ktimer` |
-| [ksch.c](../core/src/ksch.c) + [ksch.h](../core/inc/ksch.h) | High-level scheduler / task pool / tick dispatch | `kchannel`, `kerr`, `klist`, `kmem`, `kmesg`†, `ksystasks`, `ktaskevents`, `ktimer`, `ktrace`†, `kversion` |
-| [ktimer.c](../core/src/ktimer.c) + [ktimer.h](../core/inc/ktimer.h) | Sleep / timeout / callout timers | `kchannel`, `kerr`, `kmutex`, `ksch`, `ktrace`† |
-| [ksystasks.c](../core/src/ksystasks.c) + [ksystasks.h](../core/inc/ksystasks.h) | Idle / deferred jobs / callbacks | `kbroadcastmesg`, `kerr`, `kmesgq`, `ksch`, `ksleepq`, `ktaskevents`, `ktimer`, `ktrace`† |
+| [ksch.c](../core/src/ksch.c) + [ksch.h](../core/inc/ksch.h) | High-level scheduler / task pool / priority calculation / tick dispatch | `kerr`, `klist`, `kmem`, `kmesg`†, `ksystasks`, `ktaskevents`, `ktimer`, `ktrace`†, `kversion` |
+| [ktimer.c](../core/src/ktimer.c) + [ktimer.h](../core/inc/ktimer.h) | Sleep / timeout / callout timers | `kchannel`, `kerr`, `ksch`, `ktrace`† |
+| [ksystasks.c](../core/src/ksystasks.c) + [ksystasks.h](../core/inc/ksystasks.h) | Idle / deferred jobs / callbacks | `kbroadcastmesg`, `kerr`, `ksch`, `ksleepq`, `ktaskevents`, `ktimer`, `ktrace`† |
 | [klist.c](../core/src/klist.c) + [klist.h](../core/inc/klist.h) | Linked lists | None |
-| [kringbuf.c](../core/src/kringbuf.c) + [kringbuf.h](../core/inc/kringbuf.h) | Ring buffers | None |
+| [kringbuf.c](../core/src/kringbuf.c) + [kringbuf.h](../core/inc/kringbuf.h) | Byte FIFO (`RK_FIFO`) | None |
 | [ktrace.c](../core/src/ktrace.c) + [ktrace.h](../core/inc/ktrace.h) | Trace task / records / console | `ksch`†, `ktaskevents`†, `ktimer`† |
 | [kerr.c](../core/src/kerr.c) + [kerr.h](../core/inc/kerr.h) | Fault capture / panic | `ksch`, `ktimer` |
 | [kversion.c](../core/src/kversion.c) + [kversion.h](../core/inc/kversion.h) | Version validation | None |
@@ -215,21 +217,23 @@ or architecture macros.
 
 Several relationships explain the cycles in the graph:
 
-- `ksch → kchannel` queries channel-related priority contributions. In the
-  feature-enabled profile, `ksch → kmesg` also tears down messaging endpoints
+- `ksch` calculates effective priorities and follows inheritance dependencies
+  for mutexes, synchronous channels and mailboxes, together with the priority
+  ceilings of the other services. `ktimer` uses `kTaskPriorityRecipient()` before
+  removing an expired waiter to identify the task whose priority needs updating.
+- In the feature-enabled profile, `ksch → kmesg` tears down messaging endpoints
   during dynamic task termination.
-- `ktimer → kmutex` calls `kMutexTimeoutOwner()` to identify the owner whose
-  inherited priority needs to be recalculated after a waiter expires.
+- With dynamic objects enabled, `kdynobjs` reuses mailbox initialisation and
+  owner detachment. With error checking enabled, `kmailbox` checks dynamic
+  partition membership before deinitialising an application-owned mailbox.
 - `ksleepq → kmutex` implements condition-variable release and reacquisition.
-  `ksleepq` and `kmesgq` also enqueue jobs in `ksystasks`, which calls those
-  modules to finish deferred work.
+  `ksleepq` also enqueues jobs in `ksystasks` to finish deferred wakeups.
 - `kbroadcastmesg → ksystasks → kbroadcastmesg` defers multi-receiver ISR
   broadcast wakeup after reserving a shared frame and cancelling receiver
   timeouts. Task callers perform fanout inline under scheduler protection.
   The [fanout regression](../app/examples/23_broadcast_fanout.c) checks interrupt
   windows, deferred ISR execution, and scheduler-lock nesting.
-- `kmesg` uses `kmem` for owned message buffers. `kmesgq` uses `kringbuf` for
-  copied messages. These are separate messaging mechanisms. `kmrm` also uses
+- `kmesg` uses `kmem` for owned message buffers. `kmrm` also uses
   memory partitions for publication buffers.
 - `kmem → ksch` initialises an embedded task queue through `kTCBQInit()`.
   `syscalls.c` implements the separate libc heap and I/O hooks.

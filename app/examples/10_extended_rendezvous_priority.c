@@ -2,15 +2,15 @@
 /******************************************************************************/
 /*                                                                            */
 /* RK0 - The Embedded Real-Time Kernel '0'                                     */
-/* VERSION: V0.93.3                                                           */
+/* VERSION: V0.94.0                                                           */
 /*  (C) 2026 Antonio Giacomelli                           */
 /*                                                                            */
 /******************************************************************************/
 
 /*
  * Regression bench:
- * Extended rendezvous adopts the accepted caller's priority until the caller
- * resumes with the reply.
+ * Extended rendezvous follows the accepted caller's effective priority until
+ * reply, retaining the service priority until the caller receives it.
  *
  * S prio 3 accepts A prio 5. S must run at A's priority, even though S's
  * nominal priority is higher. H prio 2 gets RK_ERR_CHANNEL_BUSY while A is
@@ -18,6 +18,8 @@
  * the same channel and raise S while it waits. When S replies, the reply must
  * be copied and the timeout disarmed before scheduler decisions can delay A.
  * H inspects the committed reply before A resumes in kChannelCall.
+ * Finally, H calls A while A is waiting for S to reply. H's donation must
+ * reach S through the active invocation and be withdrawn when H times out.
  */
 
 #include <kapi.h>
@@ -43,6 +45,7 @@ RK_DECLARE_TASK(hHandle, HTask, hStack, STACKSIZE)
 RK_DECLARE_TASK(aHandle, ATask, aStack, STACKSIZE)
 
 static RK_CHANNEL channel;
+static RK_CHANNEL aChannel;
 
 static volatile UINT highCallerGo;
 static volatile UINT highCallerBusy;
@@ -51,6 +54,11 @@ static volatile UINT activeReplyObserved;
 static volatile UINT highReplyObserved;
 static volatile UINT abandonCallerGo;
 static volatile UINT abandonCallerTimedOut;
+static volatile UINT nestedCallerGo;
+static volatile UINT nestedAccepted;
+static volatile UINT nestedHighTimedOut;
+static volatile UINT nestedHighRetry;
+static volatile UINT nestedReplyObserved;
 static volatile UINT serverDone;
 
 static ULONG activeReq = 0xA5A50005UL;
@@ -154,6 +162,17 @@ static VOID ExpectQueuedCaller_(RK_TASK_HANDLE const expected,
     }
 }
 
+static VOID ExpectNestedPrio_(RK_PRIO const expected,
+                              CHAR const *const wherePtr)
+{
+    if ((channel.state != RK_CHANNEL_ACTIVE) || (channel.sender != aHandle) ||
+        (RK_TASK_PRIO(aHandle) != expected))
+    {
+        TestFail_(wherePtr);
+    }
+    ExpectServerPrio_(expected, wherePtr);
+}
+
 int main(void)
 {
     kCoreInit();
@@ -175,6 +194,8 @@ VOID kApplicationInit(VOID)
                   "task A");
     TestCheckErr_(kChannelInit(&channel, &sHandle,
                                SYNCH_INVOCATION), "server channel");
+    TestCheckErr_(kChannelInit(&aChannel, &aHandle,
+                               SYNCH_INVOCATION), "A server channel");
 
     printf("XR bench: extended rendezvous reply delivery\r\n");
 }
@@ -215,6 +236,23 @@ VOID HTask(VOID *args)
     }
 
     highReplyObserved = 1U;
+    WaitForFlag_(&nestedAccepted);
+
+    if (kChannelCall(&aChannel, &attr, ABANDON_CALL_TIMEOUT_TICKS) != RK_ERR_TIMEOUT)
+    {
+        TestFail_("H nested call timeout");
+    }
+    ExpectNestedPrio_(A_PRIO, "H timeout withdraws nested donation");
+    nestedHighTimedOut = 1U;
+    WaitForFlag_(&nestedHighRetry);
+
+    TestCheckErr_(kChannelCall(&aChannel, &attr, RK_WAIT_FOREVER),
+                  "H call A again");
+    if ((reply != highReply) || (replyBytes != sizeof(highReply)))
+    {
+        TestFail_("H nested reply mismatch");
+    }
+    nestedReplyObserved = 1U;
     WaitForFlag_(&serverDone);
     TestPassStop_();
 }
@@ -257,6 +295,31 @@ VOID ATask(VOID *args)
     }
 
     abandonCallerTimedOut = 1U;
+    WaitForFlag_(&nestedCallerGo);
+
+    attr.reqPtr = &activeReq;
+    attr.reqBytes = sizeof(activeReq);
+    TestCheckErr_(kChannelCall(&channel, &attr, RK_WAIT_FOREVER),
+                  "A nested call S");
+    if ((reply != activeReply) || (replyBytes != sizeof(activeReply)))
+    {
+        TestFail_("A nested reply mismatch");
+    }
+    RK_CHANNEL_CALL_DATA call = {0};
+    ULONG recv = 0UL;
+    TestCheckErr_(kChannelAccept(&aChannel, &call, &recv, sizeof(recv),
+                                  NULL, RK_NO_WAIT), "A accept H");
+    if ((call.caller != hHandle) || (recv != highReq) ||
+        (RK_RUNNING_PRIO != H_PRIO))
+    {
+        TestFail_("A accepted nested H");
+    }
+    TestCheckErr_(kChannelReply(&call, &highReply, sizeof(highReply)),
+                  "A reply H");
+    if (RK_RUNNING_PRIO != A_PRIO)
+    {
+        TestFail_("A restores nominal priority");
+    }
     WaitForFlag_(&serverDone);
     TestPassStop_();
 }
@@ -381,6 +444,34 @@ VOID STask(VOID *args)
     ExpectServerPrio_(S_PRIO, "S restored after abandoned reply");
     printf("XR: S restored after abandoned reply, prio exp=%u got=%u\r\n",
            (UINT)S_PRIO, (UINT)RK_RUNNING_PRIO);
+
+    nestedCallerGo = 1U;
+    TestCheckErr_(kChannelAccept(&channel, &call, &recv, sizeof(recv),
+                                  &reqBytes, RK_WAIT_FOREVER), "S accept nested A");
+    ExpectNestedPrio_(A_PRIO, "S adopted nested A");
+    nestedAccepted = 1U;
+    while (aChannel.state != RK_CHANNEL_QUEUED)
+    {
+        kSleep(POLL_TICKS);
+    }
+    ExpectNestedPrio_(H_PRIO, "H raises A and active S");
+    WaitForFlag_(&nestedHighTimedOut);
+    ExpectNestedPrio_(A_PRIO, "S restored A priority after H timeout");
+
+    nestedHighRetry = 1U;
+    while (aChannel.state != RK_CHANNEL_QUEUED)
+    {
+        kSleep(POLL_TICKS);
+    }
+    ExpectNestedPrio_(H_PRIO, "H retry raises A and active S");
+    TestCheckErr_(kChannelReply(&call, &activeReply, sizeof(activeReply)),
+                  "S reply to nested A");
+    ExpectServerPrio_(S_PRIO, "S restored after nested reply");
+    WaitForFlag_(&nestedReplyObserved);
+    if (RK_TASK_PRIO(aHandle) != A_PRIO)
+    {
+        TestFail_("A restored after nested reply");
+    }
 
     serverDone = 1U;
     WaitForFlag_(&activeReplyObserved);

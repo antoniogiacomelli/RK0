@@ -57,6 +57,15 @@ class TraceTests(unittest.TestCase):
         self.assertEqual((event.old, event.new, event.nominal), (12, 3, 12))
         self.assertEqual(event.extra["target_tid"], 2)
 
+    def test_single_slot_mailbox_object(self):
+        frame = bytearray(self.frames[0])
+        frame[20:28] = b"mailbox\0"
+        struct.pack_into("<I", frame, 28, 0xD01FFF09)
+        frame[46] = 36  # OVERWRITE
+        struct.pack_into("<H", frame, 56, sum(frame[:56]) & 0xFFFF)
+        event = decode_frame(frame)
+        self.assertEqual((event.subject, event.operation), ("mbox/mailbox", "OVERWRITE"))
+
     def test_overrun_wire_fields(self):
         event = decode_frame(self.frames[2])
         self.assertEqual(event.kind, "overrun")

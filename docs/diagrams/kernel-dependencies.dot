@@ -14,10 +14,10 @@ digraph RK0Dependencies {
   subgraph cluster_0 {
     label="Message passing";
     color="#dce4ec"; style="rounded"; fontcolor="#435970"; margin=14;
-    kmesgq [label="Copied queues / mailboxes\nkmesgq.c + kmesgq.h", URL="../../core/src/kmesgq.c", tooltip="core/src/kmesgq.c"];
     kbroadcastmesg [label="BroadcastMesg / copied cohorts\nkbroadcastmesg.c + kbroadcastmesg.h", URL="../../core/src/kbroadcastmesg.c", tooltip="core/src/kbroadcastmesg.c"];
     kmesg [label="Owned asynchronous messages\nkmesg.c + kmesg.h", URL="../../core/src/kmesg.c", tooltip="core/src/kmesg.c"];
     kchannel [label="Synchronous channels\nkchannel.c + kchannel.h", URL="../../core/src/kchannel.c", tooltip="core/src/kchannel.c"];
+    kmailbox [label="Single-slot mailboxes\nkmailbox.c + kmailbox.h", URL="../../core/src/kmailbox.c", tooltip="core/src/kmailbox.c"];
     kmrm [label="Most-recent messages\nkmrm.c + kmrm.h", URL="../../core/src/kmrm.c", tooltip="core/src/kmrm.c"];
   }
   subgraph cluster_1 {
@@ -79,10 +79,16 @@ digraph RK0Dependencies {
   kchannel -> ksch [tooltip="kchannel -> ksch: RK_gRunPtr, kPendCtxSwtch, kReadySwtch, kTaskUpdateEffectivePrioChain"];
   kchannel -> ktimer [tooltip="kchannel -> ktimer: kTickGet, kTimeoutNodeAdd, kTimeoutNodeDisarm, kTimeoutNodeIsArmed, kTimeoutNodeReset"];
   kchannel -> ktrace [tooltip="kchannel -> ktrace: kTraceRecordObject, kTraceRegisterObject, kTraceUnregisterObject", style=dashed, color="#bc965c"];
+  kmailbox -> kerr [tooltip="kmailbox -> kerr: kErrHandler"];
+  kmailbox -> kdynobjs [tooltip="kmailbox -> kdynobjs: kDynObjOwnsMailbox", style=dashed, color="#bc965c"];
+  kmailbox -> klist [tooltip="kmailbox -> klist: kListAddTail, kListInit, kListRemove"];
+  kmailbox -> ksch [tooltip="kmailbox -> ksch: RK_gRunPtr, kPendCtxSwtch, kReadySwtch, kTaskUpdateEffectivePrioChain, kWaitQDeq, kWaitQEnqByPrio, kWaitQPeek"];
+  kmailbox -> ktimer [tooltip="kmailbox -> ktimer: kTimeoutNodeAdd, kTimeoutNodeDisarm, kTimeoutNodeIsArmed, kTimeoutNodeReset"];
+  kmailbox -> ktrace [tooltip="kmailbox -> ktrace: kTraceRecordObject, kTraceRegisterObject, kTraceUnregisterObject", style=dashed, color="#bc965c"];
   kdynobjs -> kbroadcastmesg [tooltip="kdynobjs -> kbroadcastmesg: kBroadcastMesgInitCeiling", style=dashed, color="#bc965c"];
   kdynobjs -> kerr [tooltip="kdynobjs -> kerr: kErrHandler", style=dashed, color="#bc965c"];
+  kdynobjs -> kmailbox [tooltip="kdynobjs -> kmailbox: kMailboxInit, kMailboxDetach", style=dashed, color="#bc965c"];
   kdynobjs -> kmem [tooltip="kdynobjs -> kmem: kMemPartitionAlloc, kMemPartitionFree, kMemPartitionInit", style=dashed, color="#bc965c"];
-  kdynobjs -> kmesgq [tooltip="kdynobjs -> kmesgq: kMesgQueueInit", style=dashed, color="#bc965c"];
   kdynobjs -> kmrm [tooltip="kdynobjs -> kmrm: kMRMInit", style=dashed, color="#bc965c"];
   kdynobjs -> kmutex [tooltip="kdynobjs -> kmutex: kMutexInit", style=dashed, color="#bc965c"];
   kdynobjs -> ksema [tooltip="kdynobjs -> ksema: kSemaphoreInit", style=dashed, color="#bc965c"];
@@ -108,7 +114,6 @@ digraph RK0Dependencies {
   kmutex -> ksch [tooltip="kmutex -> ksch: RK_gRunPtr, kPendCtxSwtch, kReadySwtch, kTCBQInit, kTaskRaiseEffectivePrio, kTaskUpdateEffectivePrio, kTaskUpdateEffectivePrioChain, kWaitQDeq, kWaitQEnqByPrio"];
   kmutex -> ktimer [tooltip="kmutex -> ktimer: kRemoveTimeoutNode, kTimeoutNodeAdd"];
   kmutex -> ktrace [tooltip="kmutex -> ktrace: kTraceRecordObject, kTraceRegisterObject", style=dashed, color="#bc965c"];
-  ksch -> kchannel [tooltip="ksch -> kchannel: kChannelTaskBasePrio, kChannelTaskWaiterPrio"];
   ksch -> kerr [tooltip="ksch -> kerr: kErrHandler, kPanic"];
   ksch -> klist [tooltip="ksch -> klist: kListAddHead, kListAddTail, kListInit, kListInsertAfter, kListRemove, kListRemoveHead"];
   ksch -> kmem [tooltip="ksch -> kmem: kMemPartitionAlloc, kMemPartitionFree, kMemPartitionInit"];
@@ -128,13 +133,6 @@ digraph RK0Dependencies {
   ksleepq -> ksystasks [tooltip="ksleepq -> ksystasks: kPostProcJobEnq"];
   ksleepq -> ktimer [tooltip="ksleepq -> ktimer: kRemoveTimeoutNode, kTickGet, kTimeoutNodeAdd"];
   ksleepq -> ktrace [tooltip="ksleepq -> ktrace: kTraceRecordObject, kTraceRegisterObject", style=dashed, color="#bc965c"];
-  kmesgq -> kerr [tooltip="kmesgq -> kerr: kErrHandler"];
-  kmesgq -> klist [tooltip="kmesgq -> klist: kListInit"];
-  kmesgq -> kringbuf [tooltip="kmesgq -> kringbuf: kRingBufInit, kRingBufJam, kRingBufOverwrite, kRingBufPeek, kRingBufRead, kRingBufReset, kRingBufWrite"];
-  kmesgq -> ksch [tooltip="kmesgq -> ksch: RK_gRunPtr, kPendCtxSwtch, kReadyNoSwtch, kReadySwtch, kReschedTask, kWaitQDeq, kWaitQEnqByPrio, kWaitQRemove"];
-  kmesgq -> ksystasks [tooltip="kmesgq -> ksystasks: kPostProcJobEnq"];
-  kmesgq -> ktimer [tooltip="kmesgq -> ktimer: kRemoveTimeoutNode, kTickGet, kTimeoutNodeAddUntil"];
-  kmesgq -> ktrace [tooltip="kmesgq -> ktrace: kTraceRecordObject, kTraceRegisterObject", style=dashed, color="#bc965c"];
   kbroadcastmesg -> kerr [tooltip="kbroadcastmesg -> kerr: kErrHandler"];
   kbroadcastmesg -> klist [tooltip="kbroadcastmesg -> klist: kListInit"];
   kbroadcastmesg -> ksch [tooltip="kbroadcastmesg -> ksch: RK_gRunPtr, kPendCtxSwtch, kReadyNoSwtch, kReadySwtch, kReschedRunning, kSchLock, kSchUnlock, kTaskUpdateEffectivePrioChain, kWaitQEnqByPrio, kWaitQRemove"];
@@ -143,7 +141,6 @@ digraph RK0Dependencies {
   kbroadcastmesg -> ktrace [tooltip="kbroadcastmesg -> ktrace: kTraceRecordObject, kTraceRegisterObject", style=dashed, color="#bc965c"];
   ksystasks -> kerr [tooltip="ksystasks -> kerr: kErrHandler, kPanic"];
   ksystasks -> kbroadcastmesg [tooltip="ksystasks -> kbroadcastmesg: kBroadcastMesgWake"];
-  ksystasks -> kmesgq [tooltip="ksystasks -> kmesgq: kMesgQueueReset"];
   ksystasks -> ksch [tooltip="ksystasks -> ksch: RK_gPostProcTaskHandle, RK_gTimerListHeadPtr, kTaskTerminate"];
   ksystasks -> ksleepq [tooltip="ksystasks -> ksleepq: kSleepQueueWake"];
   ksystasks -> ktaskevents [tooltip="ksystasks -> ktaskevents: kEventGet, kEventSet"];
@@ -156,8 +153,7 @@ digraph RK0Dependencies {
   ktasksuspend -> ksch [tooltip="ktasksuspend -> ksch: RK_gRunPtr, RK_gSchLock, kPendCtxSwtch, kReadySwtch"];
   ktimer -> kchannel [tooltip="ktimer -> kchannel: kChannelTimeout"];
   ktimer -> kerr [tooltip="ktimer -> kerr: kErrHandler, kPanic"];
-  ktimer -> kmutex [tooltip="ktimer -> kmutex: kMutexTimeoutWaiter"];
-  ktimer -> ksch [tooltip="ktimer -> ksch: RK_gReadyQueue, RK_gRunPtr, RK_gRunTime, RK_gTimeOutListHeadPtr, RK_gTimerListHeadPtr, kPendCtxSwtch, kTCBQEnq, kTaskIsDynamic, kTaskUpdateEffectivePrioChain, kWaitQRemove"];
+  ktimer -> ksch [tooltip="ktimer -> ksch: RK_gReadyQueue, RK_gRunPtr, RK_gRunTime, RK_gTimeOutListHeadPtr, RK_gTimerListHeadPtr, kPendCtxSwtch, kTCBQEnq, kTaskIsDynamic, kTaskPriorityRecipient, kTaskUpdateEffectivePrioChain, kTaskUpdateEffectivePrioChainFrom, kWaitQRemove"];
   ktimer -> ktrace [tooltip="ktimer -> ktrace: kTraceRecordObject, kTraceRecordTaskOverrun, kTraceRegisterObject", style=dashed, color="#bc965c"];
   ktrace -> ksch [tooltip="ktrace -> ksch: RK_gRunPtr, RK_gRunTime, RK_gTcbs, RK_gTimerListHeadPtr, kTaskInit", style=dashed, color="#bc965c"];
   ktrace -> ktaskevents [tooltip="ktrace -> ktaskevents: kEventGet, kEventSet", style=dashed, color="#bc965c"];

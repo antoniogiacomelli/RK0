@@ -1,6 +1,6 @@
 # RK0 Trace Studio
 
-RK0 Trace Studio is the desktop trace viewer included with RK0 0.93.3. It opens
+RK0 Trace Studio is the desktop trace viewer included with RK0 0.94.0. It opens
 saved captures from QEMU or a board and can retrieve a capture over UART.
 Use it to inspect kernel object operations, changes in effective task priority,
 periodic overruns and snapshots from the kernel trace console.

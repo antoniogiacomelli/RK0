@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -18,7 +18,8 @@
  * send or send/receive invocation. Each server task may be bound to at most
  * one channel, using either SYNCH_SEND or SYNCH_INVOCATION. Callers need no
  * binding and may send or call other servers while owning a server channel.
- * Invocation -> server keeps the accepted priority until caller receipt.
+ * Invocation -> server follows the caller's effective priority during service
+ * and retains the last caller priority until reply receipt.
  * Synch Send -> receiver's priority may boost if lower than sender's.
  */
 #define RK_SOURCE_CODE
@@ -788,6 +789,8 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
         RK_MEMCPY(kobj->data.invocation.replyPtr, replyPtr, replyBytes);
     kChannelBytesSet_(kobj->data.invocation.replyBytesPtr, replyBytes);
     kobj->senderStatus = RK_ERR_SUCCESS;
+    /* Retain the final caller priority until the reply is received. */
+    kobj->data.invocation.acceptedPriority = kobj->sender->priority;
     kobj->state = RK_CHANNEL_REPLIED;
     kChannelClearReply_(kobj);
     err = kChannelWake_(kobj->sender);
@@ -856,64 +859,4 @@ RK_TCB *kChannelTimeout(RK_TCB *const taskPtr)
     return (NULL);
 }
 
-/****
-
-Priority Handling
-
-1. IF INVOCATION:
-
-when a sender is in a call and the server accepts it, the server temporarily
- uses the caller’s priority until the caller receives the reply or times out
-this prevents priority inversion, so a lower-priority server can run at the
-caller’s priority while servicing the request
-
-2. IF SEND->RECEIVE:
-if a receiver is waiting and a sender has higher priority than the receiver,
-the receiver’s effective priority may be boosted so the receiver can run and
-accept the send promptly
-
-NOTE: CALL ID MATTERS:
-
-This prevents stale or mismatched reply data from another call or another task:
-
-if (++nextCallId == 0UL) ++nextCallId;
-
-Then kChannelReply validates:
-
-1. callPtr->callId == kobj->data.invocation.callId
-2. callPtr->caller == kobj->sender
-
-****/
-RK_PRIO kChannelTaskBasePrio(RK_TCB const *const taskPtr,
-                            RK_PRIO const currentPrio)
-{
-    RK_NODE const *nodePtr = taskPtr->channelList.listDummy.nextPtr;
-    while (nodePtr != &taskPtr->channelList.listDummy)
-    {
-        RK_CHANNEL const *const kobj = kChannelFromNode_(nodePtr);
-        if ((kobj->receiver == taskPtr) && (kobj->mode == SYNCH_INVOCATION) &&
-            (((kobj->state == RK_CHANNEL_ACTIVE) &&
-              (kTimeoutNodeExpired(&kobj->sender->timeoutNode) == RK_FALSE)) ||
-             (kobj->state == RK_CHANNEL_REPLIED)))
-            return (kobj->data.invocation.acceptedPriority);
-        nodePtr = nodePtr->nextPtr;
-    }
-    return (currentPrio);
-}
-
-RK_PRIO kChannelTaskWaiterPrio(RK_TCB const *const taskPtr,
-                              RK_PRIO const currentPrio)
-{
-    RK_PRIO newPrio = currentPrio;
-    RK_NODE const *nodePtr = taskPtr->channelList.listDummy.nextPtr;
-    while (nodePtr != &taskPtr->channelList.listDummy)
-    {
-        RK_CHANNEL const *const kobj = kChannelFromNode_(nodePtr);
-        if ((kobj->receiver == taskPtr) && (kChannelRequestPending_(kobj) == RK_TRUE) &&
-            (kobj->sender->priority < newPrio))
-            newPrio = kobj->sender->priority;
-        nodePtr = nodePtr->nextPtr;
-    }
-    return (newPrio);
-}
 #endif /* RK_CONF_SYNCH_MESG */

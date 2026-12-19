@@ -443,8 +443,8 @@ extended-rendezvous-priority-regression:
 		TARGET=rk0_extended_rendezvous_priority \
 		EXTRA_DEFS='$(EXTRA_DEFS) -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_SYNCH_MESG=ON'
 
-GATEKEEPER_CEILING_PI_DEFS := -DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_MUTEX=ON -DRK_CONF_MESG_QUEUE=ON -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_SLEEP_RELEASE=ON
-MESG_ALLOC_RELEASE_DEFS := -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_MESG_QUEUE=OFF
+GATEKEEPER_CEILING_PI_DEFS := -DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_MUTEX=ON -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_SLEEP_RELEASE=ON
+MESG_ALLOC_RELEASE_DEFS := -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_ASYNCH_MESG=ON
 
 gatekeeper-ceiling-pi-regression:
 	$(MAKE) -B ARCH=$(ARCH) PLATFORM=$(PLATFORM) QEMU_SYSCORECLK="$(QEMU_SYSCORECLK)" \
@@ -631,7 +631,7 @@ run-wait-queue-order-release-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,wait-queue-order-release-regression,build/$(ARCH)_wait_queue_order_release,app/examples/15_wait_queue_order.c,rk0_wait_queue_order,$(WAIT_QUEUE_ORDER_DEFS),WO PASS semaphore and sleep queue order,RELEASE)
 
 run-async-ceiling-wait-regression:
-	$(call RUN_PUBLIC_QEMU_BENCH,async-ceiling-wait-regression,build/$(ARCH)_async_ceiling_wait,app/examples/08_async_ceiling_wait.c,rk0_async_ceiling_wait,-DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_CALLOUT_TIMER=ON -DRK_CONF_MESG_QUEUE=ON -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_MUTEX=ON,AC PASS async ceiling waiters and send transfer)
+	$(call RUN_PUBLIC_QEMU_BENCH,async-ceiling-wait-regression,build/$(ARCH)_async_ceiling_wait,app/examples/08_async_ceiling_wait.c,rk0_async_ceiling_wait,-DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_CALLOUT_TIMER=ON -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_MUTEX=ON,AC PASS async ceiling waiters and send transfer)
 
 PRIORITY_WITHDRAWAL_DEFS := -DRK_CONF_N_USRTASKS_MAX=5U -DRK_CONF_MUTEX=ON -DRK_CONF_SEMAPHORE=ON -DRK_CONF_ASYNCH_MESG=ON
 
@@ -655,6 +655,39 @@ run-ready-queue-repriority-regression:
 run-extended-rendezvous-priority-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,extended-rendezvous-priority-regression,build/$(ARCH)_extended_rendezvous_priority,app/examples/10_extended_rendezvous_priority.c,rk0_extended_rendezvous_priority,-DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_SYNCH_MESG=ON,XR PASS extended rendezvous priority adoption)
 
+FIFO_PIPE_DEFS := -DRK_CONF_N_USRTASKS_MAX=2U -DRK_CONF_MUTEX=ON -DRK_CONF_SLEEP_QUEUE=ON -DRK_CONF_CONDVAR=ON
+
+run-fifo-pipe-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,fifo-pipe-regression,build/$(ARCH)_fifo_pipe,app/examples/32_fifo_pipe.c,rk0_fifo_pipe,$(FIFO_PIPE_DEFS),FP PASS byte FIFO and blocking pipe)
+
+run-fifo-pipe-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,fifo-pipe-release-regression,build/$(ARCH)_fifo_pipe_release,app/examples/32_fifo_pipe.c,rk0_fifo_pipe,$(FIFO_PIPE_DEFS),FP PASS byte FIFO and blocking pipe,RELEASE)
+
+.PHONY: run-fifo-pipe-regression run-fifo-pipe-release-regression
+public-qemu-benches: run-fifo-pipe-regression run-fifo-pipe-release-regression
+
+MAILBOX_DEFS := -DRK_QEMU_UNIT_TEST -DRK_CONF_FAULT=OFF
+MAILBOX_RELEASE_DEFS := -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_ERR_CHECK=OFF -DRK_CONF_FAULT=OFF
+MAILBOX_DYNAMIC_DEFS := -DRK_CONF_DYNAMIC_OBJECTS=ON -DRK_CONF_DYNAMIC_MAILBOXES_MAX=2U
+
+run-mailbox-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,mailbox-regression,build/$(ARCH)_mailbox,app/examples/33_mailbox.c,rk0_mailbox,$(MAILBOX_DEFS) $(MAILBOX_DYNAMIC_DEFS),MB PASS mailbox delivery and transitive priority inheritance)
+
+run-mailbox-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,mailbox-release-regression,build/$(ARCH)_mailbox_release,app/examples/33_mailbox.c,rk0_mailbox,$(MAILBOX_RELEASE_DEFS) $(MAILBOX_DYNAMIC_DEFS),MB PASS mailbox delivery and transitive priority inheritance,RELEASE)
+
+.PHONY: run-mailbox-regression run-mailbox-release-regression
+public-qemu-benches: run-mailbox-regression run-mailbox-release-regression
+
+run-mailbox-callbacks-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,mailbox-callbacks-regression,build/$(ARCH)_mailbox_callbacks,app/examples/34_mailbox_callbacks.c,rk0_mailbox_callbacks,$(MAILBOX_DEFS),MC PASS mailbox callbacks and event selection)
+
+run-mailbox-callbacks-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,mailbox-callbacks-release-regression,build/$(ARCH)_mailbox_callbacks_release,app/examples/34_mailbox_callbacks.c,rk0_mailbox_callbacks,$(MAILBOX_RELEASE_DEFS),MC PASS mailbox callbacks and event selection,RELEASE)
+
+.PHONY: run-mailbox-callbacks-regression run-mailbox-callbacks-release-regression
+public-qemu-benches: run-mailbox-callbacks-regression run-mailbox-callbacks-release-regression
+
 CHANNEL_MODES_DEFS := -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_SYNCH_MESG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_FAULT=OFF
 
 run-channel-modes-regression:
@@ -663,7 +696,7 @@ run-channel-modes-regression:
 run-channel-modes-release-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,channel-modes-release-regression,build/$(ARCH)_channel_modes_release,app/examples/16_channel_modes.c,rk0_channel_modes,$(CHANNEL_MODES_DEFS),CH PASS channel modes,RELEASE)
 
-MESG_ENDPOINT_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_FAULT=OFF
+MESG_ENDPOINT_DEFS := -DRK_CONF_N_USRTASKS_MAX=3U -DRK_CONF_ASYNCH_MESG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_FAULT=OFF
 
 run-mesg-endpoint-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,mesg-endpoint-regression,build/$(ARCH)_mesg_endpoint,app/examples/17_mesg_endpoint.c,rk0_mesg_endpoint,$(MESG_ENDPOINT_DEFS),ME PASS external message endpoint lifecycle)
@@ -688,7 +721,7 @@ run-broadcast-fanout-release-regression:
 .PHONY: run-broadcast-fanout-regression run-broadcast-fanout-release-regression
 public-qemu-benches: run-broadcast-fanout-regression run-broadcast-fanout-release-regression
 
-BROADCAST_MESG_DEFS := -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_BROADCAST_MESG=ON -DRK_CONF_DYNAMIC_OBJECTS=ON -DRK_CONF_DYNAMIC_BROADCAST_MESGS_MAX=2U -DRK_CONF_TRACE=OFF -DRK_CONF_FAULT=OFF
+BROADCAST_MESG_DEFS := -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_BROADCAST_MESG=ON -DRK_CONF_DYNAMIC_OBJECTS=ON -DRK_CONF_DYNAMIC_BROADCAST_MESGS_MAX=2U -DRK_CONF_TRACE=OFF -DRK_CONF_FAULT=OFF
 
 run-broadcast-mesg-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,broadcast-mesg-regression,build/$(ARCH)_broadcast_mesg,$(BROADCAST_MESG_APP),rk0_broadcast_mesg,$(BROADCAST_MESG_DEFS),BM PASS BroadcastMesg ceiling)
@@ -699,7 +732,7 @@ run-broadcast-mesg-release-regression:
 .PHONY: run-broadcast-mesg-regression run-broadcast-mesg-release-regression
 public-qemu-benches: run-broadcast-mesg-regression run-broadcast-mesg-release-regression
 
-LOGGER_RING_DEFS := -DCONF_LOGGER=1 -DCONF_LOG_ERROR=OFF -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_MESG_QUEUE=OFF -DRK_CONF_ASYNCH_MESG=OFF -DRK_CONF_SYNCH_MESG=OFF -DRK_CONF_BROADCAST_MESG=OFF -DRK_CONF_TRACE=OFF
+LOGGER_RING_DEFS := -DCONF_LOGGER=1 -DCONF_LOG_ERROR=OFF -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_ASYNCH_MESG=OFF -DRK_CONF_SYNCH_MESG=OFF -DRK_CONF_BROADCAST_MESG=OFF -DRK_CONF_TRACE=OFF
 LOGGER_RING_CHECK = python3 app/examples/check_logger_ring.py --capacity $(if $(filter armv6m,$(ARCH)),4,12) --length $(if $(filter armv6m,$(ARCH)),48,64)
 
 run-logger-ring-regression:

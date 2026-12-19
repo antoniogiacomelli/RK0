@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -190,7 +190,7 @@ RK_ERR kTaskResume(RK_TASK_HANDLE const taskHandle);
  * @brief Initialise kernel-owned dynamic object partitions.
  *        Applications normally use RK_INIT_OBJ_PARTITIONS before
  *        kSemaphoreCreate(), kMutexCreate(), kSleepQueueCreate(),
- *        kMesgQueueCreate(), kBroadcastMesgCreate(), kTimerCreate(), or kMRMCreate().
+ *        kBroadcastMesgCreate(), kTimerCreate(), or kMRMCreate().
  * @return RK_ERR_SUCCESS on success, or a propagated partition init error.
  */
 RK_ERR kObjPartitionsInit(VOID);
@@ -799,264 +799,165 @@ RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const kobj,
 #endif
 
 
-#if (RK_CONF_MESG_QUEUE == ON)
+
 /******************************************************************************/
-/* MESSAGE QUEUE                                                              */
+/* BYTE FIFO                                                                  */
 /******************************************************************************/
 /**
- * @brief                         Initialise a Message Queue
- * @param kobj                Queue address
- * @param bufPtr                Allocated memory. See convenience macro
- *                        K_MESGQ_DECLARE_BUF to declare a buffer
- *                        given providing a the item data type and the
- *                        desired number of items.
- *
- * @param mesgWords         Message size in words (1, 2, 4 or 8)
- *                        See convenience macro RK_MESGQ_MESG_SIZE_WORDS
- *
- *
- * @param nMesg                 Max number of messages
- * @return                        Successful:
- *                                   RK_ERR_SUCCESS
- *                        Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_MSG_SIZE
- *                                   RK_ERR_INVALID_DEPTH
- *                                   RK_ERR_OBJ_DOUBLE_INIT
+ * A FIFO is a byte stream backed by application-owned storage. Operations
+ * return immediately and transfer as many bytes as space or data permits.
+ * Backing storage must be word-aligned. The full byte capacity is usable,
+ * including when the capacity is not a multiple of the word size.
+ * Source and destination pointers may be at arbitrary byte offsets.
+ * The application must serialise access to a shared FIFO, including queries.
  */
-RK_ERR kMesgQueueInit(RK_MESG_QUEUE *const kobj, VOID *const bufPtr,
-                      const ULONG mesgWords, const ULONG nMesg);
-#define kMboxInit(kobj, bufPtr, MESG_WORDS)                                    \
-    kMesgQueueInit((kobj), (bufPtr), (MESG_WORDS), 1UL)
+
+/**
+ * @brief Initialise an empty FIFO using capacity bytes of buffer storage.
+ * The backing storage must be word-aligned (e.g. BYTE buffer[N] K_ALIGN(RK_WORD_SIZE)).
+ * The FIFO and storage must remain valid throughout use.
+ * @return RK_ERR_SUCCESS. With RK_CONF_ERR_CHECK enabled, returns
+ * RK_ERR_INVALID_PARAM for NULL pointers, zero capacity, or unaligned storage.
+ */
+RK_ERR kFIFOInit(RK_FIFO *const kobj, VOID *const bufferPtr,
+                ULONG const capacity);
+
+/**
+ * @brief Check whether an initialised FIFO contains no bytes.
+ */
+RK_BOOL kFIFOIsEmpty(RK_FIFO const *const kobj);
+
+/**
+ * @brief Check whether an initialised FIFO has no free space.
+ */
+RK_BOOL kFIFOIsFull(RK_FIFO const *const kobj);
+
+/**
+ * @brief Append up to the requested byte count from srcPtr to an initialised FIFO.
+ * Source storage must be large enough for the request and must not overlap
+ * the FIFO's backing storage.
+ * @return Bytes written, possibly fewer than requested. Returns zero when
+ * the FIFO is full or bytes is zero. With RK_CONF_ERR_CHECK enabled,
+ * a NULL pointer also returns zero.
+ */
+ULONG kFIFOWrite(RK_FIFO *const kobj, VOID const *const srcPtr,
+                 ULONG const bytes);
+
+/**
+ * @brief Remove up to the requested byte count and copy them to dstPtr in FIFO order.
+ * Destination storage must be large enough for the request and must not
+ * overlap the FIFO's backing storage.
+ * @return Bytes read, possibly fewer than requested. Returns zero when the
+ * FIFO is empty or bytes is zero. With RK_CONF_ERR_CHECK enabled,
+ * a NULL pointer also returns zero.
+ */
+ULONG kFIFORead(RK_FIFO *const kobj, VOID *const dstPtr,
+                ULONG const bytes);
+
+/******************************************************************************/
+/* SINGLE-SLOT MAILBOX                                                        */
+/******************************************************************************/
+#if (RK_CONF_MAILBOX == ON)
+/**
+ * @brief Initialise a zero-initialised mailbox with application-owned storage for one
+ * fixed-size message (1, 2, 4 or 8 words). The mailbox and buffer must outlive
+ * all operations. owner may be NULL for a public receive point. If supplied,
+ * only that task may consume messages, and blocked senders donate their
+ * effective priorities to it transitively. Waiters are ordered by priority.
+ * Buffer and message addresses must be word-aligned; transfer buffers must
+ * hold mesgWords words and must not overlap the mailbox storage.
+ * Argument, object and ownership validation requires RK_CONF_ERR_CHECK.
+ */
+RK_ERR kMailboxInit(RK_MAILBOX *const kobj, VOID *const bufferPtr,
+                    ULONG const mesgWords, RK_TASK_HANDLE const owner);
+
+/**
+ * @brief Deinitialise an empty application-owned mailbox and release its owner binding.
+ * Returns RK_ERR_TASK_INVALID_ST while occupied or while senders or receivers
+ * are queued. Call from task context with interrupts enabled. The application
+ * owns the mailbox and its storage.
+ */
+RK_ERR kMailboxDeinit(RK_MAILBOX *const kobj);
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
-RK_ERR kMesgQueueCreate(RK_MESG_QUEUE_HANDLE *const queueHandlePtr,
-                        VOID *const bufPtr,
-                        ULONG const mesgWords, ULONG const nMesg);
-RK_ERR kMesgQueueDestroy(RK_MESG_QUEUE_HANDLE *const queueHandlePtr);
-#define kMboxCreate kMesgQueueCreate
-#define kMboxDestroy kMesgQueueDestroy
-#endif
-#if (RK_CONF_MESG_QUEUE_SEND_CALLBACK == ON)
+/**
+ * @brief Allocate a mailbox control block from the fixed mailbox partition.
+ * Requires kObjPartitionsInit(). The application supplies the message storage.
+ * The handle is set on success and cleared on failure.
+ */
+RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *const handlePtr,
+                      VOID *const bufferPtr, ULONG const mesgWords,
+                      RK_TASK_HANDLE const owner);
 
 /**
- * @brief            Install callback invoked after a successful send.
- * @param kobj       Queue address
- * @param cbk        Callback pointer executed within a successful send
- *                   - must be short, non-blocking.
- *                   (NULL to remove)
- * @return           Successful:
- *                                   RK_ERR_SUCCESS
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_OBJ_NOT_INIT
+ * @brief Release an empty dynamic mailbox and clear its handle on success.
+ * Rejects occupied mailboxes and queued waiters. With RK_CONF_ERR_CHECK
+ * enabled, verifies that the object belongs to the dynamic partition.
+ * Call from task context with interrupts enabled.
  */
-RK_ERR kMesgQueueInstallSendCbk(RK_MESG_QUEUE *const kobj,
-                                VOID (*cbk)(RK_MESG_QUEUE *));
-
-#endif
-
-#if (RK_CONF_MESG_QUEUE_RECV_CALLBACK == ON)
-/**
- * @brief Set a short, non-blocking callback for successful receives.
- * Runs in the receiver's context inside kMesgQueueRecv()'s critical section,
- * after the message has been copied. Pass NULL to remove it.
- */
-RK_ERR kMesgQueueInstallRecvCbk(RK_MESG_QUEUE *const kobj,
-                                VOID (*cbk)(RK_MESG_QUEUE *));
-#endif
+RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *const handlePtr);
+#endif /* RK_CONF_DYNAMIC_OBJECTS */
 
 /**
- * @brief           Receive a message from a queue
- * @param kobj      Queue address
- * @param recvPtr   Receiving address
- * @param timeout   Suspension time
- *  @return         Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_BUFFER_EMPTY
- *                                   RK_ERR_TIMEOUT
- *                                   RK_ERR_INVALID_TIMEOUT
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_INVALID_ISR_PRIMITIVE
+ * @brief Deposit one complete message, or deliver it to a waiting receiver.
+ * Wait for space when full. Success means the message was copied. A blocked
+ * sender retains its source buffer until return. RK_NO_WAIT returns
+ * RK_ERR_BUFFER_FULL if full; a finite wait can return RK_ERR_TIMEOUT.
+ * An owner cannot block sending to its own full mailbox.
  */
-RK_ERR kMesgQueueRecv(RK_MESG_QUEUE *const kobj, VOID *const recvPtr,
-                      const RK_TICK timeout);
+RK_ERR kMailboxSend(RK_MAILBOX *const kobj, VOID const *const mesgPtr,
+                    RK_TICK const timeout);
 
 /**
- * @brief           Send a message to a message queue
- * @param kobj      Queue address
- * @param sendPtr   Message address
- * @param timeout   Suspension time
- *  @return         Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_BUFFER_FULL
- *                                   RK_ERR_TIMEOUT
- *                                   RK_ERR_INVALID_TIMEOUT
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_INVALID_ISR_PRIMITIVE
+ * @brief Consume one message. When empty, wait for a sender, or return
+ * RK_ERR_BUFFER_EMPTY with RK_NO_WAIT. A finite wait can return RK_ERR_TIMEOUT.
+ * A blocked receiver retains its destination until return. Consuming a full
+ * slot immediately admits the highest-priority eligible waiting sender.
+ * With RK_CONF_ERR_CHECK enabled, an owned mailbox returns RK_ERR_NOT_OWNER
+ * to other receivers.
+ * Nonblocking send and ownerless receive are permitted from ISR context.
  */
-RK_ERR kMesgQueueSend(RK_MESG_QUEUE *const kobj, VOID *const sendPtr,
-                      const RK_TICK timeout);
-
-
-#if (RK_CONF_MESG_QUEUE_RESET == ON)
-/**
- * @brief           Resets a Message Queue to its initial state.
- *                  Any blocked tasks are released.
- *                  If called from ISR, execution may be deferred to the
- *                  post-processing system task.
- * @param kobj      Message Queue address.
- * @return          Successful:
- *                                   RK_ERR_SUCCESS
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_OBJ_NOT_INIT
- */
-
-RK_ERR kMesgQueueReset(RK_MESG_QUEUE *const kobj);
-#endif
-
-#if (RK_CONF_MESG_QUEUE_PEEK == ON)
-/**
- * @brief           Receive the front message of a queue
- *                  without changing its state
- * @param kobj      Queue object address
- * @param recvPtr   Receiving pointer
- * @return          Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_BUFFER_EMPTY
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- */
-RK_ERR kMesgQueuePeek(RK_MESG_QUEUE const *const kobj, VOID *const recvPtr);
-#endif
-
-#if (RK_CONF_MESG_QUEUE_JAM == ON)
-/**
- * @brief           Sends a message to the queue front.
- * @param kobj      (Message Queue) Queue address
- * @param sendPtr   Message address
- * @param timeout   Suspension time
- * @return          Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_BUFFER_FULL
- *                                   RK_ERR_TIMEOUT
- *                                   RK_ERR_INVALID_TIMEOUT
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_INVALID_ISR_PRIMITIVE
- */
-RK_ERR kMesgQueueJam(RK_MESG_QUEUE *const kobj, VOID *const sendPtr,
-                     const RK_TICK timeout);
-#endif
-
-#if (RK_CONF_MESG_QUEUE_QUERY == ON)
-/**
- * @brief           Retrieves message queue counters.
- * @param kobj      (Message Queue) Queue address
- * @param nMesgPtr  Pointer to store the retrieved number (opt NULL).
- * @param nWaitRPtr Pointer to store the number of waiting receivers (opt NULL).
- * @param nWaitSPtr Pointer to store the number of waiting senders (opt NULL).
- * @return          Successful:
- *                                   RK_ERR_SUCCESS
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_OBJ_NOT_INIT
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_INVALID_PARAM
- */
-
-RK_ERR kMesgQueueQuery(RK_MESG_QUEUE const *const kobj, UINT *const nMesgPtr,
-                       UINT *const nWaitRPtr, UINT *const nWaitSPtr);
-#ifndef kMesgQueueQueryMessageCount
-#define kMesgQueueQueryMessageCount(KOBJ, N_MESG_PTR)                          \
-    kMesgQueueQuery((KOBJ), (N_MESG_PTR), (NULL), (NULL))
-#endif
-#ifndef kMesgQueueQueryWaitingReceivers
-#define kMesgQueueQueryWaitingReceivers(KOBJ, N_WAIT_R_PTR)                    \
-    kMesgQueueQuery((KOBJ), (NULL), (N_WAIT_R_PTR), (NULL))
-#endif
-#ifndef kMesgQueueQueryWaitingSenders
-#define kMesgQueueQueryWaitingSenders(KOBJ, N_WAIT_S_PTR)                      \
-    kMesgQueueQuery((KOBJ), (NULL), (NULL), (N_WAIT_S_PTR))
-#endif
-#endif /* RK_CONF_MESG_QUEUE_QUERY */
-#if (RK_CONF_MESG_QUEUE_OVERWRITE == ON)
-/**
- * @brief           Overwrites the current message.
- *                  Only valid for single-message queues.
- * @param kobj      Queue Address
- * @param sendPtr   Message address
- * @return          Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_MESGQ_NOT_A_MBOX
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- */
-RK_ERR kMesgQueuePostOvw(RK_MESG_QUEUE *const kobj, VOID *sendPtr);
-#endif
+RK_ERR kMailboxRecv(RK_MAILBOX *const kobj, VOID *const mesgPtr,
+                    RK_TICK const timeout);
 
 /**
- * @brief Declares the appropriate buffer to be used
- *        by a Message Queue.
- * @param BUFNAME Name of the array.
- * @param MESG_TYPE Type of the message.
- * @param N_MESG   Number of messages
- *
+ * @brief Publish a message immediately, replacing any pending message or
+ * delivering it to a waiting receiver. Overwrite does not free space for a
+ * blocked sender. This operation is permitted from task or ISR context.
  */
-#ifndef RK_DECLARE_MESG_QUEUE_BUF
-#define RK_DECLARE_MESG_QUEUE_BUF(BUFNAME, MESG_TYPE, N_MESG)                  \
-    ULONG BUFNAME[RK_MESGQ_BUF_SIZE(MESG_TYPE, N_MESG)] K_ALIGN(4);
-#endif
+RK_ERR kMailboxOverwrite(RK_MAILBOX *const kobj, VOID const *const mesgPtr);
 
-#if (RK_CONF_MESG_QUEUE_QUERY == ON)
-#ifndef kMboxQueryMessageCount
-#define kMboxQueryMessageCount(KOBJ, N_MESG_PTR)                               \
-    kMesgQueueQueryMessageCount((KOBJ), (N_MESG_PTR))
-#endif
-#ifndef kMboxQueryWaitingReceivers
-#define kMboxQueryWaitingReceivers(KOBJ, N_WAIT_R_PTR)                         \
-    kMesgQueueQueryWaitingReceivers((KOBJ), (N_WAIT_R_PTR))
-#endif
-#ifndef kMboxQueryWaitingSenders
-#define kMboxQueryWaitingSenders(KOBJ, N_WAIT_S_PTR)                           \
-    kMesgQueueQueryWaitingSenders((KOBJ), (N_WAIT_S_PTR))
-#endif
-#ifndef kMboxQuery
-#define kMboxQuery kMesgQueueQuery /* alias */
-#endif
-#endif /* RK_CONF_MESG_QUEUE_QUERY */
-#define kMboxPost kMesgQueueSend /* alias */
-#define kMboxPend kMesgQueueRecv /* alias */
-#if (RK_CONF_MESG_QUEUE_RESET == ON)
-#define kMboxReset kMesgQueueReset /* alias */
-#endif
+/**
+ * @brief Copy the pending message without consuming it. Available to any
+ * task or ISR, including for an owned mailbox. Returns RK_ERR_BUFFER_EMPTY
+ * when empty and leaves space and waiters unchanged.
+ */
+RK_ERR kMailboxPeek(RK_MAILBOX const *const kobj, VOID *const mesgPtr);
 
-#ifndef RK_DECLARE_MESG_QUEUE
-#define RK_DECLARE_MESG_QUEUE(QUEUE_NAME, BUFNAME, MESG_TYPE, N_MESG)\
-    RK_DECLARE_MESG_QUEUE_BUF(BUFNAME, MESG_TYPE,N_MESG)\
-    RK_MESG_QUEUE QUEUE_NAME;
-#endif
+/**
+ * @brief Install a callback for each committed send or overwrite, including
+ * delivery to a waiting receiver and admission of a blocked sender.
+ * Runs with interrupts masked in the context committing the transfer, which
+ * may be another task or an ISR. Keep callbacks short and non-blocking (e.g.
+ * kEventSet()). Pass NULL to remove the callback.
+ */
+RK_ERR kMboxInstallSendCbk(RK_MAILBOX *const kobj, RK_MAILBOX_CALLBACK const cbk);
 
-#ifndef RK_DECLARE_MBOX
-#define RK_DECLARE_MBOX(MBOX_NAME, BUFNAME, MESG_TYPE)\
-    RK_DECLARE_MBOX_BUF(BUFNAME, MESG_TYPE)\
-    RK_MBOX MBOX_NAME;
+/**
+ * @brief Install a callback for each committed consuming receive, including
+ * direct delivery to a blocked receiver. Peek and timeouts do not notify.
+ * Runs with interrupts masked in the context committing the transfer. A
+ * waiting sender may already have refilled the slot. Keep callbacks short
+ * and non-blocking. Pass NULL to remove the callback.
+ */
+RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *const kobj, RK_MAILBOX_CALLBACK const cbk);
+
+#ifndef RK_DECLARE_MAILBOX
+#define RK_DECLARE_MAILBOX(NAME, BUFFER, NWORDS)                              \
+    ULONG BUFFER[NWORDS] K_ALIGN(RK_WORD_SIZE);                               \
+    RK_MAILBOX NAME = {0};
 #endif
-#endif /* RK_CONF_MESG_QUEUE */
+#endif /* RK_CONF_MAILBOX */
 
 /******************************************************************************/
 /* BROADCAST MESSAGE                                                          */
@@ -1067,7 +968,6 @@ RK_ERR kMesgQueuePostOvw(RK_MESG_QUEUE *const kobj, VOID *sendPtr);
  * The application supplies storage for one frame of 1, 2, 4 or 8 words.
  * Later receivers wait for a subsequent send; the current frame stays occupied
  * until all selected receivers have copied it into their destination buffers.
- * This service is independent of RK_CONF_MESG_QUEUE.
  */
 
 /**
@@ -1536,8 +1436,10 @@ RK_ERR kChannelCall(RK_CHANNEL *const kobj,
  * word-multiple buffer bound. Oversized requests remain queued for retry.
  * An invocation still in progress or abandoned returns RK_ERR_SYNCH_CALL_BUSY.
  * The queued caller donates priority to its receiver. After accept, the
- * receiver adopts the accepted caller's priority, which may raise or lower it
- * until the caller resumes in kChannelCall() to receive the reply or times out.
+ * receiver follows the caller's effective priority, which may raise or lower
+ * it. Subsequent priority changes propagate through the active invocation.
+ * The receiver retains the final caller priority after reply commit until the
+ * caller resumes in kChannelCall(). A caller timeout withdraws its donation.
  */
 RK_ERR kChannelAccept(RK_CHANNEL *const kobj,
                       RK_CHANNEL_CALL_DATA *const callPtr,
@@ -1729,15 +1631,15 @@ UINT kTraceTaskSnapshot(RK_TRACE_TASK_INFO *const infoPtr, UINT const maxInfo);
 /**
  * @brief Copy message-passing object state into a user buffer.
  *
- *        Includes registered message queues, BroadcastMesg objects, synchronous
- *        channels, and asynchronous-message endpoints when enabled.
+ *        Includes registered BroadcastMesg objects, synchronous channels,
+ *        and asynchronous-message endpoints when enabled.
  *        Endpoint capacity is zero because pool availability bounds its inbox.
  *
  * @param infoPtr Destination array.
  * @param maxInfo Number of entries available in infoPtr.
  * @return Number of entries written.
  */
-#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MESG_QUEUE == ON) || \
+#if ((RK_CONF_BROADCAST_MESG == ON) || (RK_CONF_MAILBOX == ON) || \
      (RK_CONF_SYNCH_MESG == ON) || (RK_CONF_ASYNCH_MESG == ON))
 UINT kTraceMesgSnapshot(RK_TRACE_OBJECT_INFO *const infoPtr,
                         UINT const maxInfo);

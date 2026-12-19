@@ -27,9 +27,6 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const,
 
 /* With interrupts disabled, claim a timeout and return the priority recipient. */
 RK_TCB *kChannelTimeout(RK_TCB *const);
-/* Kernel hooks; caller holds the kernel critical section. */
-RK_PRIO kChannelTaskBasePrio(RK_TCB const *const, RK_PRIO const);
-RK_PRIO kChannelTaskWaiterPrio(RK_TCB const *const, RK_PRIO const);
 #endif
 
 #ifdef __cplusplus

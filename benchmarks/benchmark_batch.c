@@ -2,7 +2,7 @@
 /******************************************************************************/
 /*                                                                            */
 /* RK0 - The Embedded Real-Time Kernel '0'                                    */
-/* VERSION: V0.93.3                                                           */
+/* VERSION: V0.94.0                                                           */
 /*  (C) 2026 Antonio Giacomelli                           */
 /*                                                                            */
 /******************************************************************************/
@@ -16,6 +16,7 @@
 
 #include <kapi.h>
 #include <stdio.h>
+#include <string.h>
 
 #define RK_TM_BENCH_BASIC 1
 #define RK_TM_BENCH_COOPERATIVE 2
@@ -60,7 +61,7 @@
 #define TM_BENCH_TITLE "Interrupt Preemption Processing"
 #elif (RK_THREAD_METRIC_BENCH == RK_TM_BENCH_MESSAGE)
 #define TM_BENCH_NAME "message-processing"
-#define TM_BENCH_TITLE "Message Processing"
+#define TM_BENCH_TITLE "Message Processing (owned messages)"
 #elif (RK_THREAD_METRIC_BENCH == RK_TM_BENCH_SYNCHRONIZATION)
 #define TM_BENCH_NAME "synchronization-processing"
 #define TM_BENCH_TITLE "Synchronization Processing"
@@ -779,8 +780,9 @@ VOID TmIrqPreemptReport(VOID *args)
 RK_DECLARE_TASK(tmWorkerHandle, TmMessageWorker, tmWorkerStack, TM_STACKSIZE)
 RK_DECLARE_TASK(tmReportHandle, TmMessageReport, tmReportStack, TM_STACKSIZE)
 
-static RK_MESG_QUEUE tmMessageQueue;
-static ULONG tmMessageQueueBuf[4] K_ALIGN(4);
+typedef ULONG TM_MESSAGE[4];
+RK_DECLARE_MESG_POOL(tmMessagePool, tmMessagePoolBuf, TM_MESSAGE, 1U)
+static RK_MESG_ENDPOINT tmMessageEndpoint;
 static ULONG tmMessageSend[4] = {0x01020304UL, 0x11121314UL, 0x21222324UL,
                                  0x31323334UL};
 static ULONG tmMessageRecv[4];
@@ -788,12 +790,15 @@ static volatile ULONG tmMessageCounter;
 
 VOID kApplicationInit(VOID)
 {
-    TmCheckErr_(kMesgQueueInit(&tmMessageQueue, tmMessageQueueBuf, 4UL, 1UL),
-                "message queue");
+    TmCheckErr_(kMesgPoolInit(&tmMessagePool, tmMessagePoolBuf, sizeof(TM_MESSAGE),
+                             1UL, RK_MESG_PRIO_CEILING_NONE),
+                "message pool");
     TmCheckErr_(kTaskInit(&tmWorkerHandle, TmMessageWorker, RK_NO_ARGS,
                           "TMM0", tmWorkerStack, TM_STACKSIZE,
                           TM_WORKER_PRIO, RK_PREEMPT),
                 "worker task");
+    TmCheckErr_(kMesgEndpointInit(&tmMessageEndpoint, tmWorkerHandle, RK_MESG_SEND_RECV),
+                "message endpoint");
     TmCheckErr_(kTaskInit(&tmReportHandle, TmMessageReport, RK_NO_ARGS, "TMR",
                           tmReportStack, TM_STACKSIZE, TM_REPORT_PRIO,
                           RK_PREEMPT),
@@ -807,12 +812,14 @@ VOID TmMessageWorker(VOID *args)
     while (1)
     {
         tmMessageSend[0] = tmMessageCounter;
-        TmCheckErr_(kMesgQueueSend(&tmMessageQueue, tmMessageSend,
-                                   RK_NO_WAIT),
-                    "message send");
-        TmCheckErr_(kMesgQueueRecv(&tmMessageQueue, tmMessageRecv,
-                                   RK_NO_WAIT),
-                    "message receive");
+        RK_MESG *message = NULL;
+        TmCheckErr_(kMesgAlloc(&tmMessagePool, &message, RK_NO_WAIT),
+                    "message allocate");
+        memcpy(kMesgPayload(message), tmMessageSend, sizeof(tmMessageSend));
+        TmCheckErr_(kMesgSend(tmWorkerHandle, message), "message send");
+        TmCheckErr_(kMesgWait(RK_ANY_TASK, &message, RK_NO_WAIT), "message receive");
+        memcpy(tmMessageRecv, kMesgPayload(message), sizeof(tmMessageRecv));
+        TmCheckErr_(kMesgFree(message), "message free");
         tmMessageCounter++;
     }
 }

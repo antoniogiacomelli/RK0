@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -157,6 +157,7 @@ typedef struct RK_STRUCT_LIST RK_LIST;
 typedef struct RK_STRUCT_LIST_EXT RK_LIST_EXT;
 typedef struct RK_STRUCT_LIST_NODE RK_NODE;
 typedef RK_LIST RK_TCBQ;
+typedef struct RK_STRUCT_RING_BUFFER RK_FIFO;
 
 /* Pointer to TCB is a Task Handle */
 typedef struct RK_OBJ_TCB *RK_TASK_HANDLE;
@@ -216,12 +217,12 @@ typedef RK_MUTEX *RK_MUTEX_HANDLE;
 
 #endif
 
-#if (RK_CONF_MESG_QUEUE == ON)
-typedef struct RK_OBJ_MESG_QUEUE RK_MESG_QUEUE;
-typedef RK_MESG_QUEUE RK_MBOX;
+
+#if (RK_CONF_MAILBOX == ON)
+typedef struct RK_OBJ_MAILBOX RK_MAILBOX;
+typedef VOID (*RK_MAILBOX_CALLBACK)(RK_MAILBOX *);
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
-typedef RK_MESG_QUEUE *RK_MESG_QUEUE_HANDLE;
-typedef RK_MBOX *RK_MBOX_HANDLE;
+typedef RK_MAILBOX *RK_MAILBOX_HANDLE;
 #endif
 #endif
 
@@ -590,8 +591,6 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_ERR_BUFFER_EMPTY ((RK_ERR)403)
 #define RK_ERR_NOT_OWNER ((RK_ERR) - 404)
 #define RK_ERR_HAS_OWNER ((RK_ERR) - 405)
-#define RK_ERR_MESGQ_HAS_OWNER RK_ERR_HAS_OWNER
-#define RK_ERR_MESGQ_NOT_A_MBOX ((RK_ERR)406)
 #define RK_ERR_CHANNEL_BUSY ((RK_ERR)407)
 #define RK_ERR_SYNCH_CALL_BUSY ((RK_ERR)409)
 #define RK_ERR_SYNCH_CALL_NOT_ACTIVE ((RK_ERR) - 410)
@@ -696,12 +695,12 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_BARRIER_KOBJ_ID ((RK_OBJ_ID)0xD00FFF03)
 #define RK_MUTEX_KOBJ_ID ((RK_OBJ_ID)0xD00FFF04)
 
-#define RK_MESGQQUEUE_KOBJ_ID ((RK_OBJ_ID)0xD01FFF01)
 #define RK_MESG_KOBJ_ID ((RK_OBJ_ID)0xD01FFF04)
 #define RK_MRM_KOBJ_ID ((RK_OBJ_ID)0xD01FFF02)
 #define RK_CHANNEL_KOBJ_ID ((RK_OBJ_ID)0xD01FFF06)
 #define RK_MESG_ENDPOINT_KOBJ_ID ((RK_OBJ_ID)0xD01FFF07)
 #define RK_BROADCAST_MESG_KOBJ_ID ((RK_OBJ_ID)0xD01FFF08)
+#define RK_MAILBOX_KOBJ_ID ((RK_OBJ_ID)0xD01FFF09)
 #define RK_TIMER_KOBJ_ID ((RK_OBJ_ID)0xD02FFF01)
 
 #define RK_MEMALLOC_KOBJ_ID ((RK_OBJ_ID)0xD04FFF01)

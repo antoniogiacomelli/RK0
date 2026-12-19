@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.93.3  | www.rkernel0.org                                      */
+/** VERSION: V0.94.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -33,7 +33,6 @@ RK_ERR kMutexLock(RK_MUTEX *const, RK_TICK const);
 RK_ERR kMutexUnlock(RK_MUTEX *const);
 RK_ERR kMutexQuery(RK_MUTEX const *const, UINT *const);
 /* Call with interrupts disabled after removing the timed-out waiter. */
-RK_TCB *kMutexTimeoutOwner(RK_TCB const *const);
 #endif
 
 #ifdef __cplusplus
