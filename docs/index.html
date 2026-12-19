@@ -564,7 +564,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <ul class="sectlevel3">
 <li><a href="#message_passing_taxonomy">9.3.1. Message Passing Taxonomy</a>
 <ul class="sectlevel4">
-<li><a href="#application_mailbox">9.3.1.1. Example: The simplest Mailbox</a></li>
+<li><a href="#application_mailbox">9.3.1.1. A static global playing a Mailbox</a></li>
 <li><a href="#synchronous_vs_asynchronous_message_passing">9.3.1.2. Synchronous vs Asynchronous Message Passing</a></li>
 <li><a href="#capacity_of_a_message_buffer">9.3.1.3. Capacity of a Message Buffer</a></li>
 </ul>
@@ -4256,26 +4256,27 @@ no-ops and may be omitted.</p>
 <h3 id="fifo">9.2. FIFO (Ring Buffer)</h3>
 <div class="paragraph">
 <p><code>RK_FIFO</code> is a classic ring buffer, which is provided plain. It carries <em>raw bytes</em>. It is useful for transmitting streams between ISRs/deferred tasks to other tasks, or between tasks in general.
-You write to a FIFO by passing a number of bytes; if there is not enough room it will simply return the number of written bytes; same applies for reading. In this sense, a FIFO does not carry messages, because messages are structured information, not raw bytes. It resembles a <em>PIPE</em>, except that pipes will normally
-block for room or data. You can construct a Pipe using a FIFO.</p>
+You write to a FIFO by passing a number of bytes; if there is not enough room it will simply return the number of written bytes; same applies for reading.
+A FIFO does not carry messages: messages are structured information.
+It is a building block for a classic Pipe, that will block for data when reading or for room when writing.</p>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+Set the backing storage size for a FIFO as a multiple of 4 bytes, and align its address to 4 using <code>K_ALIGN(4)</code>.
+</td>
+</tr>
+</table>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_ERR kFIFOInit(RK_FIFO *fifo, VOID *buffer, ULONG capacity);
-RK_BOOL kFIFOIsEmpty(RK_FIFO const *fifo);
-RK_BOOL kFIFOIsFull(RK_FIFO const *fifo);
-ULONG kFIFOWrite(RK_FIFO *fifo, VOID const *src, ULONG bytes);
-ULONG kFIFORead(RK_FIFO *fifo, VOID *dst, ULONG bytes);</code></pre>
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">#define FIFOSIZ 32U
+BYTE fifoBuf[FIFOSIZ] K_ALIGN(4);</code></pre>
 </div>
-</div>
-<div class="paragraph">
-<p><code>kFIFOInit()</code> initialises an empty FIFO. The backing storage must have at least <code>capacity</code> bytes, be word-aligned (<code>RK_WORD_SIZE</code>), and remain valid throughout use. The capacity may be any positive byte count. Declare byte storage using <code>K_ALIGN(RK_WORD_SIZE)</code>. With <code>RK_CONF_ERR_CHECK</code> enabled, initialisation checks the pointers, capacity and backing storage alignment, returning <code>RK_ERR_INVALID_PARAM</code> for invalid arguments. Read and write positions may fall at arbitrary byte offsets within the aligned storage. Source and destination pointers may also refer to arbitrary byte offsets, which permits callers to continue a partial transfer. Source and destination buffers must be large enough for the requested transfer and must not overlap FIFO storage.</p>
-</div>
-<div class="paragraph">
-<p>Each transfer returns immediately. If a FIFO has space for 3 bytes and the application requests a write of 10 bytes, <code>kFIFOWrite()</code> writes and returns 3. The application retains responsibility for the remaining 7 bytes. A read requesting 10 bytes from a FIFO containing 3 bytes similarly returns 3. A full FIFO accepts zero bytes, and an empty FIFO delivers zero bytes. A zero-length request also returns zero. Transfers can cross the physical end of the circular buffer without changing byte order.</p>
-</div>
-<div class="paragraph">
-<p>The FIFO can be used independently of the scheduler. Concurrent users must serialise access to the FIFO, including the empty and full queries. A Monitor gives the application a way to suspend producers and consumers. Buffering absorbs short-term differences in the rates of the two stages. Sustained throughput remains limited by the slower stage.</p>
 </div>
 <div class="sect3">
 <h4 id="blocking_pipe">9.2.1. Usage Example: Blocking Pipe Using a Monitor</h4>
@@ -4293,7 +4294,7 @@ many-to-many.
 </table>
 </div>
 <div class="paragraph">
-<p>The following pipe wraps a FIFO, a Priority Inheritance Mutex and two Condition Queues. It also records the number of connected reader and writer endpoints. <code>readable</code> represents the predicate that data is available or all writers have detached. <code>writable</code> represents the predicate that room is available or all readers have detached. The same Mutex protects the predicates, the endpoint counts and all FIFO transfers.</p>
+<p>The following pipe wraps a FIFO, a Priority Inheritance Mutex and two Condition Queues. It also records the number of connected reader and writer endpoints. <code>canRead</code> represents the predicate that data is available or all writers have detached. <code>canWrite</code> represents the predicate that room is available or all readers have detached. The same Mutex protects the predicates, the endpoint counts and all FIFO transfers.</p>
 </div>
 <div class="paragraph">
 <p><em>A pipe is broken when it has no connected readers and at least one connected writer.</em> This is an important idea.
@@ -4324,8 +4325,8 @@ typedef struct
 {
     RK_FIFO fifo;
     RK_MUTEX lock;
-    RK_CONDVAR readable;
-    RK_CONDVAR writable;
+    RK_CONDVAR canRead; /* RK_CONDVAR is an alias for RK_SLEEP_QUEUE */
+    RK_CONDVAR canWrite;
     UINT readers;
     UINT writers;
 } PIPE;
@@ -4334,8 +4335,8 @@ static VOID PipeInit_(PIPE *const pipe, VOID *const storage, ULONG const capacit
                      UINT const readers, UINT const writers)
 {
     PipeRequire_(kFIFOInit(&amp;pipe-&gt;fifo, storage, capacity));
-    PipeRequire_(kCondVarInit(&amp;pipe-&gt;readable, &amp;pipe-&gt;lock));
-    PipeRequire_(kSleepQueueInit(&amp;pipe-&gt;writable, RK_WAIT_PRIORITY));
+    PipeRequire_(kCondVarInit(&amp;pipe-&gt;canRead, &amp;pipe-&gt;lock));
+    PipeRequire_(kSleepQueueInit(&amp;pipe-&gt;canWrite, RK_WAIT_PRIORITY));
     pipe-&gt;readers = readers;
     pipe-&gt;writers = writers;
 }
@@ -4377,7 +4378,7 @@ static VOID PipeDetachReader_(PIPE *const pipe)
     pipe-&gt;readers--;
     if (pipe-&gt;readers == 0U)
     {
-        PipeWake_(&amp;pipe-&gt;writable);
+        PipeWake_(&amp;pipe-&gt;canWrite);
     }
     PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
 }
@@ -4388,7 +4389,7 @@ static VOID PipeDetachWriter_(PIPE *const pipe)
     pipe-&gt;writers--;
     if (pipe-&gt;writers == 0U)
     {
-        PipeWake_(&amp;pipe-&gt;readable);
+        PipeWake_(&amp;pipe-&gt;canRead);
     }
     PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
 }
@@ -4403,13 +4404,13 @@ static ULONG PipeWrite_(PIPE *const pipe, VOID const *const src, ULONG const byt
     PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
     while ((pipe-&gt;readers != 0U) &amp;&amp; kFIFOIsFull(&amp;pipe-&gt;fifo))
     {
-        PipeRequire_(kCondVarWait(&amp;pipe-&gt;writable, &amp;pipe-&gt;lock, RK_WAIT_FOREVER));
+        PipeRequire_(kCondVarWait(&amp;pipe-&gt;canWrite, &amp;pipe-&gt;lock, RK_WAIT_FOREVER));
     }
     ULONG count = 0UL;
     if (pipe-&gt;readers != 0U)
     {
         count = kFIFOWrite(&amp;pipe-&gt;fifo, src, bytes);
-        PipeWake_(&amp;pipe-&gt;readable);
+        PipeWake_(&amp;pipe-&gt;canRead);
     }
     PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
     return (count);
@@ -4425,12 +4426,12 @@ static ULONG PipeRead_(PIPE *const pipe, VOID *const dst, ULONG const bytes)
     PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
     while ((pipe-&gt;writers != 0U) &amp;&amp; kFIFOIsEmpty(&amp;pipe-&gt;fifo))
     {
-        PipeRequire_(kCondVarWait(&amp;pipe-&gt;readable, &amp;pipe-&gt;lock, RK_WAIT_FOREVER));
+        PipeRequire_(kCondVarWait(&amp;pipe-&gt;canRead, &amp;pipe-&gt;lock, RK_WAIT_FOREVER));
     }
     ULONG const count = kFIFORead(&amp;pipe-&gt;fifo, dst, bytes);
     if (count != 0UL)
     {
-        PipeWake_(&amp;pipe-&gt;writable);
+        PipeWake_(&amp;pipe-&gt;canWrite);
     }
     PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
     return (count);
@@ -4446,7 +4447,7 @@ static ULONG PipeRead_(PIPE *const pipe, VOID *const dst, ULONG const bytes)
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">static PIPE pipe;
-static BYTE pipeStorage[64] K_ALIGN(RK_WORD_SIZE);
+static BYTE pipeStorage[64] K_ALIGN(RK_WORD_SIZE); //RK_WORD_SIZE is 4
 
 VOID kApplicationInit(VOID)
 {
@@ -4476,7 +4477,10 @@ ULONG readSome(VOID *buffer, ULONG capacity)
 </div>
 </div>
 <div class="paragraph">
-<p>A consumer reading from an empty pipe suspends on <code>readable</code> until a producer writes data or the last writer detaches. A producer filling the pipe suspends on <code>writable</code> when it next tries to write, and resumes when a consumer makes space or the last reader detaches. The Mutex is released during these waits, so even a transfer larger than the pipe capacity can make progress in successive portions. When a producer finishes participating, it calls <code>PipeDetachWriter_(&amp;pipe)</code>. A consumer calls <code>PipeDetachReader_(&amp;pipe)</code> when it decides to stop reading. They can resume participation with <code>PipeAttachWriter_(&amp;pipe)</code> and <code>PipeAttachReader_(&amp;pipe)</code>, respectively. If an operation returned zero because its peer was absent, a subsequent operation can make progress once that peer attaches again.</p>
+<p>A consumer reading from an empty pipe suspends on <code>canRead</code> until a producer writes data or the last writer detaches. A producer filling the pipe suspends on <code>canWrite</code> when it next tries to write, and resumes when a consumer makes space or the last reader detaches. The Mutex is released during these waits, so even a transfer larger than the pipe capacity can make progress in successive portions. When a producer finishes participating, it calls <code>PipeDetachWriter_(&amp;pipe)</code>. A consumer calls <code>PipeDetachReader_(&amp;pipe)</code> when it decides to stop reading. They can resume participation with <code>PipeAttachWriter_(&amp;pipe)</code> and <code>PipeAttachReader_(&amp;pipe)</code>, respectively. If an operation returned zero because its peer was absent, a subsequent operation can make progress once that peer attaches again.</p>
+</div>
+<div class="paragraph">
+<p>Discussing Circular Buffers, or PIPEs were necessary as you often need to use them. But they do not carry messages as we define: discrete and structured information. A message can convey meta-data, say, what is the size of the payload it carries and the address to read from.</p>
 </div>
 </div>
 </div>
@@ -4501,19 +4505,11 @@ and Message <em>is not a detail</em>.
 <div class="sect3">
 <h4 id="message_passing_taxonomy">9.3.1. Message Passing Taxonomy</h4>
 <div class="paragraph">
-<p>A <em>Message</em> is a third and different abstraction in RK0&#8201;&#8212;&#8201;the two others are Pure Signal and Signal Token&#8201;&#8212;&#8201;as explained.</p>
-</div>
-<div class="paragraph">
-<p>We can distinguish the mechanisms for message passing by how they <em>name</em> the
-other part, directly (the task name) or indirectly (an object name); and
-if they are <em>blocking</em> or <em>non-blocking</em>&#8201;&#8212;&#8201;for <code>send</code> and <code>recv</code> operations.</p>
+<p>The example below is just a global-local variable, protected when accessing,
+and last-value semantics. This is not message passing yet.</p>
 </div>
 <div class="sect4">
-<h5 id="application_mailbox">9.3.1.1. Example: The simplest Mailbox</h5>
-<div class="paragraph">
-<p>The example below is just a global-local variable, protected when accessing,
-and last-value semantics. There are many ways to write this.</p>
-</div>
+<h5 id="application_mailbox">9.3.1.1. A static global playing a Mailbox</h5>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">#include &lt;kapi.h&gt;
@@ -4560,7 +4556,8 @@ static ULONG receiveMail(VOID)
 <div class="sect4">
 <h5 id="synchronous_vs_asynchronous_message_passing">9.3.1.2. Synchronous vs Asynchronous Message Passing</h5>
 <div class="paragraph">
-<p>Now, we start discussing kernel services for message passing.</p>
+<p>Now, we start discussing kernel services for message passing.
+It has an important invariant.</p>
 </div>
 <div class="exampleblock">
 <div class="content">
@@ -4767,6 +4764,9 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mbox);</code></pre>
 <div class="paragraph">
 <p>When message preparation itself requires priority-inversion protection, RK0&#8217;s <a href="#immediate_priority_ceiling">immediate priority ceiling for asynchronous message pools</a> covers the producer from the time it allocates the message.</p>
 </div>
+<div class="paragraph">
+<p>Note that it does not make Mailboxes appropriates as mutexes because they have an assigned owner. Mailboxes with no owner could behave as binary semaphores; but virtually there is no reason to do that in RK0.</p>
+</div>
 </div>
 <div class="sect4">
 <h5 id="example">9.3.2.2. Example</h5>
@@ -4780,35 +4780,32 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mbox);</code></pre>
 /* Call from application initialisation after creating the receiver. */
 RK_ERR initCommandMailbox(RK_TASK_HANDLE receiverHandle)
 {
-    return kMailboxInit(&amp;commandMailbox, commandStorage, 1UL, receiverHandle);
+    return (kMailboxInit(&amp;commandMailbox, commandStorage, 1UL, receiverHandle));
 }
 
 RK_ERR sendCommand(ULONG command)
 {
-    return kMailboxSend(&amp;commandMailbox, &amp;command, RK_WAIT_FOREVER);
+    return (kMailboxSend(&amp;commandMailbox, &amp;command, RK_WAIT_FOREVER));
 }
 
 RK_ERR receiveCommand(ULONG *command)
 {
-    return kMailboxRecv(&amp;commandMailbox, command, RK_WAIT_FOREVER);
+    return (kMailboxRecv(&amp;commandMailbox, command, RK_WAIT_FOREVER));
 }
 
 RK_ERR publishLatest(ULONG value)
 {
-    return kMailboxOverwrite(&amp;commandMailbox, &amp;value);
+    return (kMailboxOverwrite(&amp;commandMailbox, &amp;value));
 }
 
 RK_ERR readLatest(ULONG *value)
 {
-    return kMailboxPeek(&amp;commandMailbox, value);
+    return (kMailboxPeek(&amp;commandMailbox, value));
 }</code></pre>
 </div>
 </div>
 <div class="paragraph">
 <p>Use <code>NULL</code> in place of <code>receiverHandle</code> when any Task may consume the message. Overwrite, peek, and nonblocking send are also available from ISR context. An ISR may consume a public Mailbox using <code>RK_NO_WAIT</code>. Blocking operations are Task-context operations.</p>
-</div>
-<div class="paragraph">
-<p><code>kMailboxDeinit()</code> deinitialises an empty application-owned Mailbox and releases its owner binding. It requires both waiting queues to be empty and is called from Task context with interrupts enabled. A completed transfer or timeout releases the waiting Task&#8217;s Mailbox dependency before making it ready, so a resumed Task can return its result independently of the Mailbox.</p>
 </div>
 </div>
 <div class="sect4">
@@ -4858,7 +4855,7 @@ static RK_TASK_HANDLE selector;
 
 static VOID dataAvailable(RK_MAILBOX *mbox)
 {
-    (VOID)kEventSet(selector, (mbox == &amp;inputA) ? INPUT_A : INPUT_B);
+    kEventSet(selector, (mbox == &amp;inputA) ? INPUT_A : INPUT_B);
 }
 
 /* Call once, after creating the selecting task and before producing data. */
@@ -4867,14 +4864,14 @@ RK_ERR initSelect(RK_TASK_HANDLE receiver)
     selector = receiver;
     RK_ERR err = kMailboxInit(&amp;inputA, storageA, 1UL, receiver);
     if (err != RK_ERR_SUCCESS)
-        return err;
+        return (err);
     err = kMailboxInit(&amp;inputB, storageB, 1UL, receiver);
     if (err != RK_ERR_SUCCESS)
-        return err;
+        return (err);
     err = kMboxInstallSendCbk(&amp;inputA, dataAvailable);
     if (err != RK_ERR_SUCCESS)
-        return err;
-    return kMboxInstallSendCbk(&amp;inputB, dataAvailable);
+        return (err);
+    return (kMboxInstallSendCbk(&amp;inputB, dataAvailable));
 }
 
 /* The selecting task calls this repeatedly. */
@@ -4884,7 +4881,7 @@ RK_ERR dispatchOnce(VOID (*consumeA)(ULONG), VOID (*consumeB)(ULONG))
     RK_ERR err = kEventGet(INPUT_A | INPUT_B, RK_EVENT_ANY, &amp;flags,
                           RK_WAIT_FOREVER);
     if (err != RK_ERR_SUCCESS)
-        return err;
+        return (err);
 
     ULONG value;
     if ((flags &amp; INPUT_A) &amp;&amp;
@@ -4893,7 +4890,7 @@ RK_ERR dispatchOnce(VOID (*consumeA)(ULONG), VOID (*consumeB)(ULONG))
     if ((flags &amp; INPUT_B) &amp;&amp;
         (kMailboxRecv(&amp;inputB, &amp;value, RK_NO_WAIT) == RK_ERR_SUCCESS))
         consumeB(value);
-    return RK_ERR_SUCCESS;
+    return (RK_ERR_SUCCESS);
 }</code></pre>
 </div>
 </div>
@@ -4903,6 +4900,10 @@ RK_ERR dispatchOnce(VOID (*consumeA)(ULONG), VOID (*consumeB)(ULONG))
 </div>
 <div class="sect4">
 <h5 id="mailbox_linked_list">9.3.2.5. Example: Application-managed linked message list (N:1)</h5>
+<div class="paragraph">
+<p>In UNIX System V a Message Queue is defined as the head of a linked-list of message buffers. A mailbox can do the same. You probably do not need it, but it useful to illustrate and also to see
+that removing the Message Queue as an integral service was a reasonable design choice.</p>
+</div>
 <div class="paragraph">
 <p>A one-word Mailbox can act as the pick-up point for an application-managed linked list of messages. The Mailbox contains the address of the first pending node. The list can grow according to the application&#8217;s available buffers, independently of a configured queue depth. In this example a Memory Partition supplies the nodes, so its capacity determines the actual memory bound.</p>
 </div>
@@ -6702,7 +6703,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-19 15:40:52 -0300
+Last updated 2026-12-19 19:00:49 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
