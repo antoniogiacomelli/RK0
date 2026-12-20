@@ -9,7 +9,7 @@
 <img width="773" height="407" alt="image" src="https://github.com/user-attachments/assets/5c36e1de-df50-4238-b8fb-9abae283166e" />
 
 Last 14 days tracked. Whenever important changes happen, the number of clones climbs quickly on an average of 2:1 (clones/unique). This pattern hasn't changed for more than 6 months. If I am not missing anything, I can figure out RK0 has a stable 2 hundred unique IP addresses that keep coming back. The number of stars has frozen long before. Contributions were virtually nothing, and all had to be refused; even though I explained why and how the contribution could be accepted to never hear back.
-If you are using it, studying it, or just replacing your my name with yours for whatever reason (I would like to know how you benefit from, so I can benefit from RK0 on another way -- so far the benefit is having fun). Drop a message. If you feel like contributing, drop a message, make sure you understand the proposal and if you are not sure, drop a message. Drop a message. Speak up. 
+If you are using it, studying it, or just replacing your my name with yours for whatever reason (I would like to know how you benefit from, so I can benefit from RK0 on another way -- so far the benefit is having fun). Drop a message. If you feel like contributing, drop a message, make sure you understand the proposal and if you are not sure, drop a message. Drop a message. Speak up. If you hated it, tell me why. 
 
 ***
 
