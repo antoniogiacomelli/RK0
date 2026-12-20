@@ -3,7 +3,14 @@
 [![Docs](https://img.shields.io/badge/docs-HTML-orange)](https://antoniogiacomelli.github.io/RK0/)
 
 
+***
+
 > 📫 **Using RK0?** I estimate that RK0 has around ~200 unique cloners. This is based on a 6-month tracking. If you’re one of them, I’d like to hear what you’re using RK0 for. [Get in touch](mailto:realtimekernel0@proton.me).
+<img width="773" height="407" alt="image" src="https://github.com/user-attachments/assets/5c36e1de-df50-4238-b8fb-9abae283166e" />
+
+Last 14 days tracked. Whenever important changes happen, the number of clones that climbs quickly on an average of 2:1 (clones/unique), that tells me RK0 has a stable 200 unique IP addresses that keep coming back. The number of stars has established long ago. If you are using it, studying it drop a message. If you feel like contributing, drop a message. 
+
+***
 
 <h1 align="left">RK<em>0</em> - The Embedded Real-Time Kernel '0'<img src="https://github.com/user-attachments/assets/b8b5693b-197e-4fd4-b51e-5865bb568447" width="7%" align="left" alt="image"></h1>
 
