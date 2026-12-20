@@ -1,11 +1,20 @@
 # CHANGELOG
 
+**0.95.0** (2026-12-20)
+
+- Unified object queries using `RK_QUERY_INFO` and `kQuery()`. Added Mailbox
+  queries and the application-managed `nItems` field for linked message lists.
+- Added a small driver model for: FIFO-backed TTY, hardware timer and watchdog. Implementations for STM32F103RB were created.
+
 **0.94.0** (2026-12-19)
 
-- Removed the public message queue service. Replaced by 1-depth Mailbox.
-  It was adding no value.
-- Exposed `RK_FIFO` as a raw-byte mechanism, as a building block for
-  application.
+- Removed the public message queue service.
+   
+- Mailboxes are public; optionally with ownership. Public queues still
+  can be composed using a Mailbox and lists; explained in the docbook.
+
+- Exposed `RK_FIFO` as a raw-byte mechanism, as an application building block. Docbook explains how to compose pipes with cond vars. 
+  
 - Fixed transitive priority inheritance through active invocations when
   a task is both a server and a client.
 

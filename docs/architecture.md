@@ -6,8 +6,8 @@ and communication. The ARM port implements exception entry, context switching,
 critical sections, and core hardware initialisation. Application tasks call the
 kernel directly through its C API.
 
-This map describes RK0 0.94.0, updated on 2026-12-19. It covers 22 core C files,
-27 associated core headers, and both architecture ports. Application files
+This map describes RK0 0.95.0, updated on 2026-12-20. It covers 23 core C files,
+28 associated core headers, and both architecture ports. Application files
 appear only where they supply entry points or console hooks.
 
 ## Architectural view
@@ -32,6 +32,8 @@ payloads while managing transaction state, priority donation, and timeouts.
 `kmailbox.c` copies a fixed-size message and manages slot ownership, blocking
 transfers and priority inheritance from waiting senders.
 `kmrm.c` publishes data while tracking which buffers are still in use.
+`kquery.c` takes consistent object snapshots using the tagged
+`RK_QUERY_INFO` union.
 
 The split describes the existing implementation. Both sides share
 configuration, object layouts, linked lists, and diagnostic hooks. Memory
@@ -210,6 +212,7 @@ or architecture macros.
 | [ksystasks.c](../core/src/ksystasks.c) + [ksystasks.h](../core/inc/ksystasks.h) | Idle / deferred jobs / callbacks | `kbroadcastmesg`, `kerr`, `ksch`, `ksleepq`, `ktaskevents`, `ktimer`, `ktrace`† |
 | [klist.c](../core/src/klist.c) + [klist.h](../core/inc/klist.h) | Linked lists | None |
 | [kringbuf.c](../core/src/kringbuf.c) + [kringbuf.h](../core/inc/kringbuf.h) | Byte FIFO (`RK_FIFO`) | None |
+| [kquery.c](../core/src/kquery.c) + [kquery.h](../core/inc/kquery.h) | Tagged object and task query snapshots | `kbroadcastmesg`, `kerr`, `ksch`, `ktimer` |
 | [ktrace.c](../core/src/ktrace.c) + [ktrace.h](../core/inc/ktrace.h) | Trace task / records / console | `ksch`†, `ktaskevents`†, `ktimer`† |
 | [kerr.c](../core/src/kerr.c) + [kerr.h](../core/inc/kerr.h) | Fault capture / panic | `ksch`, `ktimer` |
 | [kversion.c](../core/src/kversion.c) + [kversion.h](../core/inc/kversion.h) | Version validation | None |

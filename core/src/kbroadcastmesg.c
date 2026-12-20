@@ -178,7 +178,7 @@ static VOID kBroadcastMesgClearTimeout_(RK_TCB *const taskPtr)
 }
 
 /* Count receivers whose pending waits can still accept a new broadcast. */
-static ULONG kBroadcastMesgCountWaiters_(RK_BROADCAST_MESG const *const kobj)
+ULONG kBroadcastMesgCountWaiters(RK_BROADCAST_MESG const *const kobj)
 {
     ULONG nWaiters = 0UL;
     RK_NODE const *nodePtr = NULL;
@@ -209,7 +209,7 @@ static VOID kBroadcastMesgWakeSender_(RK_BROADCAST_MESG *const kobj)
 {
     if (kobj->activeReceivers != 0UL)
         return;
-    ULONG const waiting = kBroadcastMesgCountWaiters_(kobj);
+    ULONG const waiting = kBroadcastMesgCountWaiters(kobj);
     RK_NODE *node = kobj->waitingSenders.listDummy.nextPtr;
     while (node != &kobj->waitingSenders.listDummy)
     {
@@ -425,7 +425,7 @@ RK_ERR kBroadcastMesgSendWaitN(RK_BROADCAST_MESG *const kobj,
     RK_TICK const deadline = K_TICK_ADD(kTickGet(), timeout);
     while (1)
     {
-        UINT const count = (UINT)kBroadcastMesgCountWaiters_(kobj);
+        UINT const count = (UINT)kBroadcastMesgCountWaiters(kobj);
         if ((count >= minReceivers) && (kobj->activeReceivers == 0UL))
         {
             RK_BOOL const defer = ((count > 1U) && kIsISR()) ? RK_TRUE : RK_FALSE;
@@ -606,27 +606,4 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
     return (kBroadcastMesgResult_(err));
 }
 
-RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const kobj,
-                           UINT *const waitingReceivers,
-                           UINT *const waitingSenders,
-                           UINT *const activeReceivers)
-{
-    RK_CR_AREA
-    RK_CR_ENTER
-    RK_ERR err = kBroadcastMesgCheck_(kobj);
-    if ((err == RK_ERR_SUCCESS) && (waitingReceivers == NULL) &&
-        (waitingSenders == NULL) && (activeReceivers == NULL))
-        err = RK_ERR_OBJ_NULL;
-    if (err == RK_ERR_SUCCESS)
-    {
-        if (waitingReceivers != NULL)
-            *waitingReceivers = (UINT)kBroadcastMesgCountWaiters_(kobj);
-        if (waitingSenders != NULL)
-            *waitingSenders = (UINT)kobj->waitingSenders.size;
-        if (activeReceivers != NULL)
-            *activeReceivers = (UINT)kobj->activeReceivers;
-    }
-    RK_CR_EXIT
-    return (kBroadcastMesgResult_(err));
-}
 #endif /* RK_CONF_BROADCAST_MESG */

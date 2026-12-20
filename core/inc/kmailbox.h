@@ -23,6 +23,7 @@ RK_ERR kMailboxSend(RK_MAILBOX *const, VOID const *const, RK_TICK const);
 RK_ERR kMailboxRecv(RK_MAILBOX *const, VOID *const, RK_TICK const);
 RK_ERR kMailboxOverwrite(RK_MAILBOX *const, VOID const *const);
 RK_ERR kMailboxPeek(RK_MAILBOX const *const, VOID *const);
+RK_ERR kMailboxQuery(RK_MAILBOX const *const, RK_QUERY_INFO *const);
 RK_ERR kMboxInstallSendCbk(RK_MAILBOX *const, RK_MAILBOX_CALLBACK const);
 RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *const, RK_MAILBOX_CALLBACK const);
 

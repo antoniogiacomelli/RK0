@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -359,20 +359,11 @@ RK_ERR kEventGet(RK_TASK_EVENT const required, RK_OPTION const options,
 RK_ERR kEventSet(RK_TASK_HANDLE const taskHandle, RK_TASK_EVENT const mask);
 
 /**
- * @brief                   Retrieves current event register state of a task
- *
- * @param taskHandle    Handle of the Target task.
- *                    If NULL the target is the caller. (error if on an ISR)
- *
- * @param gotFlagsPtr   Pointer to store the current events
- * @return              Successful:
- *                                   RK_ERR_SUCCESS
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_ISR_PRIMITIVE
+ * @brief Snapshot a task's event register and task state in data.task.
+ * taskHandle may be NULL to select the caller in task context.
+ * The snapshot tag is RK_TASKHANDLE_KOBJ_ID.
  */
-RK_ERR kEventQuery(RK_TASK_HANDLE const taskHandle,
-                   RK_TASK_EVENT *const gotFlagsPtr);
+RK_ERR kEventQuery(RK_TASK_HANDLE const taskHandle, RK_QUERY_INFO *const infoPtr);
 /**
  * @brief Clears specified flags
  * @param taskHandle   Target task. NULL sets the target as the caller task.
@@ -467,20 +458,10 @@ RK_ERR kSemaphorePost(RK_SEMAPHORE *const kobj);
 
 
 /**
- * @brief           Retrieve the counter's value of a semaphore
- * @param  kobj     Semaphore address
- * @param  countPtr Pointer to INT to store the semaphore's counter value.
- *                  A negative value means the number of
- * blocked tasks. A non-negative value is the semaphore's count.
- * @return          Successful:
- *                                   RK_ERR_SUCCESS
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_OBJ_NOT_INIT
- *
+ * @brief Snapshot the semaphore's value, maximum, waiter order and waiter count.
+ * The snapshot tag is RK_SEMAPHORE_KOBJ_ID and the data member is semaphore.
  */
-RK_ERR kSemaphoreQuery(RK_SEMAPHORE const *const kobj, INT *const countPtr);
+RK_ERR kSemaphoreQuery(RK_SEMAPHORE const *const kobj, RK_QUERY_INFO *const infoPtr);
 
 #endif
 /******************************************************************************/
@@ -550,19 +531,10 @@ RK_ERR kMutexLock(RK_MUTEX *const kobj, RK_TICK const timeout);
  */
 RK_ERR kMutexUnlock(RK_MUTEX *const kobj);
 /**
- * @brief Retrieves the state of a mutex (locked/unlocked)
- * @param statePtr Pointer to store the retrieved state
- *                 (0 unlocked, 1 locked)
- * @return Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_BUFFER_FULL
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_OBJ_NOT_INIT
+ * @brief Snapshot lock state, owner, protocol, ceiling and waiter count.
+ * The snapshot tag is RK_MUTEX_KOBJ_ID and the data member is mutex.
  */
-RK_ERR kMutexQuery(RK_MUTEX const *const kobj, UINT *const statePtr);
+RK_ERR kMutexQuery(RK_MUTEX const *const kobj, RK_QUERY_INFO *const infoPtr);
 
 #endif
 
@@ -781,20 +753,10 @@ RK_ERR kSleepQueueUnready(RK_SLEEP_QUEUE *const kobj,
                           RK_TASK_HANDLE handle);
 
 /**
- * @brief  Retrieves the number of tasks waiting on the queue.
- * @param  kobj      Pointer to a RK_SLEEP_QUEUE object
- * @param  nTasksPtr Pointer to where store the value
- * @return Successful:
- *                                   RK_ERR_SUCCESS
- *                      Unsuccessful:
- *                                   RK_ERR_BUFFER_FULL
- *                      Errors:
- *                                   RK_ERR_OBJ_NULL
- *                                   RK_ERR_INVALID_OBJ
- *                                   RK_ERR_OBJ_NOT_INIT
+ * @brief Snapshot waiter count, wait order and lost signal count.
+ * The snapshot tag is RK_SLEEPQ_KOBJ_ID and the data member is sleepQueue.
  */
-RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const kobj,
-                        ULONG *const nTasksPtr);
+RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const kobj, RK_QUERY_INFO *const infoPtr);
 
 #endif
 
@@ -933,6 +895,14 @@ RK_ERR kMailboxOverwrite(RK_MAILBOX *const kobj, VOID const *const mesgPtr);
  * when empty and leaves space and waiters unchanged.
  */
 RK_ERR kMailboxPeek(RK_MAILBOX const *const kobj, VOID *const mesgPtr);
+
+/**
+ * @brief Snapshot the mailbox owner, slot state, message size, waiter counts,
+ * callbacks and application-managed nItems. The tag is RK_MAILBOX_KOBJ_ID
+ * and the data member is mailbox. The application updates nItems under the
+ * same critical section that protects its external message list.
+ */
+RK_ERR kMailboxQuery(RK_MAILBOX const *const kobj, RK_QUERY_INFO *const infoPtr);
 
 /**
  * @brief Install a callback for each committed send or overwrite, including
@@ -1084,20 +1054,12 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
                           VOID *const recvPtr, RK_TICK const timeout);
 
 /**
- * @brief Snapshot receiver, sender, and outstanding-delivery counts.
- *        Each output is optional, but at least one must be supplied.
- * @param kobj              Initialised broadcast object.
- * @param waitingReceivers  Receivers not yet committed to a frame.
- * @param waitingSenders    Senders waiting for receivers or frame availability.
- * @param activeReceivers   Committed recipients that have not copied the frame,
- *                          including deferred and ready recipients.
- * @return RK_ERR_SUCCESS, RK_ERR_OBJ_NULL, RK_ERR_OBJ_NOT_INIT, or
- *         RK_ERR_INVALID_OBJ.
+ * @brief Snapshot broadcast configuration, eligible parked receivers,
+ * waiting senders, outstanding recipients and ceiling membership.
+ * The snapshot tag is RK_BROADCAST_MESG_KOBJ_ID and the data member is broadcastMesg.
  */
 RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const kobj,
-                           UINT *const waitingReceivers,
-                           UINT *const waitingSenders,
-                           UINT *const activeReceivers);
+                           RK_QUERY_INFO *const infoPtr);
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
 /**
@@ -2050,17 +2012,24 @@ VOID *kMemPartitionAlloc(RK_MEM_PARTITION *const kobj);
 RK_ERR kMemPartitionFree(RK_MEM_PARTITION *const kobj, VOID *blockPtr);
 
 /**
- * @brief Query one property of an initialised memory partition.
- * @param kobj Partition control block address.
- * @param option Property to retrieve: RK_MEM_COUNT_FREE,
- *               RK_MEM_COUNT_TOTAL, or RK_MEM_BLKSIZE.
- * @param retPtr Receives the requested value as UINT.
- * @return RK_ERR_SUCCESS, RK_ERR_OBJ_NULL, RK_ERR_INVALID_OBJ,
- *         RK_ERR_OBJ_NOT_INIT, or RK_ERR_INVALID_PARAM.
+ * @brief Snapshot the partition geometry, free blocks, waiters and message ceiling.
+ * The snapshot tag is RK_MEMALLOC_KOBJ_ID and the data member is memPartition.
  */
-RK_ERR kMemPartitionQuery(RK_MEM_PARTITION *const kobj,
-                          RK_OPTION const option,
-                          UINT *const retPtr);
+RK_ERR kMemPartitionQuery(RK_MEM_PARTITION const *const kobj,
+                          RK_QUERY_INFO *const infoPtr);
+
+/**
+ * @brief Query an initialised kernel object with a leading objID field.
+ * The result contains objID, objName, objPtr and one object-specific union
+ * member in data. The fields are copied atomically. Use the member selected
+ * by objID and inspect pointer fields as sampled addresses. The caller owns
+ * the object lifetime and a separate output buffer. Task event registers use
+ * kEventQuery.
+ * @return RK_ERR_SUCCESS, or RK_ERR_INVALID_OBJ for an unsupported identifier.
+ * With RK_CONF_ERR_CHECK enabled, invalid pointers and uninitialised objects
+ * return RK_ERR_OBJ_NULL and RK_ERR_OBJ_NOT_INIT, respectively.
+ */
+RK_ERR kQuery(VOID const *const kobj, RK_QUERY_INFO *const infoPtr);
 
 /******************************************************************************/
 /* MISC/HELPERS                                                               */

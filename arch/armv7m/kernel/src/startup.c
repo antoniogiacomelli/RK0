@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -38,6 +38,7 @@ void PWM_Handler(void) __attribute__((weak, alias("Default_Handler")));
 void ADC_Handler(void) __attribute__((weak, alias("Default_Handler")));
 void USART1_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 void USART2_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
+void TIM2_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 /* External definitions */
 extern uint32_t _sidata;     /* Start address of the initialisation values of the .data section */
 extern uint32_t _sdata;      /* Start address of the .data section */
@@ -101,7 +102,7 @@ void (* const g_pfnVectors[])(void) =
     Default_Handler,             /* IRQ 25: TIM1 update */
     Default_Handler,             /* IRQ 26: TIM1 trigger/commutation */
     Default_Handler,             /* IRQ 27: TIM1 capture compare */
-    Default_Handler,             /* IRQ 28: TIM2 */
+    TIM2_IRQHandler,             /* IRQ 28: TIM2 */
     Default_Handler,             /* IRQ 29: TIM3 */
     Default_Handler,             /* IRQ 30: TIM4 */
     Default_Handler,             /* IRQ 31: I2C1 event */

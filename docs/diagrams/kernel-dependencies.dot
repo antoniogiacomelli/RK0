@@ -56,6 +56,7 @@ digraph RK0Dependencies {
   subgraph cluster_6 {
     label="Diagnostics and identity";
     color="#dce4ec"; style="rounded"; fontcolor="#435970"; margin=14;
+    kquery [label="Kernel object queries\nkquery.c + kquery.h", URL="../../core/src/kquery.c", tooltip="core/src/kquery.c"];
     ktrace [label="Trace task / records / console\nktrace.c + ktrace.h", URL="../../core/src/ktrace.c", tooltip="core/src/ktrace.c", style="rounded,filled,dashed", fillcolor="#fff4df", color="#bd9454"];
     kerr [label="Fault capture / panic\nkerr.c + kerr.h", URL="../../core/src/kerr.c", tooltip="core/src/kerr.c"];
     kversion [label="Version validation\nkversion.c + kversion.h", URL="../../core/src/kversion.c", tooltip="core/src/kversion.c"];
@@ -97,6 +98,10 @@ digraph RK0Dependencies {
   kdynobjs -> ktrace [tooltip="kdynobjs -> ktrace: kTraceObjectNameSet, kTraceRecordObject, kTraceUnregisterObject", style=dashed, color="#bc965c"];
   kerr -> ksch [tooltip="kerr -> ksch: RK_gRunPtr"];
   kerr -> ktimer [tooltip="kerr -> ktimer: kTickGet, kTickGetMs"];
+  kquery -> kbroadcastmesg [tooltip="kquery -> kbroadcastmesg: kBroadcastMesgCountWaiters"];
+  kquery -> kerr [tooltip="kquery -> kerr: kErrHandler"];
+  kquery -> ksch [tooltip="kquery -> ksch: RK_gRunPtr"];
+  kquery -> ktimer [tooltip="kquery -> ktimer: kTimeoutNodeIsArmed"];
   kmem -> kerr [tooltip="kmem -> kerr: kErrHandler"];
   kmem -> ksch [tooltip="kmem -> ksch: kTCBQInit"];
   kmem -> ktrace [tooltip="kmem -> ktrace: kTraceRecordObject, kTraceRegisterObject", style=dashed, color="#bc965c"];

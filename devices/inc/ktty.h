@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef RK_TTY_H
+#define RK_TTY_H
+
+#include <kdevice.h>
+#include <kringbuf.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RK_TTY_EVENT_RX_READY (1UL << 0)
+#define RK_TTY_EVENT_TX_SPACE (1UL << 1)
+#define RK_TTY_EVENT_RX_ERROR (1UL << 2)
+
+#define RK_TTY_ERROR_PARITY  (1UL << 0)
+#define RK_TTY_ERROR_FRAMING (1UL << 1)
+#define RK_TTY_ERROR_NOISE   (1UL << 2)
+#define RK_TTY_ERROR_OVERRUN (1UL << 3)
+
+#define RK_TTY_PARITY_NONE 0U
+#define RK_TTY_PARITY_EVEN 1U
+#define RK_TTY_PARITY_ODD  2U
+
+typedef struct RK_TTY RK_TTY;
+
+typedef struct
+{
+    ULONG baud;
+    UINT parity;
+    UINT stopBits;
+} RK_TTY_LINE; /* Eight payload bits, with optional parity. */
+
+typedef struct
+{
+    /* All port operations run with interrupts masked and must return promptly. */
+    /* Open prepares RX interrupts. Close disables the peripheral interrupts. */
+    RK_ERR (*open)(VOID *context, RK_TTY *tty, RK_TTY_LINE const *line);
+    VOID (*close)(VOID *context);
+    VOID (*txInterrupt)(VOID *context, RK_BOOL enabled);
+    /* True when both the peripheral's data and shift registers are empty. */
+    RK_BOOL (*txIdle)(VOID const *context);
+} RK_TTY_PORT_OPS;
+
+typedef struct
+{
+    RK_TTY_PORT_OPS const *ops;
+    VOID *context;
+    VOID *rxStorage;
+    ULONG rxCapacity;
+    VOID *txStorage;
+    ULONG txCapacity;
+} RK_TTY_INIT;
+
+typedef struct
+{
+    RK_TTY_LINE line;
+    ULONG rxUsed;
+    ULONG rxCapacity;
+    ULONG txUsed;
+    ULONG txCapacity;
+    ULONG rxDropped;
+    ULONG rxErrors;
+    ULONG rxErrorFlags;
+    RK_BOOL txIdle;
+} RK_TTY_STATUS;
+
+struct RK_TTY
+{
+    RK_DEVICE device;
+    RK_TTY_PORT_OPS const *port;
+    VOID *context;
+    RK_FIFO rx;
+    RK_FIFO tx;
+    RK_TTY_LINE line;
+    RK_DEVICE_NOTIFY notify;
+    ULONG rxDropped;
+    ULONG rxErrors;
+    ULONG rxErrorFlags;
+    RK_BOOL opened;
+};
+
+RK_ERR kTTYInit(RK_TTY *tty, RK_TTY_INIT const *config);
+/* Called by the hardware ISR. Callbacks must be ISR-safe. */
+ULONG kTTYReceiveFromISR(RK_TTY *tty, VOID const *buffer, ULONG bytes);
+/* Return the next byte and disable txInterrupt when TX becomes empty. */
+RK_BOOL kTTYTransmitFromISR(RK_TTY *tty, BYTE *byte);
+VOID kTTYReportRxErrorFromISR(RK_TTY *tty, ULONG flags);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

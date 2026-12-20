@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -259,6 +259,7 @@ struct RK_OBJ_MAILBOX
     VOID *bufferPtr;
     ULONG mesgWords;
     RK_BOOL full;
+    ULONG nItems; /* Application-managed external list count. */
     RK_MAILBOX_CALLBACK sendNotifyCbk;
     RK_MAILBOX_CALLBACK recvNotifyCbk;
 } K_ALIGN(4);
@@ -403,6 +404,186 @@ struct RK_OBJ_MRM
 } K_ALIGN(4);
 
 #endif /* RK_CONF_MRM */
+
+/* Query snapshots contain values and counts; intrusive list links remain in
+ * the live kernel objects. Only the union member selected by objID is valid. */
+struct RK_STRUCT_QUERY_INFO
+{
+    RK_OBJ_ID objID;
+    CHAR objName[RK_NAME_SIZE];
+    VOID const *objPtr;
+    union
+    {
+        struct
+        {
+            BYTE const *poolPtr;
+            ULONG blkSize;
+            ULONG nMaxBlocks;
+            ULONG nFreeBlocks;
+            ULONG waitingTasks;
+#if (RK_CONF_ASYNCH_MESG == ON)
+            RK_PRIO mesgPrioCeiling;
+            RK_BOOL mesgPrioCeilingEnabled;
+#endif
+        } memPartition;
+#if (RK_CONF_SEMAPHORE == ON)
+        struct
+        {
+            UINT value;
+            UINT maxValue;
+            RK_OPTION waitOrder;
+            ULONG waitingTasks;
+        } semaphore;
+#endif
+#if (RK_CONF_MUTEX == ON)
+        struct
+        {
+            UINT lock;
+            RK_OPTION protocol;
+            RK_PRIO mutexPrioCeiling;
+            RK_TASK_HANDLE ownerPtr;
+            ULONG waitingTasks;
+        } mutex;
+#endif
+#if (RK_CONF_SLEEP_QUEUE == ON)
+        struct
+        {
+            ULONG waitingTasks;
+            RK_OPTION waitOrder;
+            ULONG lostSignals;
+        } sleepQueue;
+#endif
+#if (RK_CONF_BARRIER == ON)
+        struct
+        {
+            UINT parties;
+            UINT arrived;
+            UINT generation;
+            ULONG waitingTasks;
+            RK_PRIO barrierPrioCeiling;
+            RK_BOOL barrierPrioCeilingEnabled;
+        } barrier;
+#endif
+#if (RK_CONF_MAILBOX == ON)
+        struct
+        {
+            RK_TASK_HANDLE owner;
+            VOID *bufferPtr;
+            ULONG mesgWords;
+            RK_BOOL full;
+            ULONG nItems;
+            ULONG waitingSenders;
+            ULONG waitingReceivers;
+            RK_MAILBOX_CALLBACK sendNotifyCbk;
+            RK_MAILBOX_CALLBACK recvNotifyCbk;
+        } mailbox;
+#endif
+#if (RK_CONF_BROADCAST_MESG == ON)
+        struct
+        {
+            VOID *bufferPtr;
+            ULONG mesgWords;
+            ULONG waitingReceivers;
+            ULONG waitingSenders;
+            ULONG activeReceivers;
+            UINT joinedTasks;
+            UINT waitCalls;
+            RK_PRIO prioCeiling;
+            RK_BOOL prioCeilingEnabled;
+        } broadcastMesg;
+#endif
+#if (RK_CONF_ASYNCH_MESG == ON)
+        struct
+        {
+            RK_OPTION mode;
+            RK_TASK_HANDLE task;
+            ULONG queuedMessages;
+            ULONG ownedMessages;
+            ULONG waitingReceivers;
+            RK_TASK_HANDLE waitSenderPtr;
+            RK_BOOL waitingAllocation;
+            RK_ERR waitStatus;
+        } mesgEndpoint;
+#endif
+#if (RK_CONF_SYNCH_MESG == ON)
+        struct
+        {
+            RK_OPTION mode;
+            RK_CHANNEL_STATE state;
+            RK_TASK_HANDLE sender;
+            RK_TASK_HANDLE receiver;
+            RK_BOOL receiverWaiting;
+            VOID const *requestPtr;
+            ULONG requestBytes;
+            RK_ERR senderStatus;
+            union
+            {
+                struct
+                {
+                    VOID *recvPtr;
+                    ULONG capacity;
+                    ULONG *bytesPtr;
+                } send;
+                struct
+                {
+                    VOID *replyPtr;
+                    ULONG replyCapacity;
+                    ULONG *replyBytesPtr;
+                    ULONG callId;
+                    RK_PRIO acceptedPriority;
+                } invocation;
+            } transfer;
+        } channel;
+#endif
+#if (RK_CONF_CALLOUT_TIMER == ON)
+        struct
+        {
+            RK_BOOL active;
+            UINT reload;
+            RK_TICK phase;
+            RK_TICK period;
+            RK_TICK nextTime;
+            RK_TIMER_CALLOUT funPtr;
+            VOID *argsPtr;
+        } timer;
+#endif
+#if (RK_CONF_MRM == ON)
+        struct
+        {
+            RK_TASK_HANDLE publisherHandle;
+            RK_MRM_BUF const *currBufPtr;
+            ULONG size;
+            ULONG nMaxBuffers;
+            ULONG nFreeBuffers;
+            ULONG nFreeDataBlocks;
+            ULONG currentUsers;
+            RK_BOOL currentReserved;
+        } mrm;
+#endif
+        struct
+        {
+            RK_TID tid;
+            RK_TASK_STATUS status;
+            RK_PRIO priority;
+            RK_PRIO prioNominal;
+            ULONG runCnt;
+            ULONG lostSignals;
+            ULONG preempt;
+            ULONG schLock;
+            ULONG stackSize;
+            RK_BOOL timeOut;
+            RK_TASK_EVENT flagsCurr;
+            RK_TASK_EVENT flagsReq;
+            RK_OPTION flagsOpt;
+#if (RK_CONF_SLEEP_RELEASE == ON)
+            RK_TICK wakeTime;
+#endif
+#if ((RK_CONF_SLEEP_RELEASE == ON) || (RK_CONF_SLEEP_UNTIL == ON))
+            ULONG overrunCount;
+#endif
+        } task;
+    } data;
+} K_ALIGN(4);
 
 #ifdef __cplusplus
 }

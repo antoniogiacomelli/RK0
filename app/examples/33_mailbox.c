@@ -220,16 +220,27 @@ VOID HTask(VOID *args)
     RK_UNUSEARGS
     ULONG data[2] = {0UL};
     ULONG word = 0UL;
+    RK_QUERY_INFO query;
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
     CheckDynamic_();
 #endif
     Expect_(kTaskTerminate(&aHandle), RK_ERR_TASK_INVALID_ST, "retain bound owner");
+    Expect_(kMailboxQuery(&publicMailbox, &query), RK_ERR_SUCCESS, "empty mailbox query");
+    Check_((RK_BOOL)((query.objID == RK_MAILBOX_KOBJ_ID) &&
+                     (query.objPtr == &publicMailbox) &&
+                     (query.data.mailbox.full == RK_FALSE) &&
+                     (query.data.mailbox.nItems == 0UL) &&
+                     (query.data.mailbox.mesgWords == 2UL) &&
+                     (query.data.mailbox.owner == NULL)), "empty mailbox snapshot");
     Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_BUFFER_EMPTY, "empty peek");
     Expect_(kMailboxRecv(&publicMailbox, data, RK_NO_WAIT), RK_ERR_BUFFER_EMPTY,
             "empty receive");
     Expect_(kMailboxSend(&publicMailbox, publicFirst, RK_NO_WAIT), RK_ERR_SUCCESS,
             "deposit first");
+    Expect_(kQuery(&publicMailbox, &query), RK_ERR_SUCCESS, "generic mailbox query");
+    Check_((RK_BOOL)((query.data.mailbox.full == RK_TRUE) &&
+                     (query.data.mailbox.nItems == 0UL)), "slot and application count");
     Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_SUCCESS, "peek occupied");
     ExpectPublic_(data, publicFirst);
     Expect_(kMailboxSend(&publicMailbox, publicSecond, RK_NO_WAIT), RK_ERR_BUFFER_FULL,
@@ -267,6 +278,9 @@ VOID HTask(VOID *args)
 
     publicTimeoutGo = 1U;
     WaitQueued_(mHandle, &publicMailbox.waitingReceivers);
+    Expect_(kMailboxQuery(&publicMailbox, &query), RK_ERR_SUCCESS, "queued receiver query");
+    Check_((RK_BOOL)((query.data.mailbox.waitingReceivers == 1UL) &&
+                     (query.data.mailbox.waitingSenders == 0UL)), "waiting receiver count");
     RK_TICK const timeoutDeadline = K_TICK_ADD(kTickGet(), SETUP_TICKS);
     while (mHandle->status != RK_READY)
         Check_((RK_BOOL)(!K_TICK_EXPIRED(timeoutDeadline)), "wait for receiver timeout");
@@ -283,11 +297,16 @@ VOID HTask(VOID *args)
             "only owner consumes");
 #endif
     Expect_(kMailboxPeek(&ownedMailbox, &word), RK_ERR_SUCCESS, "public peek owned");
+    Expect_(kMailboxQuery(&ownedMailbox, &query), RK_ERR_SUCCESS, "owned mailbox query");
+    Check_((RK_BOOL)(query.data.mailbox.owner == aHandle), "mailbox owner snapshot");
     Check_((RK_BOOL)(word == initialMesg), "owned peek payload");
 
     chainGo = 1U;
     WaitFlag_(&chainActive);
     WaitQueued_(mHandle, &ownedMailbox.waitingSenders);
+    Expect_(kMailboxQuery(&ownedMailbox, &query), RK_ERR_SUCCESS, "queued sender query");
+    Check_((RK_BOOL)((query.data.mailbox.waitingSenders == 1UL) &&
+                     (query.data.mailbox.full == RK_TRUE)), "waiting sender count");
     ExpectChain_(M_PRIO, "medium donor through active channel");
     Expect_(kMailboxSend(&ownedMailbox, &highMesg, WAIT_TICKS), RK_ERR_TIMEOUT,
             "high sender timeout");

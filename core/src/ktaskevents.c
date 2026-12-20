@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -252,30 +252,5 @@ RK_ERR kEventClear(RK_TASK_HANDLE taskHandle, ULONG const flagsToClear)
     RK_DMB
     RK_CR_EXIT
 
-    return (RK_ERR_SUCCESS);
-}
-
-RK_ERR kEventQuery(RK_TASK_HANDLE const taskHandle, ULONG *const queryFlagsPtr)
-{
-
-    RK_CR_AREA
-    RK_CR_ENTER
-#if (RK_CONF_ERR_CHECK == ON)
-    if (queryFlagsPtr == NULL)
-    {
-        K_ERR_HANDLER(RK_FAULT_OBJ_NULL);
-        RK_CR_EXIT
-        return (RK_ERR_OBJ_NULL);
-    }
-    if (kIsISR() && (taskHandle == NULL))
-    {
-        K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE);
-        RK_CR_EXIT
-        return (RK_ERR_INVALID_ISR_PRIMITIVE);
-    }
-#endif
-    RK_TASK_HANDLE handle = (taskHandle) ? (taskHandle) : (RK_gRunPtr);
-    (*queryFlagsPtr = handle->flagsCurr);
-    RK_CR_EXIT
     return (RK_ERR_SUCCESS);
 }

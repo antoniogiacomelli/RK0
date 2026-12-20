@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -15,6 +15,9 @@
 #include <kapi.h>
 #include <ktrace.h>
 
+#if defined(STM32F103xB) || defined(RK_MCU_F103RB)
+#include <kstm32f103rb_devices.h>
+#endif
 #if defined(STM32F401xE) || defined(RK_MCU_F401RE)
 #include <kf401re.h>
 #endif
@@ -227,13 +230,14 @@ static unsigned long stm32f103rb_usart2clk_hz_(void)
     return stm32f103rb_sysclk_hz_() / stm32f103rb_apb_div_(ppre1Bits);
 }
 
+static unsigned char stm32f103rbUartInitialised;
+
 static void stm32f103rb_uart_init_once(void)
 {
-    static unsigned char init_done;
     volatile unsigned long fence;
     unsigned long usartClk;
 
-    if (init_done)
+    if (stm32f103rbUartInitialised)
     {
         return;
     }
@@ -266,21 +270,43 @@ static void stm32f103rb_uart_init_once(void)
     STM32F103_USART2_CR1 = STM32F103_USART_CR1_UE |
                            STM32F103_USART_CR1_TE |
                            STM32F103_USART_CR1_RE;
-    init_done = 1U;
+    stm32f103rbUartInitialised = 1U;
 }
 
 static void (*volatile usart2Receive)(char);
 
 void kUartRxEnable(void (*receive)(char))
 {
-    stm32f103rb_uart_init_once();
+    RK_CR_AREA
+    RK_CR_ENTER
     usart2Receive = receive;
-    STM32F103_USART2_CR1 |= STM32F103_USART_CR1_RXNEIE;
-    uartNvicEnable_(STM32F103_USART2_IRQN);
+    if (kSTM32F103USART2Owner() == NULL)
+    {
+        stm32f103rb_uart_init_once();
+        STM32F103_USART2_CR1 |= STM32F103_USART_CR1_RXNEIE;
+        uartNvicEnable_(STM32F103_USART2_IRQN);
+    }
+    RK_CR_EXIT
+}
+
+void kSTM32F103USART2ConsoleResume(void)
+{
+    if (stm32f103rbUartInitialised || (usart2Receive != NULL))
+    {
+        stm32f103rbUartInitialised = 0U;
+        stm32f103rb_uart_init_once();
+        if (usart2Receive != NULL)
+        {
+            STM32F103_USART2_CR1 |= STM32F103_USART_CR1_RXNEIE;
+            uartNvicEnable_(STM32F103_USART2_IRQN);
+        }
+    }
 }
 
 void USART2_IRQHandler(void)
 {
+    if (kSTM32F103USART2IRQ())
+        return;
     unsigned long const status = STM32F103_USART2_SR;
     if ((status & (STM32F103_USART_SR_RXNE | STM32F103_USART_SR_ORE)) != 0UL)
     {
@@ -434,10 +460,22 @@ void kPutc(char const c)
 #elif defined(STM32F103xB) || defined(RK_MCU_F103RB)
 void kPutc(char const c)
 {
-    stm32f103rb_uart_init_once();
-    while ((STM32F103_USART2_SR & STM32F103_USART_SR_TXE) == 0UL)
-        ;
-    STM32F103_USART2_DR = (unsigned long)((unsigned char)c);
+    RK_CR_AREA
+    RK_CR_ENTER
+    RK_TTY const *const tty = kSTM32F103USART2Owner();
+    if (tty != NULL)
+    {
+        /* Legacy single-character output is best effort during TTY ownership. */
+        kDevWrite(&tty->device, &c, 1UL);
+    }
+    else
+    {
+        stm32f103rb_uart_init_once();
+        while ((STM32F103_USART2_SR & STM32F103_USART_SR_TXE) == 0UL)
+            ;
+        STM32F103_USART2_DR = (unsigned long)((unsigned char)c);
+    }
+    RK_CR_EXIT
 }
 #elif defined(STM32F401xE) || defined(RK_MCU_F401RE)
 void kPutc(char const c)
@@ -543,7 +581,7 @@ void UART0_Handler(void)
 #elif defined(STM32F103xB) || defined(RK_MCU_F103RB)
 int kTraceUartGetc(char *chPtr)
 {
-    if (chPtr == 0)
+    if ((chPtr == 0) || (kSTM32F103USART2Owner() != NULL))
     {
         return (0);
     }
@@ -622,6 +660,13 @@ void kTraceUartWriteReply(char const *ptr, UINT len)
     /* A frame carries one piece of command output. Keep it contiguous on UART. */
     RK_CR_AREA
     RK_CR_ENTER
+#if defined(STM32F103xB) || defined(RK_MCU_F103RB)
+    if (kSTM32F103USART2Owner() != NULL)
+    {
+        RK_CR_EXIT
+        return;
+    }
+#endif
     kPutc((char)RK_TRACE_CONSOLE_TAG);
     kPutc('K');
     kPutc('T');
@@ -639,13 +684,22 @@ void kTraceUartWriteReply(char const *ptr, UINT len)
 int _write(int file, char const *ptr, int len)
 {
     (void)file;
-    /* ! NOTE the IRQs are disabled */
-    asm volatile("cpsid i");
+    RK_CR_AREA
+    RK_CR_ENTER
+#if defined(STM32F103xB) || defined(RK_MCU_F103RB)
+    RK_TTY const *const tty = kSTM32F103USART2Owner();
+    if (tty != NULL)
+    {
+        LONG const count = kDevWrite(&tty->device, ptr, (ULONG)len);
+        RK_CR_EXIT
+        return ((int)count);
+    }
+#endif
     for (int i = 0; i < len; i++)
     {
         kPutc(ptr[i]);
     }
-    asm volatile("cpsie i");
+    RK_CR_EXIT
     return (len);
 }
 

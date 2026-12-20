@@ -101,6 +101,14 @@ package "Executive / execution control" #EDF3FD {
     +kPostProcJobEnq()
     +PostProcSysTask()
   }
+  class "Object queries" as kquery <<C module>> {
+    .. Files ..
+    kquery.c / kquery.h
+    .. Operations ..
+    +kQuery()
+    +kMailboxQuery()
+    +kEventQuery()
+  }
   class "TASK CONTROL BLOCK\nRK_TCB / struct RK_OBJ_TCB" as TCB <<C struct>> #FFF0CA {
     .. Declaration and alias ..
     core/inc/kobjs.h
@@ -192,6 +200,9 @@ ksch ..> ksystasks
 ksch ..> kmem
 ktimer ..> ksch
 ktimer ..> kchannel
+kquery ..> ksch
+kquery ..> ktimer
+kquery ..> kbroadcastmesg
 ksystasks ..> ksch
 ksystasks ..> ktimer
 ksystasks ..> kbroadcastmesg

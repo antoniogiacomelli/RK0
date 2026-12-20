@@ -49,12 +49,9 @@ RK_ERR kBroadcastMesgSendWaitN(RK_BROADCAST_MESG * , VOID const * ,
  */
 RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG * , VOID * ,
                           RK_TICK  );
-/** Snapshot of uncommitted parked receivers, threshold senders, and outstanding
- * recipients of the current frame (including deferred/ready recipients).
- * At least one output is required.
- */
-RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const * , UINT * ,
-                           UINT * , UINT * );
+RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const, RK_QUERY_INFO *const);
+/* Count eligible uncommitted receivers with interrupts masked. */
+ULONG kBroadcastMesgCountWaiters(RK_BROADCAST_MESG const *const);
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
 /** Fixed-pool allocation; caller owns the frame storage. Requires
  * kObjPartitionsInit(). Destroy rejects waiters, retained calls, in-flight

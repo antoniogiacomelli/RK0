@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -33,7 +33,7 @@ RK_ERR kSemaphoreDestroy(RK_SEMAPHORE_HANDLE *const);
 #endif
 RK_ERR kSemaphorePend(RK_SEMAPHORE *const, RK_TICK const);
 RK_ERR kSemaphorePost(RK_SEMAPHORE *const);
-RK_ERR kSemaphoreQuery(RK_SEMAPHORE const *const, INT *const);
+RK_ERR kSemaphoreQuery(RK_SEMAPHORE const *const, RK_QUERY_INFO *const);
 #endif
 
 

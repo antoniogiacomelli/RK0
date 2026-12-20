@@ -192,7 +192,7 @@ CORE_DIR   := core
 APP_DIR    := app
 LINKER_DIR := arch/$(ARCH)
 
-INC_DIRS := -I$(ARCH_DIR)/inc -I$(CORE_DIR)/inc -I$(APP_DIR)/inc
+INC_DIRS := -I$(ARCH_DIR)/inc -I$(CORE_DIR)/inc -I$(APP_DIR)/inc -Idevices/inc
 APP_MAIN ?= $(APP_DIR)/src/application.c
 ifneq ($(strip $(APP)),)
 ifneq ($(filter /%,$(APP)),)
@@ -261,6 +261,8 @@ RK_FLASH_PREREQS := $(if $(RK_IMAGE_ARG),,$(ELF) $(BIN))
 # SOURCES
 C_SRCS   := $(wildcard $(CORE_DIR)/src/*.c) \
             $(wildcard $(ARCH_DIR)/src/*.c) \
+            $(wildcard devices/src/*.c) \
+            $(wildcard devices/$(PLATFORM)/*.c) \
             $(APP_SUPPORT_SRCS) \
             $(APP_MAIN)
 
@@ -687,6 +689,28 @@ run-mailbox-callbacks-release-regression:
 
 .PHONY: run-mailbox-callbacks-regression run-mailbox-callbacks-release-regression
 public-qemu-benches: run-mailbox-callbacks-regression run-mailbox-callbacks-release-regression
+
+QUERY_INFO_DEFS := -DRK_CONF_N_USRTASKS_MAX=1U -DRK_CONF_FAULT=OFF
+
+run-query-info-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,query-info-regression,build/$(ARCH)_query_info,app/examples/35_query_info.c,rk0_query_info,$(QUERY_INFO_DEFS),QI PASS common query snapshots)
+
+run-query-info-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,query-info-release-regression,build/$(ARCH)_query_info_release,app/examples/35_query_info.c,rk0_query_info,$(QUERY_INFO_DEFS),QI PASS common query snapshots,RELEASE)
+
+.PHONY: run-query-info-regression run-query-info-release-regression
+public-qemu-benches: run-query-info-regression run-query-info-release-regression
+
+DEVICE_DRIVER_DEFS := -DRK_CONF_N_USRTASKS_MAX=1U -DRK_CONF_FAULT=OFF
+
+run-device-drivers-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,device-drivers-regression,build/$(ARCH)_device_drivers,app/examples/36_device_drivers.c,rk0_device_drivers,$(DEVICE_DRIVER_DEFS),DD PASS device drivers)
+
+run-device-drivers-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,device-drivers-release-regression,build/$(ARCH)_device_drivers_release,app/examples/36_device_drivers.c,rk0_device_drivers,$(DEVICE_DRIVER_DEFS),DD PASS device drivers,RELEASE)
+
+.PHONY: run-device-drivers-regression run-device-drivers-release-regression
+public-qemu-benches: run-device-drivers-regression run-device-drivers-release-regression
 
 CHANNEL_MODES_DEFS := -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_SYNCH_MESG=ON -DRK_CONF_DYNAMIC_TASK=ON -DRK_CONF_FAULT=OFF
 

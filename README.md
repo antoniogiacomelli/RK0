@@ -1,5 +1,5 @@
 [![CI](https://github.com/antoniogiacomelli/RK0/actions/workflows/ci.yml/badge.svg)](https://github.com/antoniogiacomelli/RK0/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.94.0-blue)](https://github.com/antoniogiacomelli/RK0/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.95.0-blue)](https://github.com/antoniogiacomelli/RK0/blob/main/CHANGELOG.md)
 [![Docs](https://img.shields.io/badge/docs-HTML-orange)](https://antoniogiacomelli.github.io/RK0/)
 
 
@@ -115,10 +115,28 @@ This building environment also supports real STM32 Nucleo boards:
 
 * `PLATFORM=stm32f401re` selects the Nucleo-F401RE Cortex-M4F target.
 
-The HAL provided is not from any vendor. We made it just
-enough for supporting the CPU itself and USART2. Also, the debugging/run
-environment is not locked to any IDE. The real dependencies are ARM-GCC and the
-GNU Debugger.
+The board support uses direct peripheral register access. The STM32F103RB
+also has a FIFO-backed USART1/USART2 TTY, a TIM2 timer device and an independent
+watchdog device. The portable device interfaces are in `devices/inc` and
+the STM32F103RB implementations are in `devices/stm32f103rb`.
+
+Build the STM32F103RB device example with
+
+```shell
+make image PLATFORM=stm32f103rb APP=app/examples/37_stm32f103rb_devices.c TARGET=rk0_devices
+```
+
+The example echoes bytes at 115200 baud (8N1) on USART2, PA2 (TX) and PA3
+(RX), through the ST-LINK virtual COM port. TIM2 wakes the application task
+every 250 ms. Sending `w` in that same terminal starts the IWDG, configured
+for a nominal 2-second timeout, which the task refreshes on timer expirations. The ST-LINK
+console reports the cumulative expiration, echo and watchdog refresh counts
+approximately once per second.
+The TTY owns the USART2 receive stream while open, and closing it restores
+the previous console receiver.
+
+The debugging/run environment works independently of any IDE. The real
+dependencies are ARM-GCC and the GNU Debugger.
 
 ### Code Quality
 

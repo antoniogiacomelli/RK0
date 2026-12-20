@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -151,6 +151,8 @@ typedef __RK_ADDR__ RK_ADDR;
 #endif
 
 /*** KERNEL OBJECTS TYPEDEFS ***/
+
+
 typedef struct RK_OBJ_TCB RK_TCB;
 typedef struct RK_OBJ_MEM_PARTITION RK_MEM_PARTITION;
 typedef struct RK_STRUCT_LIST RK_LIST;
@@ -158,6 +160,7 @@ typedef struct RK_STRUCT_LIST_EXT RK_LIST_EXT;
 typedef struct RK_STRUCT_LIST_NODE RK_NODE;
 typedef RK_LIST RK_TCBQ;
 typedef struct RK_STRUCT_RING_BUFFER RK_FIFO;
+typedef struct RK_STRUCT_QUERY_INFO RK_QUERY_INFO;
 
 /* Pointer to TCB is a Task Handle */
 typedef struct RK_OBJ_TCB *RK_TASK_HANDLE;
@@ -184,8 +187,13 @@ typedef RK_TIMER *RK_TIMER_HANDLE;
 
 #if (RK_CONF_SLEEP_QUEUE == ON)
 
-typedef struct RK_OBJ_SLEEP_QUEUE RK_SLEEP_QUEUE;
-typedef RK_SLEEP_QUEUE RK_CONDVAR;
+
+#ifndef __RK_CONDVAR_TYPE__
+#define __RK_CONDVAR_TYPE__  struct RK_OBJ_SLEEP_QUEUE
+#endif
+
+typedef __RK_CONDVAR_TYPE__ RK_SLEEP_QUEUE;
+typedef __RK_CONDVAR_TYPE__ RK_CONDVAR;
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
 typedef RK_SLEEP_QUEUE *RK_SLEEP_QUEUE_HANDLE;
@@ -241,7 +249,8 @@ typedef struct RK_OBJ_MESG_ENDPOINT RK_MESG_ENDPOINT;
 #define RK_MESG_SEND_ONLY ((RK_OPTION)0x01U)
 #define RK_MESG_SEND_RECV ((RK_OPTION)0x02U)
 
-typedef enum {
+typedef enum
+{
   RK_MESG_STATE_FREE = 0U,
   RK_MESG_STATE_ALLOCATED,
   RK_MESG_STATE_QUEUED,
@@ -250,7 +259,8 @@ typedef enum {
 #endif /* RK_CONF_ASYNCH_MESG */
 
 #if (RK_CONF_SYNCH_MESG == ON)
-typedef enum {
+typedef enum
+{
   RK_CHANNEL_IDLE = 0U,
   RK_CHANNEL_QUEUED,
   RK_CHANNEL_ACTIVE,
@@ -350,6 +360,9 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 
 /*** Stackframe Registers offset ***/
 
+#ifndef RK_STACK_OFFSET
+#define RK_STACK_OFFSET
+
 #define PSR_OFFSET 1
 #define PC_OFFSET 2
 #define LR_OFFSET 3
@@ -367,20 +380,42 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define R5_OFFSET 15
 #define R4_OFFSET 16
 
+#endif
+
 /* Stack paint */
+
+#ifndef RK_STACK_GUARD
 #define RK_STACK_GUARD (0x0BADC0DEU)
+#endif
+
+#ifndef RK_STACK_PATTERN
 #define RK_STACK_PATTERN (0xA5A5A5A5U)
+#endif
+
+#ifndef RK_MIN_STACKSIZE
 #define RK_MIN_STACKSIZE 128U
+#endif
 
 /*** For kconfig.h ***/
 #ifndef RK_CONF_MIN_PRIO
 #define RK_CONF_MIN_PRIO 31
 #endif
-#define RK_POSTPROC_TASK_ID ((RK_TID)(0x01))
+
+
+#ifndef RK_IDLETASK_ID
 #define RK_IDLETASK_ID ((RK_TID)(0x00))
+#endif
+
+#ifndef RK_POSTPROC_TASK_ID
+#define RK_POSTPROC_TASK_ID ((RK_TID)(0x01))
+#endif
+
+#ifndef RK_N_SYSTASKS
+
 #define RK_N_SYSTASKS 2U /* idle + post-processing */
-#define RK_NTHREADS (RK_CONF_N_USRTASKS_MAX + RK_N_SYSTASKS)
-#define RK_CONF_NTASKS RK_NTHREADS
+
+#endif
+
 #ifndef RK_POSTPROC_SYSTASK_PRIO
 #define RK_POSTPROC_SYSTASK_PRIO (RK_PRIO)0
 #endif
@@ -388,6 +423,15 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #ifndef RK_RDYQSIZ
 #define RK_RDYQSIZ 33U
 #endif
+#ifndef RK_NTHREADS
+#define RK_NTHREADS (RK_CONF_N_USRTASKS_MAX + RK_N_SYSTASKS)
+#endif
+
+#ifndef RK_CONF_NTASKS
+#define RK_CONF_NTASKS RK_NTHREADS
+#endif
+
+
 
 /*** SERVICE TOKENS  ***/
 /* Blocking option */
@@ -408,11 +452,6 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 /* Semaphore and sleep-queue waiter selection (fixed at initialisation). */
 #define RK_WAIT_FIFO ((RK_OPTION)0U)
 #define RK_WAIT_PRIORITY ((RK_OPTION)1U)
-
-/* Memory partition query selectors */
-#define RK_MEM_COUNT_FREE ((RK_OPTION)1U)
-#define RK_MEM_COUNT_TOTAL ((RK_OPTION)2U)
-#define RK_MEM_BLKSIZE ((RK_OPTION)3U)
 
 #define RK_EVENT_ANY ((RK_OPTION)0x2)
 #define RK_EVENT_ALL ((RK_OPTION)0x4)
@@ -782,7 +821,6 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
   } while (0)
 #endif
 #endif
-
 #ifndef K_ERR_CHECK
 #define K_ERR_CHECK(x)                                                         \
   do {                                                                         \

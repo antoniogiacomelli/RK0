@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -22,6 +22,7 @@ extern "C" {
 #include <kcoredefs.h>
 #include <kconfig.h>
 #include <kobjs.h>
+#include <kquery.h>
 #include <kerr.h>
 #include <kversion.h>
 #include <ksch.h>

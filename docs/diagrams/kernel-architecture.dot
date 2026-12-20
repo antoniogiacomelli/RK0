@@ -42,7 +42,8 @@ digraph RK0Architecture {
         <TR><TD ALIGN="LEFT"><B>TIME, DEFERRED WORK, AND OBJECT LIFECYCLE</B><BR ALIGN="LEFT"/>
           ktimer.{c,h} / sleeps, timeouts, callout timer state<BR ALIGN="LEFT"/>
           ksystasks.{c,h} / idle task, deferred jobs, callbacks<BR ALIGN="LEFT"/>
-          kdynobjs.{c,h} / optional dynamic object lifecycle</TD></TR>
+          kdynobjs.{c,h} / optional dynamic object lifecycle<BR ALIGN="LEFT"/>
+          kquery.{c,h} / tagged object and task snapshots</TD></TR>
         <TR><TD ALIGN="LEFT" BGCOLOR="#e0ebfc"><B>IPC CONTROL RESPONSIBILITIES</B><BR ALIGN="LEFT"/>
           kbroadcastmesg.{c,h} / cohort selection and ceilings<BR ALIGN="LEFT"/>
           kmailbox.{c,h} / slot ownership, waits and priority inheritance<BR ALIGN="LEFT"/>

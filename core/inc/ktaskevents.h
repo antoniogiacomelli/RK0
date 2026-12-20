@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -28,7 +28,7 @@ RK_ERR kEventGet(RK_TASK_EVENT const, RK_OPTION const, RK_TASK_EVENT* const, RK_
 RK_ERR kEventSet(RK_TASK_HANDLE const, RK_TASK_EVENT const);
 RK_ERR kEventSetNoSwtch(RK_TASK_HANDLE const, RK_TASK_EVENT const);
 RK_ERR kEventClear(RK_TASK_HANDLE, RK_TASK_EVENT const);
-RK_ERR kEventQuery(RK_TASK_HANDLE const, RK_TASK_EVENT* const);
+RK_ERR kEventQuery(RK_TASK_HANDLE const, RK_QUERY_INFO *const);
 
 #ifdef __cplusplus
 }

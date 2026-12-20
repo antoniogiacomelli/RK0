@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -24,8 +24,7 @@ extern "C" {
 RK_ERR kMemPartitionInit(RK_MEM_PARTITION* const, VOID*, ULONG const, ULONG);
 VOID* kMemPartitionAlloc(RK_MEM_PARTITION* const);
 RK_ERR kMemPartitionFree(RK_MEM_PARTITION* const, VOID*);
-RK_ERR kMemPartitionQuery(RK_MEM_PARTITION *const, RK_OPTION const,
-                          UINT *const);
+RK_ERR kMemPartitionQuery(RK_MEM_PARTITION const *const, RK_QUERY_INFO *const);
 
 #ifdef __cplusplus
 }

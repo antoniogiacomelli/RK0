@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /******************************************************************************/
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /******************************************************************************/
 /* COMPONENT: SINGLE-SLOT MAILBOX                                             */
 /******************************************************************************/
@@ -113,6 +113,7 @@ RK_ERR kMailboxInit(RK_MAILBOX *const kobj, VOID *const bufferPtr,
     kobj->bufferPtr = bufferPtr;
     kobj->mesgWords = mesgWords;
     kobj->full = RK_FALSE;
+    kobj->nItems = 0UL;
     kobj->sendNotifyCbk = NULL;
     kobj->recvNotifyCbk = NULL;
     kobj->objID = RK_MAILBOX_KOBJ_ID;

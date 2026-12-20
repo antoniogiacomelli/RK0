@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.94.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.0  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -35,7 +35,7 @@ RK_ERR kSleepQueueSleep(RK_SLEEP_QUEUE* const, RK_TICK const);
 RK_ERR kSleepQueueSignal(RK_SLEEP_QUEUE* const);
 RK_ERR kSleepQueueReady(RK_SLEEP_QUEUE* const, RK_TASK_HANDLE);
 RK_ERR kSleepQueueUnready(RK_SLEEP_QUEUE* const, RK_TASK_HANDLE);
-RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const* const, ULONG* const);
+RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const, RK_QUERY_INFO *const);
 RK_ERR kSleepQueueWake(RK_SLEEP_QUEUE* const, UINT, UINT*);
 
 #if ((RK_CONF_MUTEX == ON) && (RK_CONF_CONDVAR == ON))

@@ -2,7 +2,7 @@
 /******************************************************************************/
 /*                                                                            */
 /* RK0 - The Embedded Real-Time Kernel '0'                                    */
-/* VERSION: V0.94.0                                                          */
+/* VERSION: V0.95.0                                                          */
 /*  (C) 2026 Antonio Giacomelli                           */
 /*                                                                            */
 /******************************************************************************/
@@ -74,12 +74,11 @@ static VOID InitRequire_(RK_ERR const err)
     }
 }
 
-static UINT Query_(RK_MEM_PARTITION *const partitionPtr,
-                   RK_OPTION const option,
+static VOID Query_(RK_MEM_PARTITION const *const partitionPtr,
+                   RK_QUERY_INFO *const infoPtr,
                    CHAR const *const wherePtr)
 {
-    UINT value = 0U;
-    RK_ERR const err = kMemPartitionQuery(partitionPtr, option, &value);
+    RK_ERR const err = kMemPartitionQuery(partitionPtr, infoPtr);
 
     if (err != RK_ERR_SUCCESS)
     {
@@ -87,7 +86,6 @@ static UINT Query_(RK_MEM_PARTITION *const partitionPtr,
         Fail_(wherePtr);
     }
 
-    return (value);
 }
 
 int main(void)
@@ -130,25 +128,25 @@ VOID ControlTask(VOID *args)
 {
     RK_UNUSEARGS
 
-    Check_((RK_BOOL)(Query_(&preDispatchPool, RK_MEM_COUNT_TOTAL,
-                            "query total") == 1U),
+    RK_QUERY_INFO query;
+    Query_(&preDispatchPool, &query, "query pool");
+    Check_((RK_BOOL)((query.objID == RK_MEMALLOC_KOBJ_ID) &&
+                     (query.data.memPartition.nMaxBlocks == 1UL)),
            "query total value");
-    Check_((RK_BOOL)(Query_(&preDispatchPool, RK_MEM_BLKSIZE,
-                            "query block size") ==
-                     (UINT)RK_MESG_BLOCK_SIZE_BYTES(MesgAllocPayload)),
+    Check_((RK_BOOL)(query.data.memPartition.blkSize ==
+                     RK_MESG_BLOCK_SIZE_BYTES(MesgAllocPayload)),
            "query block size value");
     Check_((RK_BOOL)(preDispatchErr == RK_ERR_INVALID_ISR_PRIMITIVE),
            "pre-dispatch blocking result");
     Check_((RK_BOOL)(preDispatchOut == NULL), "pre-dispatch output clear");
     Check_((RK_BOOL)((preDispatchHeld != NULL) &&
                      (preDispatchHeld->owner == NULL) &&
-                     (Query_(&preDispatchPool, RK_MEM_COUNT_FREE,
-                             "query exhausted free") == 0U)),
+                     (query.data.memPartition.nFreeBlocks == 0UL)),
            "pre-dispatch ownership");
     Check_((RK_BOOL)(kMesgFree(preDispatchHeld) == RK_ERR_SUCCESS),
            "pre-dispatch free");
-    Check_((RK_BOOL)(Query_(&preDispatchPool, RK_MEM_COUNT_FREE,
-                            "query restored free") == 1U),
+    Query_(&preDispatchPool, &query, "query restored free");
+    Check_((RK_BOOL)(query.data.memPartition.nFreeBlocks == 1UL),
            "pre-dispatch free count");
 
     RK_MESG *heldPtr = NULL;

@@ -222,10 +222,13 @@ static VOID WaitReceiversOn_(RK_BROADCAST_MESG *const object, UINT const count)
     {
         if (object->waitingReceivers.size == (ULONG)count)
         {
-            UINT parked = 0U, senders = 0U, active = 0U;
-            Expect_(kBroadcastMesgQuery(object, &parked, &senders, &active),
+            RK_QUERY_INFO query;
+            Expect_(kBroadcastMesgQuery(object, &query),
                      RK_ERR_SUCCESS, "parked query");
-            Check_((RK_BOOL)((parked == count) && (senders == 0U) && (active == 0U)),
+            Check_((RK_BOOL)((query.objID == RK_BROADCAST_MESG_KOBJ_ID) &&
+                             (query.data.broadcastMesg.waitingReceivers == count) &&
+                             (query.data.broadcastMesg.waitingSenders == 0UL) &&
+                             (query.data.broadcastMesg.activeReceivers == 0UL)),
                     "only uncommitted receivers reported as parked");
             for (UINT i = 0U; i < count; i++)
             {
@@ -428,10 +431,11 @@ static VOID Cohort_(RK_BOOL const joined, RK_BOOL const fromISR,
         kSchUnlock();
     }
     Check_((RK_BOOL)(count == N_RECEIVERS), "broadcast recipient count");
-    UINT parked = 99U, active = 0U;
-    Expect_(kBroadcastMesgQuery(&mailbox, &parked, NULL, &active), RK_ERR_SUCCESS,
+    RK_QUERY_INFO query;
+    Expect_(kBroadcastMesgQuery(&mailbox, &query), RK_ERR_SUCCESS,
              "committed query");
-    Check_((RK_BOOL)((parked == 0U) && (active == N_RECEIVERS) &&
+    Check_((RK_BOOL)((query.data.broadcastMesg.waitingReceivers == 0UL) &&
+                     (query.data.broadcastMesg.activeReceivers == N_RECEIVERS) &&
                      (mailbox.waitCalls == N_RECEIVERS)), "committed calls retained");
 #if (RK_CONF_TRACE == ON)
     static RK_TRACE_OBJECT_INFO info[RK_CONF_TRACE_MAX_OBJECTS];
