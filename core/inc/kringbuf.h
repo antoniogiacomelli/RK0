@@ -23,11 +23,11 @@ extern "C" {
 #endif
 
 
-RK_ERR kFIFOInit(RK_FIFO *const, VOID *const, ULONG const);
-RK_BOOL kFIFOIsEmpty(RK_FIFO const *const);
-RK_BOOL kFIFOIsFull(RK_FIFO const *const);
-ULONG kFIFOWrite(RK_FIFO *const, VOID const *const, ULONG const);
-ULONG kFIFORead(RK_FIFO *const, VOID *const, ULONG const);
+RK_ERR kFIFOInit(RK_FIFO *const fifoPtr, VOID *const bufPtr, ULONG const capacity);
+RK_BOOL kFIFOIsEmpty(RK_FIFO const *const fifoPtr);
+RK_BOOL kFIFOIsFull(RK_FIFO const *const fifoPtr);
+ULONG kFIFOWrite(RK_FIFO *const fifoPtr, VOID const *const srcBufPtr, ULONG const bytes);
+ULONG kFIFORead(RK_FIFO *const fifoPtr, VOID *const dstBufPtr, ULONG const bytes);
 
 #ifdef __cplusplus
 }

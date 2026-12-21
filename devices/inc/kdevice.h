@@ -27,34 +27,34 @@ typedef struct RK_DEVICE RK_DEVICE;
 
 typedef struct
 {
-    RK_ERR (*open)(VOID *context, VOID const *config);
-    RK_ERR (*close)(VOID *context);
-    LONG (*read)(VOID *context, VOID *buffer, ULONG bytes);
-    LONG (*write)(VOID *context, VOID const *buffer, ULONG bytes);
-    RK_ERR (*ioctl)(VOID *context, RK_OPTION command, VOID *arg);
+    RK_ERR (*open)(VOID *contextPtr, VOID const *configPtr);
+    RK_ERR (*close)(VOID *contextPtr);
+    LONG (*read)(VOID *contextPtr, VOID *bufPtr, ULONG bytes);
+    LONG (*write)(VOID *contextPtr, VOID const *bufPtr, ULONG bytes);
+    RK_ERR (*ioctl)(VOID *contextPtr, RK_OPTION command, VOID *argPtr);
 } RK_DEVICE_OPS;
 
 struct RK_DEVICE
 {
-    RK_DEVICE_OPS const *ops;
-    VOID *context;
+    RK_DEVICE_OPS const *opsPtr;
+    VOID *contextPtr;
 };
 
-typedef VOID (*RK_DEVICE_CALLBACK)(RK_DEVICE const *device, ULONG events, VOID *arg);
+typedef VOID (*RK_DEVICE_CALLBACK)(RK_DEVICE const *devicePtr, ULONG events, VOID *argPtr);
 
 typedef struct
 {
-    RK_DEVICE_CALLBACK callback;
-    VOID *arg;
+    RK_DEVICE_CALLBACK callbackPtr;
+    VOID *argPtr;
 } RK_DEVICE_NOTIFY;
 
 /* Open and close are task-context operations. */
-RK_ERR kDevOpen(RK_DEVICE const *device, VOID const *config);
-RK_ERR kDevClose(RK_DEVICE const *device);
+RK_ERR kDevOpen(RK_DEVICE const *devicePtr, VOID const *configPtr);
+RK_ERR kDevClose(RK_DEVICE const *devicePtr);
 /* Nonblocking. Return bytes transferred, zero, or a negative error. */
-LONG kDevRead(RK_DEVICE const *device, VOID *buffer, ULONG bytes);
-LONG kDevWrite(RK_DEVICE const *device, VOID const *buffer, ULONG bytes);
-RK_ERR kDevIoctl(RK_DEVICE const *device, RK_OPTION command, VOID *arg);
+LONG kDevRead(RK_DEVICE const *devicePtr, VOID *bufPtr, ULONG bytes);
+LONG kDevWrite(RK_DEVICE const *devicePtr, VOID const *bufPtr, ULONG bytes);
+RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr);
 
 #ifdef __cplusplus
 }

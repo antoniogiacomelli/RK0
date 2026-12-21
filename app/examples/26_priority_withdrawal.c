@@ -46,7 +46,7 @@ RK_DECLARE_MESG_POOL(bufferPool, bufferStorage, ULONG, 1U)
 
 static RK_MUTEX mutex;
 static RK_MESG_ENDPOINT aEndpoint;
-static RK_MESG *bufferPtr;
+static RK_MESG *bufPtr;
 static RK_SEMAPHORE gates[N_WORKERS];
 static RK_SEMAPHORE hGate;
 static RK_SEMAPHORE completed;
@@ -370,7 +370,7 @@ VOID ATask(VOID *args)
         {
             case CMD_ACQUIRE:
                 CheckErr_(kMutexLock(&mutex, RK_WAIT_FOREVER), "A lock");
-                CheckErr_(kMesgAlloc(&bufferPool, &bufferPtr, RK_NO_WAIT), "A alloc");
+                CheckErr_(kMesgAlloc(&bufferPool, &bufPtr, RK_NO_WAIT), "A alloc");
                 break;
             case CMD_UNLOCK:
             case CMD_UNLOCK_READY:
@@ -380,8 +380,8 @@ VOID ATask(VOID *args)
                 break;
             case CMD_FREE:
             case CMD_FREE_READY:
-                CheckErr_(kMesgFree(bufferPtr), "A free");
-                bufferPtr = NULL;
+                CheckErr_(kMesgFree(bufPtr), "A free");
+                bufPtr = NULL;
                 if (commands[A_ID] == CMD_FREE_READY)
                     Record_(A_ID);
                 break;

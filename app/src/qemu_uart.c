@@ -462,11 +462,11 @@ void kPutc(char const c)
 {
     RK_CR_AREA
     RK_CR_ENTER
-    RK_TTY const *const tty = kSTM32F103USART2Owner();
-    if (tty != NULL)
+    RK_TTY const *const ttyPtr = kSTM32F103USART2Owner();
+    if (ttyPtr != NULL)
     {
         /* Legacy single-character output is best effort during TTY ownership. */
-        kDevWrite(&tty->device, &c, 1UL);
+        kDevWrite(&ttyPtr->device, &c, 1UL);
     }
     else
     {
@@ -655,7 +655,7 @@ void kTraceUartRxEnable(void)
 }
 #endif
 
-void kTraceUartWriteReply(char const *ptr, UINT len)
+void kTraceUartWriteReply(char const *bufPtr, UINT len)
 {
     /* A frame carries one piece of command output. Keep it contiguous on UART. */
     RK_CR_AREA
@@ -675,38 +675,38 @@ void kTraceUartWriteReply(char const *ptr, UINT len)
     kPutc((char)(len >> 8U));
     for (UINT i = 0U; i < len; ++i)
     {
-        kPutc(ptr[i]);
+        kPutc(bufPtr[i]);
     }
     RK_CR_EXIT
 }
 #endif /* RK_CONF_TRACE */
 
-int _write(int file, char const *ptr, int len)
+int _write(int file, char const *bufPtr, int len)
 {
     (void)file;
     RK_CR_AREA
     RK_CR_ENTER
 #if defined(STM32F103xB) || defined(RK_MCU_F103RB)
-    RK_TTY const *const tty = kSTM32F103USART2Owner();
-    if (tty != NULL)
+    RK_TTY const *const ttyPtr = kSTM32F103USART2Owner();
+    if (ttyPtr != NULL)
     {
-        LONG const count = kDevWrite(&tty->device, ptr, (ULONG)len);
+        LONG const count = kDevWrite(&ttyPtr->device, bufPtr, (ULONG)len);
         RK_CR_EXIT
         return ((int)count);
     }
 #endif
     for (int i = 0; i < len; i++)
     {
-        kPutc(ptr[i]);
+        kPutc(bufPtr[i]);
     }
     RK_CR_EXIT
     return (len);
 }
 
-void kPuts(const char *str)
+void kPuts(const char *strPtr)
 {
-    while (*str)
+    while (*strPtr)
     {
-        kPutc(*str++);
+        kPutc(*strPtr++);
     }
 }

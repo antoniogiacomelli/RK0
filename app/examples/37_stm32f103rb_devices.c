@@ -17,8 +17,8 @@ RK_DECLARE_TASK(deviceHandle, DeviceTask, deviceStack, STACKSIZE)
 static RK_TTY tty;
 static RK_TIMER_DEVICE timer;
 static RK_WATCHDOG watchdog;
-static BYTE rxBuffer[128] K_ALIGN(RK_WORD_SIZE);
-static BYTE txBuffer[128] K_ALIGN(RK_WORD_SIZE);
+static BYTE rxBuf[128] K_ALIGN(RK_WORD_SIZE);
+static BYTE txBuf[128] K_ALIGN(RK_WORD_SIZE);
 static RK_STM32F103_IRQ_CONFIG irqConfig = {5U};
 static RK_STM32F103_IWDG_CONFIG iwdgConfig = {40000UL};
 
@@ -37,12 +37,12 @@ static VOID Require_(RK_ERR err)
 }
 
 /* Write a complete diagnostic string through the TTY, waiting for TX space. */
-static VOID TTYPrint_(CHAR const *message)
+static VOID TTYPrint_(CHAR const *bufPtr)
 {
-    ULONG remaining = strlen(message);
+    ULONG remaining = strlen(bufPtr);
     while (remaining != 0UL)
     {
-        LONG const count = kDevWrite(&tty.device, message, remaining);
+        LONG const count = kDevWrite(&tty.device, bufPtr, remaining);
         if (count < 0L)
             Require_((RK_ERR)count);
         if (count == 0L)
@@ -51,17 +51,17 @@ static VOID TTYPrint_(CHAR const *message)
         }
         else
         {
-            message += count;
+            bufPtr += count;
             remaining -= (ULONG)count;
         }
     }
 }
 
-static VOID Notify_(RK_DEVICE const *device, ULONG events, VOID *arg)
+static VOID Notify_(RK_DEVICE const *devicePtr, ULONG events, VOID *argPtr)
 {
-    (void)arg;
+    (void)argPtr;
     RK_TASK_EVENT flags = 0UL;
-    if (device == &tty.device)
+    if (devicePtr == &tty.device)
     {
         if ((events & RK_TTY_EVENT_RX_READY) != 0UL)
             flags |= TTY_RX_EVENT;
@@ -70,19 +70,19 @@ static VOID Notify_(RK_DEVICE const *device, ULONG events, VOID *arg)
         if ((events & RK_TTY_EVENT_RX_ERROR) != 0UL)
             flags |= TTY_ERR_EVENT;
     }
-    else if (device == &timer.device)
+    else if (devicePtr == &timer.device)
         flags = TIMER_EVENT;
     if (flags != 0UL)
         kEventSet(deviceHandle, flags);
 }
 
-VOID DeviceTask(VOID *args)
+VOID DeviceTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
     RK_TTY_INIT const init = {
-        .ops = &RK_STM32F103_USART2_OPS, .context = &irqConfig,
-        .rxStorage = rxBuffer, .rxCapacity = sizeof(rxBuffer),
-        .txStorage = txBuffer, .txCapacity = sizeof(txBuffer)
+        .opsPtr = &RK_STM32F103_USART2_OPS, .contextPtr = &irqConfig,
+        .rxBufPtr = rxBuf, .rxCapacity = sizeof(rxBuf),
+        .txBufPtr = txBuf, .txCapacity = sizeof(txBuf)
     };
     RK_TTY_LINE const line = {115200UL, RK_TTY_PARITY_NONE, 1U};
     RK_TIMER_DEVICE_CONFIG const period = {250000UL, RK_TRUE};
@@ -131,13 +131,13 @@ VOID DeviceTask(VOID *args)
             {
                 RK_TTY_STATUS status;
                 Require_(kDevIoctl(&tty.device, RK_DEV_IOCTL_GET_STATUS, &status));
-                CHAR report[128];
-                snprintf(report, sizeof(report),
+                CHAR reportBuf[128];
+                snprintf(reportBuf, sizeof(reportBuf),
                          "TIM2=%lu TTY echoed=%lu dropped=%lu errors=%lu "
                          "IWDG=%s refreshes=%lu\r\n",
                          timerExpirations, echoedBytes, status.rxDropped,
                          status.rxErrors, armed ? "armed" : "idle", watchdogRefreshes);
-                TTYPrint_(report);
+                TTYPrint_(reportBuf);
                 reportExpirations %= 4UL;
             }
         }

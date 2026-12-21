@@ -21,92 +21,92 @@
 #include <kringbuf.h>
 #include <kstring.h>
 
-RK_ERR kFIFOInit(RK_FIFO *const kobj, VOID *const bufferPtr,
+RK_ERR kFIFOInit(RK_FIFO *const fifoPtr, VOID *const bufPtr,
                  ULONG const capacity)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if ((kobj == NULL) || (bufferPtr == NULL) || (capacity == 0UL) ||
-        !RK_IS_WORD_ALIGNED((UINTPTR)bufferPtr))
+    if ((fifoPtr == NULL) || (bufPtr == NULL) || (capacity == 0UL) ||
+        !RK_IS_WORD_ALIGNED((UINTPTR)bufPtr))
     {
         return (RK_ERR_INVALID_PARAM);
     }
 #endif
 
-    kobj->bufPtr = (BYTE *)bufferPtr;
-    kobj->capacity = capacity;
-    kobj->used = 0UL;
-    kobj->writePos = 0UL;
-    kobj->readPos = 0UL;
+    fifoPtr->bufPtr = (BYTE *)bufPtr;
+    fifoPtr->capacity = capacity;
+    fifoPtr->used = 0UL;
+    fifoPtr->writePos = 0UL;
+    fifoPtr->readPos = 0UL;
     return (RK_ERR_SUCCESS);
 }
 
-RK_BOOL kFIFOIsEmpty(RK_FIFO const *const kobj)
+RK_BOOL kFIFOIsEmpty(RK_FIFO const *const fifoPtr)
 {
-    return ((RK_BOOL)(kobj->used == 0UL));
+    return ((RK_BOOL)(fifoPtr->used == 0UL));
 }
 
-RK_BOOL kFIFOIsFull(RK_FIFO const *const kobj)
+RK_BOOL kFIFOIsFull(RK_FIFO const *const fifoPtr)
 {
-    return ((RK_BOOL)(kobj->used == kobj->capacity));
+    return ((RK_BOOL)(fifoPtr->used == fifoPtr->capacity));
 }
 
-ULONG kFIFOWrite(RK_FIFO *const kobj, VOID const *const srcPtr,
+ULONG kFIFOWrite(RK_FIFO *const fifoPtr, VOID const *const srcBufPtr,
                  ULONG const bytes)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if ((kobj == NULL) || (srcPtr == NULL))
+    if ((fifoPtr == NULL) || (srcBufPtr == NULL))
     {
         return (0UL);
     }
 #endif
 
-    ULONG const space = kobj->capacity - kobj->used;
+    ULONG const space = fifoPtr->capacity - fifoPtr->used;
     ULONG const count = (bytes < space) ? bytes : space;
     if (count == 0UL)
     {
         return (0UL);
     }
 
-    BYTE const *const src = (BYTE const *)srcPtr;
-    ULONG const tail = kobj->capacity - kobj->writePos;
+    BYTE const *const srcPtr = (BYTE const *)srcBufPtr;
+    ULONG const tail = fifoPtr->capacity - fifoPtr->writePos;
     ULONG const first = (count < tail) ? count : tail;
-    RK_MEMCPY(kobj->bufPtr + kobj->writePos, src, first);
+    RK_MEMCPY(fifoPtr->bufPtr + fifoPtr->writePos, srcPtr, first);
     if (count > first)
     {
-        RK_MEMCPY(kobj->bufPtr, src + first, count - first);
+        RK_MEMCPY(fifoPtr->bufPtr, srcPtr + first, count - first);
     }
 
-    kobj->writePos = (count >= tail) ? count - tail : kobj->writePos + count;
-    kobj->used += count;
+    fifoPtr->writePos = (count >= tail) ? count - tail : fifoPtr->writePos + count;
+    fifoPtr->used += count;
     return (count);
 }
 
-ULONG kFIFORead(RK_FIFO *const kobj, VOID *const dstPtr,
+ULONG kFIFORead(RK_FIFO *const fifoPtr, VOID *const dstBufPtr,
                 ULONG const bytes)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if ((kobj == NULL) || (dstPtr == NULL))
+    if ((fifoPtr == NULL) || (dstBufPtr == NULL))
     {
         return (0UL);
     }
 #endif
 
-    ULONG const count = (bytes < kobj->used) ? bytes : kobj->used;
+    ULONG const count = (bytes < fifoPtr->used) ? bytes : fifoPtr->used;
     if (count == 0UL)
     {
         return (0UL);
     }
 
-    BYTE *const dst = (BYTE *)dstPtr;
-    ULONG const tail = kobj->capacity - kobj->readPos;
+    BYTE *const dstPtr = (BYTE *)dstBufPtr;
+    ULONG const tail = fifoPtr->capacity - fifoPtr->readPos;
     ULONG const first = (count < tail) ? count : tail;
-    RK_MEMCPY(dst, kobj->bufPtr + kobj->readPos, first);
+    RK_MEMCPY(dstPtr, fifoPtr->bufPtr + fifoPtr->readPos, first);
     if (count > first)
     {
-        RK_MEMCPY(dst + first, kobj->bufPtr, count - first);
+        RK_MEMCPY(dstPtr + first, fifoPtr->bufPtr, count - first);
     }
 
-    kobj->readPos = (count >= tail) ? count - tail : kobj->readPos + count;
-    kobj->used -= count;
+    fifoPtr->readPos = (count >= tail) ? count - tail : fifoPtr->readPos + count;
+    fifoPtr->used -= count;
     return (count);
 }

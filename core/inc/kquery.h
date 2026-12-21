@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-RK_ERR kQuery(VOID const *const, RK_QUERY_INFO *const);
+RK_ERR kQuery(VOID const *const kobjPtr, RK_QUERY_INFO *const infoPtr);
 
 #ifdef __cplusplus
 }

@@ -461,7 +461,7 @@ RK_ERR kSemaphorePost(RK_SEMAPHORE *const kobj);
  * @brief Snapshot the semaphore's value, maximum, waiter order and waiter count.
  * The snapshot tag is RK_SEMAPHORE_KOBJ_ID and the data member is semaphore.
  */
-RK_ERR kSemaphoreQuery(RK_SEMAPHORE const *const kobj, RK_QUERY_INFO *const infoPtr);
+RK_ERR kSemaphoreQuery(RK_SEMAPHORE const *const kobjPtr, RK_QUERY_INFO *const infoPtr);
 
 #endif
 /******************************************************************************/
@@ -534,7 +534,7 @@ RK_ERR kMutexUnlock(RK_MUTEX *const kobj);
  * @brief Snapshot lock state, owner, protocol, ceiling and waiter count.
  * The snapshot tag is RK_MUTEX_KOBJ_ID and the data member is mutex.
  */
-RK_ERR kMutexQuery(RK_MUTEX const *const kobj, RK_QUERY_INFO *const infoPtr);
+RK_ERR kMutexQuery(RK_MUTEX const *const kobjPtr, RK_QUERY_INFO *const infoPtr);
 
 #endif
 
@@ -756,7 +756,7 @@ RK_ERR kSleepQueueUnready(RK_SLEEP_QUEUE *const kobj,
  * @brief Snapshot waiter count, wait order and lost signal count.
  * The snapshot tag is RK_SLEEPQ_KOBJ_ID and the data member is sleepQueue.
  */
-RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const kobj, RK_QUERY_INFO *const infoPtr);
+RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const kobjPtr, RK_QUERY_INFO *const infoPtr);
 
 #endif
 
@@ -776,44 +776,44 @@ RK_ERR kSleepQueueQuery(RK_SLEEP_QUEUE const *const kobj, RK_QUERY_INFO *const i
 
 /**
  * @brief Initialise an empty FIFO using capacity bytes of buffer storage.
- * The backing storage must be word-aligned (e.g. BYTE buffer[N] K_ALIGN(RK_WORD_SIZE)).
+ * The backing storage must be word-aligned (e.g. BYTE buf[N] K_ALIGN(RK_WORD_SIZE)).
  * The FIFO and storage must remain valid throughout use.
  * @return RK_ERR_SUCCESS. With RK_CONF_ERR_CHECK enabled, returns
  * RK_ERR_INVALID_PARAM for NULL pointers, zero capacity, or unaligned storage.
  */
-RK_ERR kFIFOInit(RK_FIFO *const kobj, VOID *const bufferPtr,
+RK_ERR kFIFOInit(RK_FIFO *const fifoPtr, VOID *const bufPtr,
                 ULONG const capacity);
 
 /**
  * @brief Check whether an initialised FIFO contains no bytes.
  */
-RK_BOOL kFIFOIsEmpty(RK_FIFO const *const kobj);
+RK_BOOL kFIFOIsEmpty(RK_FIFO const *const fifoPtr);
 
 /**
  * @brief Check whether an initialised FIFO has no free space.
  */
-RK_BOOL kFIFOIsFull(RK_FIFO const *const kobj);
+RK_BOOL kFIFOIsFull(RK_FIFO const *const fifoPtr);
 
 /**
- * @brief Append up to the requested byte count from srcPtr to an initialised FIFO.
+ * @brief Append up to the requested byte count from srcBufPtr to an initialised FIFO.
  * Source storage must be large enough for the request and must not overlap
  * the FIFO's backing storage.
  * @return Bytes written, possibly fewer than requested. Returns zero when
  * the FIFO is full or bytes is zero. With RK_CONF_ERR_CHECK enabled,
  * a NULL pointer also returns zero.
  */
-ULONG kFIFOWrite(RK_FIFO *const kobj, VOID const *const srcPtr,
+ULONG kFIFOWrite(RK_FIFO *const fifoPtr, VOID const *const srcBufPtr,
                  ULONG const bytes);
 
 /**
- * @brief Remove up to the requested byte count and copy them to dstPtr in FIFO order.
+ * @brief Remove up to the requested byte count and copy them to dstBufPtr in FIFO order.
  * Destination storage must be large enough for the request and must not
  * overlap the FIFO's backing storage.
  * @return Bytes read, possibly fewer than requested. Returns zero when the
  * FIFO is empty or bytes is zero. With RK_CONF_ERR_CHECK enabled,
  * a NULL pointer also returns zero.
  */
-ULONG kFIFORead(RK_FIFO *const kobj, VOID *const dstPtr,
+ULONG kFIFORead(RK_FIFO *const fifoPtr, VOID *const dstBufPtr,
                 ULONG const bytes);
 
 /******************************************************************************/
@@ -830,7 +830,7 @@ ULONG kFIFORead(RK_FIFO *const kobj, VOID *const dstPtr,
  * hold mesgWords words and must not overlap the mailbox storage.
  * Argument, object and ownership validation requires RK_CONF_ERR_CHECK.
  */
-RK_ERR kMailboxInit(RK_MAILBOX *const kobj, VOID *const bufferPtr,
+RK_ERR kMailboxInit(RK_MAILBOX *const mboxPtr, VOID *const bufPtr,
                     ULONG const mesgWords, RK_TASK_HANDLE const owner);
 
 /**
@@ -839,7 +839,7 @@ RK_ERR kMailboxInit(RK_MAILBOX *const kobj, VOID *const bufferPtr,
  * are queued. Call from task context with interrupts enabled. The application
  * owns the mailbox and its storage.
  */
-RK_ERR kMailboxDeinit(RK_MAILBOX *const kobj);
+RK_ERR kMailboxDeinit(RK_MAILBOX *const mboxPtr);
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
 /**
@@ -848,7 +848,7 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *const kobj);
  * The handle is set on success and cleared on failure.
  */
 RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *const handlePtr,
-                      VOID *const bufferPtr, ULONG const mesgWords,
+                      VOID *const bufPtr, ULONG const mesgWords,
                       RK_TASK_HANDLE const owner);
 
 /**
@@ -867,7 +867,7 @@ RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *const handlePtr);
  * RK_ERR_BUFFER_FULL if full; a finite wait can return RK_ERR_TIMEOUT.
  * An owner cannot block sending to its own full mailbox.
  */
-RK_ERR kMailboxSend(RK_MAILBOX *const kobj, VOID const *const mesgPtr,
+RK_ERR kMailboxSend(RK_MAILBOX *const mboxPtr, VOID const *const mesgPtr,
                     RK_TICK const timeout);
 
 /**
@@ -879,7 +879,7 @@ RK_ERR kMailboxSend(RK_MAILBOX *const kobj, VOID const *const mesgPtr,
  * to other receivers.
  * Nonblocking send and ownerless receive are permitted from ISR context.
  */
-RK_ERR kMailboxRecv(RK_MAILBOX *const kobj, VOID *const mesgPtr,
+RK_ERR kMailboxRecv(RK_MAILBOX *const mboxPtr, VOID *const mesgPtr,
                     RK_TICK const timeout);
 
 /**
@@ -887,14 +887,14 @@ RK_ERR kMailboxRecv(RK_MAILBOX *const kobj, VOID *const mesgPtr,
  * delivering it to a waiting receiver. Overwrite does not free space for a
  * blocked sender. This operation is permitted from task or ISR context.
  */
-RK_ERR kMailboxOverwrite(RK_MAILBOX *const kobj, VOID const *const mesgPtr);
+RK_ERR kMailboxOverwrite(RK_MAILBOX *const mboxPtr, VOID const *const mesgPtr);
 
 /**
  * @brief Copy the pending message without consuming it. Available to any
  * task or ISR, including for an owned mailbox. Returns RK_ERR_BUFFER_EMPTY
  * when empty and leaves space and waiters unchanged.
  */
-RK_ERR kMailboxPeek(RK_MAILBOX const *const kobj, VOID *const mesgPtr);
+RK_ERR kMailboxPeek(RK_MAILBOX const *const mboxPtr, VOID *const mesgPtr);
 
 /**
  * @brief Snapshot the mailbox owner, slot state, message size, waiter counts,
@@ -902,7 +902,7 @@ RK_ERR kMailboxPeek(RK_MAILBOX const *const kobj, VOID *const mesgPtr);
  * and the data member is mailbox. The application updates nItems under the
  * same critical section that protects its external message list.
  */
-RK_ERR kMailboxQuery(RK_MAILBOX const *const kobj, RK_QUERY_INFO *const infoPtr);
+RK_ERR kMailboxQuery(RK_MAILBOX const *const mboxPtr, RK_QUERY_INFO *const infoPtr);
 
 /**
  * @brief Install a callback for each committed send or overwrite, including
@@ -911,7 +911,7 @@ RK_ERR kMailboxQuery(RK_MAILBOX const *const kobj, RK_QUERY_INFO *const infoPtr)
  * may be another task or an ISR. Keep callbacks short and non-blocking (e.g.
  * kEventSet()). Pass NULL to remove the callback.
  */
-RK_ERR kMboxInstallSendCbk(RK_MAILBOX *const kobj, RK_MAILBOX_CALLBACK const cbk);
+RK_ERR kMboxInstallSendCbk(RK_MAILBOX *const mboxPtr, RK_MAILBOX_CALLBACK const cbk);
 
 /**
  * @brief Install a callback for each committed consuming receive, including
@@ -920,7 +920,7 @@ RK_ERR kMboxInstallSendCbk(RK_MAILBOX *const kobj, RK_MAILBOX_CALLBACK const cbk
  * waiting sender may already have refilled the slot. Keep callbacks short
  * and non-blocking. Pass NULL to remove the callback.
  */
-RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *const kobj, RK_MAILBOX_CALLBACK const cbk);
+RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *const mboxPtr, RK_MAILBOX_CALLBACK const cbk);
 
 #ifndef RK_DECLARE_MAILBOX
 #define RK_DECLARE_MAILBOX(NAME, BUFFER, NWORDS)                              \
@@ -943,18 +943,18 @@ RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *const kobj, RK_MAILBOX_CALLBACK const cbk
 /**
  * @brief Initialise a zero-initialised BroadcastMesg without a priority ceiling.
  * @param kobj       Broadcast object, which must outlive all pending calls.
- * @param bufferPtr  Word-aligned frame storage, retained for the object's life.
+ * @param bufPtr  Word-aligned frame storage, retained for the object's life.
  * @param mesgWords  Frame size in words: 1, 2, 4 or 8.
  * @return RK_ERR_SUCCESS, RK_ERR_OBJ_NULL, RK_ERR_INVALID_MSG_SIZE, or
  *         RK_ERR_OBJ_DOUBLE_INIT.
  */
 RK_ERR kBroadcastMesgInit(RK_BROADCAST_MESG *const kobj,
-                          VOID *const bufferPtr, ULONG const mesgWords);
+                          VOID *const bufPtr, ULONG const mesgWords);
 
 /**
  * @brief Initialise a BroadcastMesg with an optional receiver priority ceiling.
  * @param kobj         Zero-initialised broadcast object.
- * @param bufferPtr    Word-aligned storage for mesgWords words.
+ * @param bufPtr    Word-aligned storage for mesgWords words.
  * @param mesgWords    Frame size in words: 1, 2, 4 or 8.
  * @param ceilingPrio  Highest cohort priority (smaller numbers are higher), or
  *                     RK_BROADCAST_MESG_PRIO_CEILING_NONE to disable the ceiling.
@@ -962,7 +962,7 @@ RK_ERR kBroadcastMesgInit(RK_BROADCAST_MESG *const kobj,
  *         RK_ERR_INVALID_PRIO, or RK_ERR_OBJ_DOUBLE_INIT.
  */
 RK_ERR kBroadcastMesgInitCeiling(RK_BROADCAST_MESG *const kobj,
-                                 VOID *const bufferPtr, ULONG const mesgWords,
+                                 VOID *const bufPtr, ULONG const mesgWords,
                                  RK_PRIO const ceilingPrio);
 
 /**
@@ -1058,7 +1058,7 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
  * waiting senders, outstanding recipients and ceiling membership.
  * The snapshot tag is RK_BROADCAST_MESG_KOBJ_ID and the data member is broadcastMesg.
  */
-RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const kobj,
+RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const kobjPtr,
                            RK_QUERY_INFO *const infoPtr);
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON)
@@ -1067,7 +1067,7 @@ RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const kobj,
  *        Requires kObjPartitionsInit(). The caller owns the frame storage.
  *        Controlled by RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX. Not an ISR operation.
  * @param handlePtr    Receives the handle on success; cleared on failure.
- * @param bufferPtr    Word-aligned storage that must outlive the object.
+ * @param bufPtr    Word-aligned storage that must outlive the object.
  * @param mesgWords    Frame size in words: 1, 2, 4 or 8.
  * @param ceilingPrio  Cohort ceiling, or RK_BROADCAST_MESG_PRIO_CEILING_NONE.
  * @return RK_ERR_SUCCESS, RK_ERR_MEM_EMPTY, RK_ERR_OBJ_NULL, RK_ERR_OBJ_NOT_INIT,
@@ -1075,7 +1075,7 @@ RK_ERR kBroadcastMesgQuery(RK_BROADCAST_MESG const *const kobj,
  *         RK_ERR_INVALID_ISR_PRIMITIVE.
  */
 RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,
-                            VOID *const bufferPtr, ULONG const mesgWords,
+                            VOID *const bufPtr, ULONG const mesgWords,
                             RK_PRIO const ceilingPrio);
 
 /**
@@ -2015,7 +2015,7 @@ RK_ERR kMemPartitionFree(RK_MEM_PARTITION *const kobj, VOID *blockPtr);
  * @brief Snapshot the partition geometry, free blocks, waiters and message ceiling.
  * The snapshot tag is RK_MEMALLOC_KOBJ_ID and the data member is memPartition.
  */
-RK_ERR kMemPartitionQuery(RK_MEM_PARTITION const *const kobj,
+RK_ERR kMemPartitionQuery(RK_MEM_PARTITION const *const kobjPtr,
                           RK_QUERY_INFO *const infoPtr);
 
 /**
@@ -2029,7 +2029,7 @@ RK_ERR kMemPartitionQuery(RK_MEM_PARTITION const *const kobj,
  * With RK_CONF_ERR_CHECK enabled, invalid pointers and uninitialised objects
  * return RK_ERR_OBJ_NULL and RK_ERR_OBJ_NOT_INIT, respectively.
  */
-RK_ERR kQuery(VOID const *const kobj, RK_QUERY_INFO *const infoPtr);
+RK_ERR kQuery(VOID const *const kobjPtr, RK_QUERY_INFO *const infoPtr);
 
 /******************************************************************************/
 /* MISC/HELPERS                                                               */

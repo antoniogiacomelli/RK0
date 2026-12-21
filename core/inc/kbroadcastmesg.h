@@ -13,7 +13,7 @@ extern "C" {
 
 #if (RK_CONF_BROADCAST_MESG == ON)
 /** BroadcastMesg owns one copied frame, not a queue of messages.
- * bufferPtr supplies 1, 2, 4 or 8 ULONG words and must outlive the object.
+ * bufPtr supplies 1, 2, 4 or 8 ULONG words and must outlive the object.
  * Send targets receivers already blocked in Recv. A later receiver waits for
  * the next send. The frame stays occupied until all selected tasks consume it.
  */

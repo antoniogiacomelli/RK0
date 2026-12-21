@@ -256,7 +256,7 @@ struct RK_OBJ_MAILBOX
     struct RK_STRUCT_LIST_NODE ownerNode;
     struct RK_STRUCT_LIST waitingSenders;
     struct RK_STRUCT_LIST waitingReceivers;
-    VOID *bufferPtr;
+    VOID *bufPtr;
     ULONG mesgWords;
     RK_BOOL full;
     ULONG nItems; /* Application-managed external list count. */
@@ -273,7 +273,7 @@ struct RK_OBJ_BROADCAST_MESG
     UINT init;
     struct RK_STRUCT_LIST waitingReceivers;
     struct RK_STRUCT_LIST waitingSenders;
-    VOID *bufferPtr;
+    VOID *bufPtr;
     ULONG mesgWords;
     ULONG activeReceivers;
     UINT joinedTasks;
@@ -468,7 +468,7 @@ struct RK_STRUCT_QUERY_INFO
         struct
         {
             RK_TASK_HANDLE owner;
-            VOID *bufferPtr;
+            VOID *bufPtr;
             ULONG mesgWords;
             RK_BOOL full;
             ULONG nItems;
@@ -481,7 +481,7 @@ struct RK_STRUCT_QUERY_INFO
 #if (RK_CONF_BROADCAST_MESG == ON)
         struct
         {
-            VOID *bufferPtr;
+            VOID *bufPtr;
             ULONG mesgWords;
             ULONG waitingReceivers;
             ULONG waitingSenders;

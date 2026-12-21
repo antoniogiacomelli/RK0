@@ -75,10 +75,10 @@ static RK_ERR kBroadcastMesgCheck_(RK_BROADCAST_MESG const *const kobj)
 */
 
 RK_ERR kBroadcastMesgInitCeiling(RK_BROADCAST_MESG *const kobj,
-                                 VOID *const bufferPtr, ULONG const mesgWords,
+                                 VOID *const bufPtr, ULONG const mesgWords,
                                  RK_PRIO const ceilingPrio)
 {
-    if ((kobj == NULL) || (bufferPtr == NULL))
+    if ((kobj == NULL) || (bufPtr == NULL))
         return (kBroadcastMesgResult_(RK_ERR_OBJ_NULL));
     if ((mesgWords != 1UL) && (mesgWords != 2UL) &&
         (mesgWords != 4UL) && (mesgWords != 8UL))
@@ -95,7 +95,7 @@ RK_ERR kBroadcastMesgInitCeiling(RK_BROADCAST_MESG *const kobj,
     }
     kListInit(&kobj->waitingReceivers);
     kListInit(&kobj->waitingSenders);
-    kobj->bufferPtr = bufferPtr;
+    kobj->bufPtr = bufPtr;
     kobj->mesgWords = mesgWords;
     kobj->activeReceivers = 0UL;
     kobj->joinedTasks = 0U;
@@ -112,10 +112,10 @@ RK_ERR kBroadcastMesgInitCeiling(RK_BROADCAST_MESG *const kobj,
 }
 
 /* using with no ceiling */
-RK_ERR kBroadcastMesgInit(RK_BROADCAST_MESG *const kobj, VOID *const bufferPtr,
+RK_ERR kBroadcastMesgInit(RK_BROADCAST_MESG *const kobj, VOID *const bufPtr,
                           ULONG const mesgWords)
 {
-    return (kBroadcastMesgInitCeiling(kobj, bufferPtr, mesgWords,
+    return (kBroadcastMesgInitCeiling(kobj, bufPtr, mesgWords,
                                       RK_BROADCAST_MESG_PRIO_CEILING_NONE));
 }
 
@@ -378,7 +378,7 @@ static RK_ERR kBroadcastMesgCommit_(RK_BROADCAST_MESG *const kobj,
         if (err != RK_ERR_SUCCESS)
             return (err);
     }
-    RK_MEMCPY(kobj->bufferPtr, sendPtr, kobj->mesgWords * RK_WORD_SIZE);
+    RK_MEMCPY(kobj->bufPtr, sendPtr, kobj->mesgWords * RK_WORD_SIZE);
     kobj->activeReceivers = (ULONG)count;
     UINT const prepared = kBroadcastMesgPrepare_(kobj, count);
     K_ASSERT(prepared == count);
@@ -593,7 +593,7 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
     if (err == RK_ERR_SUCCESS)
     {
         K_ASSERT(kobj->activeReceivers > 0UL);
-        RK_MEMCPY(recvPtr, kobj->bufferPtr, kobj->mesgWords * RK_WORD_SIZE);
+        RK_MEMCPY(recvPtr, kobj->bufPtr, kobj->mesgWords * RK_WORD_SIZE);
         kobj->activeReceivers--;
         kBroadcastMesgWakeSender_(kobj);
     }

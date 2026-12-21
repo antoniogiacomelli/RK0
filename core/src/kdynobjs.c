@@ -608,7 +608,7 @@ RK_BOOL kDynObjOwnsMailbox(RK_MAILBOX const *const kobj)
 #endif
 
 RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *const handlePtr,
-                      VOID *const bufferPtr, ULONG const mesgWords,
+                      VOID *const bufPtr, ULONG const mesgWords,
                       RK_TASK_HANDLE const owner)
 {
 #if (RK_CONF_ERR_CHECK == ON)
@@ -629,7 +629,7 @@ RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *const handlePtr,
     if (obj == NULL)
         return (RK_ERR_MEM_EMPTY);
     RK_MEMSET(obj, 0, sizeof(*obj));
-    RK_ERR const err = kMailboxInit(obj, bufferPtr, mesgWords, owner);
+    RK_ERR const err = kMailboxInit(obj, bufPtr, mesgWords, owner);
     if (err != RK_ERR_SUCCESS)
     {
         kDynObjReleaseBlock_(&dynMailboxPart, obj, sizeof(*obj));
@@ -638,7 +638,7 @@ RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *const handlePtr,
     *handlePtr = obj;
     return (RK_ERR_SUCCESS);
 #else
-    K_UNUSE(bufferPtr);
+    K_UNUSE(bufPtr);
     K_UNUSE(mesgWords);
     K_UNUSE(owner);
     return (RK_ERR_MEM_EMPTY);
@@ -700,7 +700,7 @@ RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *const handlePtr)
 
 #if (RK_CONF_BROADCAST_MESG == ON)
 RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,
-                            VOID *const bufferPtr, ULONG const mesgWords,
+                            VOID *const bufPtr, ULONG const mesgWords,
                             RK_PRIO const ceilingPrio)
 {
     if (handlePtr == NULL)
@@ -719,7 +719,7 @@ RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,
     if (obj == NULL)
         return (RK_ERR_MEM_EMPTY);
     RK_MEMSET(obj, 0, sizeof(*obj));
-    err = kBroadcastMesgInitCeiling(obj, bufferPtr, mesgWords, ceilingPrio);
+    err = kBroadcastMesgInitCeiling(obj, bufPtr, mesgWords, ceilingPrio);
     if (err != RK_ERR_SUCCESS)
     {
         kDynObjReleaseBlock_(&dynBroadcastPart, obj, sizeof(*obj));
@@ -728,7 +728,7 @@ RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *const handlePtr,
     *handlePtr = obj;
     return (RK_ERR_SUCCESS);
 #else
-    (void)bufferPtr;
+    (void)bufPtr;
     (void)mesgWords;
     (void)ceilingPrio;
     return (RK_ERR_MEM_EMPTY);

@@ -17,12 +17,12 @@ RK_DECLARE_DYNAMIC_TASK(aHandle, ATask)
 RK_DECLARE_TASK(bHandle, BTask, bStack, STACKSIZE)
 RK_DECLARE_DYNAMIC_STACK_POOL(stackPool, dynamicStacks, 2U, STACKSIZE)
 
-RK_DECLARE_MAILBOX(publicMailbox, publicStorage, 2U)
-RK_DECLARE_MAILBOX(ownedMailbox, ownedStorage, 1U)
-RK_DECLARE_MAILBOX(downstreamMailbox, downstreamStorage, 1U)
+RK_DECLARE_MAILBOX(publicMailbox, publicBuf, 2U)
+RK_DECLARE_MAILBOX(ownedMailbox, ownedBuf, 1U)
+RK_DECLARE_MAILBOX(downstreamMailbox, downstreamBuf, 1U)
 static RK_CHANNEL channel;
-static ULONG const publicFirst[2] = {0x12345678UL, 0x9ABCDEF0UL};
-static ULONG const publicSecond[2] = {0xABCDEF01UL, 0x13572468UL};
+static ULONG const publicFirstBuf[2] = {0x12345678UL, 0x9ABCDEF0UL};
+static ULONG const publicSecondBuf[2] = {0xABCDEF01UL, 0x13572468UL};
 static ULONG const initialMesg = 0x1111UL;
 static ULONG const replacementMesg = 0x2222UL;
 static ULONG const highMesg = 0x3333UL;
@@ -49,64 +49,64 @@ volatile unsigned RK_gQemuTestForceIsr;
 
 #if (RK_CONF_DYNAMIC_OBJECTS == ON) && (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U)
 static RK_MAILBOX_HANDLE dynamicMailbox;
-static ULONG dynamicStorage;
+static ULONG dynamicBuf;
 static volatile UINT dynamicReceiveGo;
 #endif
 
-static VOID Check_(RK_BOOL const ok, CHAR const *const where)
+static VOID Check_(RK_BOOL const ok, CHAR const *const wherePtr)
 {
     if (ok == RK_FALSE)
     {
-        printf("MB FAIL %s\r\n", where);
+        printf("MB FAIL %s\r\n", wherePtr);
         while (1) { }
     }
 }
 
 static VOID Expect_(RK_ERR const actual, RK_ERR const expected,
-                     CHAR const *const where)
+                     CHAR const *const wherePtr)
 {
     if (actual != expected)
     {
-        printf("MB FAIL %s expected=%d actual=%d\r\n", where, expected, actual);
+        printf("MB FAIL %s expected=%d actual=%d\r\n", wherePtr, expected, actual);
         while (1) { }
     }
 }
 
-static VOID WaitFlag_(volatile UINT const *const flag)
+static VOID WaitFlag_(volatile UINT const *const flagPtr)
 {
     RK_TICK const deadline = K_TICK_ADD(kTickGet(), SETUP_TICKS);
-    while (*flag == 0U)
+    while (*flagPtr == 0U)
     {
         Check_((RK_BOOL)(!K_TICK_EXPIRED(deadline)), "wait for phase");
         kSleep(1UL);
     }
 }
 
-static VOID WaitQueued_(RK_TASK_HANDLE const task, RK_TCBQ const *const queue)
+static VOID WaitQueued_(RK_TASK_HANDLE const taskHandle, RK_TCBQ const *const queuePtr)
 {
     RK_TICK const deadline = K_TICK_ADD(kTickGet(), SETUP_TICKS);
-    while (task->waitingQueuePtr != queue)
+    while (taskHandle->waitingQueuePtr != queuePtr)
     {
         Check_((RK_BOOL)(!K_TICK_EXPIRED(deadline)), "wait for queued task");
         kSleep(1UL);
     }
 }
 
-static VOID ExpectChain_(RK_PRIO const prio, CHAR const *const where)
+static VOID ExpectChain_(RK_PRIO const prio, CHAR const *const wherePtr)
 {
     if ((channel.state != RK_CHANNEL_ACTIVE) ||
         (RK_TASK_PRIO(aHandle) != prio) || (RK_TASK_PRIO(bHandle) != prio))
     {
-        printf("MB FAIL %s A=%u B=%u expected=%u state=%u\r\n", where,
+        printf("MB FAIL %s A=%u B=%u expected=%u state=%u\r\n", wherePtr,
                (UINT)RK_TASK_PRIO(aHandle), (UINT)RK_TASK_PRIO(bHandle),
                (UINT)prio, (UINT)channel.state);
         while (1) { }
     }
 }
 
-static VOID ExpectPublic_(ULONG const *const actual, ULONG const *const expected)
+static VOID ExpectPublic_(ULONG const *const actualBufPtr, ULONG const *const expectedBufPtr)
 {
-    Check_((RK_BOOL)((actual[0] == expected[0]) && (actual[1] == expected[1])),
+    Check_((RK_BOOL)((actualBufPtr[0] == expectedBufPtr[0]) && (actualBufPtr[1] == expectedBufPtr[1])),
            "public message payload");
 }
 
@@ -120,22 +120,22 @@ static VOID Stop_(VOID)
 static VOID CheckDynamic_(VOID)
 {
     RK_MAILBOX_HANDLE obj = NULL;
-    ULONG storage = 0UL;
+    ULONG buf = 0UL;
 #if (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U)
     RK_MAILBOX_HANDLE objects[RK_CONF_DYNAMIC_MAILBOXES_MAX];
-    ULONG buffers[RK_CONF_DYNAMIC_MAILBOXES_MAX];
+    ULONG bufs[RK_CONF_DYNAMIC_MAILBOXES_MAX];
 #if (RK_CONF_ERR_CHECK == ON)
     for (UINT i = 0U; i < RK_CONF_DYNAMIC_MAILBOXES_MAX + 1U; i++)
     {
-        Expect_(kMailboxCreate(&obj, &storage, 3UL, NULL), RK_ERR_INVALID_MSG_SIZE,
+        Expect_(kMailboxCreate(&obj, &buf, 3UL, NULL), RK_ERR_INVALID_MSG_SIZE,
                 "invalid create recycles block");
         Check_((RK_BOOL)(obj == NULL), "failed create clears handle");
     }
 #endif
     for (UINT i = 0U; i < RK_CONF_DYNAMIC_MAILBOXES_MAX; i++)
-        Expect_(kMailboxCreate(&objects[i], &buffers[i], 1UL, hHandle),
+        Expect_(kMailboxCreate(&objects[i], &bufs[i], 1UL, hHandle),
                 RK_ERR_SUCCESS, "allocate mailbox");
-    Expect_(kMailboxCreate(&obj, &storage, 1UL, NULL), RK_ERR_MEM_EMPTY, "pool exhausted");
+    Expect_(kMailboxCreate(&obj, &buf, 1UL, NULL), RK_ERR_MEM_EMPTY, "pool exhausted");
     Check_((RK_BOOL)(hHandle->ownedMailboxList.size == RK_CONF_DYNAMIC_MAILBOXES_MAX),
            "dynamic receiver bindings");
 #if (RK_CONF_ERR_CHECK == ON)
@@ -147,24 +147,24 @@ static VOID CheckDynamic_(VOID)
     Expect_(kMailboxSend(objects[0], &initialMesg, RK_NO_WAIT), RK_ERR_SUCCESS,
             "fill dynamic object");
     Expect_(kMailboxDestroy(&objects[0]), RK_ERR_TASK_INVALID_ST, "occupied dynamic object");
-    Expect_(kMailboxRecv(objects[0], &storage, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxRecv(objects[0], &buf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "drain dynamic object");
-    Check_((RK_BOOL)(storage == initialMesg), "dynamic message");
+    Check_((RK_BOOL)(buf == initialMesg), "dynamic message");
     for (UINT i = 0U; i < RK_CONF_DYNAMIC_MAILBOXES_MAX; i++)
     {
         Expect_(kMailboxDestroy(&objects[i]), RK_ERR_SUCCESS, "destroy allocated mailbox");
         Check_((RK_BOOL)(objects[i] == NULL), "destroy clears handle");
     }
     Check_((RK_BOOL)(hHandle->ownedMailboxList.size == 0UL), "dynamic owner released");
-    Expect_(kMailboxCreate(&dynamicMailbox, &dynamicStorage, 1UL, NULL),
+    Expect_(kMailboxCreate(&dynamicMailbox, &dynamicBuf, 1UL, NULL),
             RK_ERR_SUCCESS, "reuse mailbox pool");
     dynamicReceiveGo = 1U;
-    Expect_(kMailboxRecv(dynamicMailbox, &storage, RK_WAIT_FOREVER), RK_ERR_SUCCESS,
+    Expect_(kMailboxRecv(dynamicMailbox, &buf, RK_WAIT_FOREVER), RK_ERR_SUCCESS,
             "receive completes after dynamic destroy");
-    Check_((RK_BOOL)((storage == initialMesg) && (dynamicMailbox == NULL)),
+    Check_((RK_BOOL)((buf == initialMesg) && (dynamicMailbox == NULL)),
            "direct delivery survives block release");
 #else
-    Expect_(kMailboxCreate(&obj, &storage, 1UL, NULL), RK_ERR_MEM_EMPTY,
+    Expect_(kMailboxCreate(&obj, &buf, 1UL, NULL), RK_ERR_MEM_EMPTY,
             "zero-capacity pool");
     Check_((RK_BOOL)(obj == NULL), "zero-capacity handle");
 #endif
@@ -198,16 +198,16 @@ VOID kApplicationInit(VOID)
     Expect_(kChannelInit(&channel, &bHandle, SYNCH_INVOCATION), RK_ERR_SUCCESS,
             "bind B channel");
 #if (RK_CONF_ERR_CHECK == ON)
-    Expect_(kMailboxInit(&publicMailbox, publicStorage, 3UL, NULL),
+    Expect_(kMailboxInit(&publicMailbox, publicBuf, 3UL, NULL),
             RK_ERR_INVALID_MSG_SIZE, "invalid message size");
-    Expect_(kMailboxInit(&publicMailbox, (BYTE *)publicStorage + 1U, 1UL, NULL),
+    Expect_(kMailboxInit(&publicMailbox, (BYTE *)publicBuf + 1U, 1UL, NULL),
             RK_ERR_INVALID_PARAM, "unaligned mailbox storage");
 #endif
-    Expect_(kMailboxInit(&publicMailbox, publicStorage, 2UL, NULL),
+    Expect_(kMailboxInit(&publicMailbox, publicBuf, 2UL, NULL),
             RK_ERR_SUCCESS, "public mailbox");
-    Expect_(kMailboxInit(&ownedMailbox, ownedStorage, 1UL, aHandle),
+    Expect_(kMailboxInit(&ownedMailbox, ownedBuf, 1UL, aHandle),
             RK_ERR_SUCCESS, "owned mailbox");
-    Expect_(kMailboxInit(&downstreamMailbox, downstreamStorage, 1UL, bHandle),
+    Expect_(kMailboxInit(&downstreamMailbox, downstreamBuf, 1UL, bHandle),
             RK_ERR_SUCCESS, "downstream mailbox");
     Expect_(kMailboxSend(&ownedMailbox, &initialMesg, RK_NO_WAIT),
             RK_ERR_SUCCESS, "seed owned mailbox");
@@ -215,10 +215,10 @@ VOID kApplicationInit(VOID)
             RK_ERR_SUCCESS, "seed downstream mailbox");
 }
 
-VOID HTask(VOID *args)
+VOID HTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
-    ULONG data[2] = {0UL};
+    (void)argsPtr;
+    ULONG dataBuf[2] = {0UL};
     ULONG word = 0UL;
     RK_QUERY_INFO query;
 
@@ -233,48 +233,48 @@ VOID HTask(VOID *args)
                      (query.data.mailbox.nItems == 0UL) &&
                      (query.data.mailbox.mesgWords == 2UL) &&
                      (query.data.mailbox.owner == NULL)), "empty mailbox snapshot");
-    Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_BUFFER_EMPTY, "empty peek");
-    Expect_(kMailboxRecv(&publicMailbox, data, RK_NO_WAIT), RK_ERR_BUFFER_EMPTY,
+    Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_BUFFER_EMPTY, "empty peek");
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, RK_NO_WAIT), RK_ERR_BUFFER_EMPTY,
             "empty receive");
-    Expect_(kMailboxSend(&publicMailbox, publicFirst, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxSend(&publicMailbox, publicFirstBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "deposit first");
     Expect_(kQuery(&publicMailbox, &query), RK_ERR_SUCCESS, "generic mailbox query");
     Check_((RK_BOOL)((query.data.mailbox.full == RK_TRUE) &&
                      (query.data.mailbox.nItems == 0UL)), "slot and application count");
-    Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_SUCCESS, "peek occupied");
-    ExpectPublic_(data, publicFirst);
-    Expect_(kMailboxSend(&publicMailbox, publicSecond, RK_NO_WAIT), RK_ERR_BUFFER_FULL,
+    Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_SUCCESS, "peek occupied");
+    ExpectPublic_(dataBuf, publicFirstBuf);
+    Expect_(kMailboxSend(&publicMailbox, publicSecondBuf, RK_NO_WAIT), RK_ERR_BUFFER_FULL,
             "peek did not consume");
     Expect_(kMailboxDeinit(&publicMailbox), RK_ERR_TASK_INVALID_ST, "occupied destroy");
-    Expect_(kMailboxOverwrite(&publicMailbox, publicSecond), RK_ERR_SUCCESS, "overwrite");
-    Expect_(kMailboxRecv(&publicMailbox, data, RK_NO_WAIT), RK_ERR_SUCCESS, "pick up latest");
-    ExpectPublic_(data, publicSecond);
-    Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_BUFFER_EMPTY, "consumed latest");
+    Expect_(kMailboxOverwrite(&publicMailbox, publicSecondBuf), RK_ERR_SUCCESS, "overwrite");
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, RK_NO_WAIT), RK_ERR_SUCCESS, "pick up latest");
+    ExpectPublic_(dataBuf, publicSecondBuf);
+    Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_BUFFER_EMPTY, "consumed latest");
 
     publicReceiveGo = 1U;
-    Expect_(kMailboxRecv(&publicMailbox, data, RK_WAIT_FOREVER), RK_ERR_SUCCESS,
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, RK_WAIT_FOREVER), RK_ERR_SUCCESS,
             "blocked receive");
-    ExpectPublic_(data, publicFirst);
-    Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_BUFFER_EMPTY, "direct delivery");
+    ExpectPublic_(dataBuf, publicFirstBuf);
+    Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_BUFFER_EMPTY, "direct delivery");
 
-    Expect_(kMailboxSend(&publicMailbox, publicFirst, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxSend(&publicMailbox, publicFirstBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "seed public full");
     publicSendGo = 1U;
-    Expect_(kMailboxSend(&publicMailbox, publicSecond, RK_WAIT_FOREVER), RK_ERR_SUCCESS,
+    Expect_(kMailboxSend(&publicMailbox, publicSecondBuf, RK_WAIT_FOREVER), RK_ERR_SUCCESS,
             "blocked sender admitted");
-    Expect_(kMailboxRecv(&publicMailbox, data, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "pick up admitted sender");
-    ExpectPublic_(data, publicSecond);
+    ExpectPublic_(dataBuf, publicSecondBuf);
 
-    Expect_(kMailboxRecv(&publicMailbox, data, WAIT_TICKS), RK_ERR_TIMEOUT,
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, WAIT_TICKS), RK_ERR_TIMEOUT,
             "empty receive timeout");
-    Expect_(kMailboxSend(&publicMailbox, publicFirst, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxSend(&publicMailbox, publicFirstBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "seed public timeout");
-    Expect_(kMailboxSend(&publicMailbox, publicSecond, WAIT_TICKS), RK_ERR_TIMEOUT,
+    Expect_(kMailboxSend(&publicMailbox, publicSecondBuf, WAIT_TICKS), RK_ERR_TIMEOUT,
             "full send timeout");
-    Expect_(kMailboxRecv(&publicMailbox, data, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "timed out send left original message");
-    ExpectPublic_(data, publicFirst);
+    ExpectPublic_(dataBuf, publicFirstBuf);
 
     publicTimeoutGo = 1U;
     WaitQueued_(mHandle, &publicMailbox.waitingReceivers);
@@ -287,7 +287,7 @@ VOID HTask(VOID *args)
     Check_((RK_BOOL)((mHandle->waitingMailboxPtr == NULL) && mHandle->timeOut),
            "timeout completes mailbox dependency");
     Expect_(kMailboxDeinit(&publicMailbox), RK_ERR_SUCCESS, "destroy after receiver timeout");
-    Expect_(kMailboxInit(&publicMailbox, publicStorage, 2UL, NULL), RK_ERR_SUCCESS,
+    Expect_(kMailboxInit(&publicMailbox, publicBuf, 2UL, NULL), RK_ERR_SUCCESS,
             "reinitialise before timed out receiver resumes");
     WaitFlag_(&publicTimeoutDone);
     Expect_(kMailboxDeinit(&publicMailbox), RK_ERR_SUCCESS, "destroy public mailbox");
@@ -338,10 +338,10 @@ VOID HTask(VOID *args)
     Stop_();
 }
 
-VOID MTask(VOID *args)
+VOID MTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
-    ULONG data[2] = {0UL};
+    (void)argsPtr;
+    ULONG dataBuf[2] = {0UL};
 #if (RK_CONF_DYNAMIC_OBJECTS == ON) && (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U)
     WaitFlag_(&dynamicReceiveGo);
     WaitQueued_(hHandle, &dynamicMailbox->waitingReceivers);
@@ -360,17 +360,17 @@ VOID MTask(VOID *args)
     RK_CR_ENTER
     RK_gQemuTestForceIsr = 1U;
 #if (RK_CONF_ERR_CHECK == ON) && defined(RK_QEMU_UNIT_TEST)
-    Expect_(kMailboxSend(&publicMailbox, publicFirst, RK_WAIT_FOREVER),
+    Expect_(kMailboxSend(&publicMailbox, publicFirstBuf, RK_WAIT_FOREVER),
             RK_ERR_INVALID_ISR_PRIMITIVE, "ISR blocking send rejected");
 #endif
-    Expect_(kMailboxOverwrite(&publicMailbox, publicFirst), RK_ERR_SUCCESS,
+    Expect_(kMailboxOverwrite(&publicMailbox, publicFirstBuf), RK_ERR_SUCCESS,
             "ISR direct delivery");
     RK_gQemuTestForceIsr = 0U;
     RK_CR_EXIT
     Check_((RK_BOOL)((hHandle->status == RK_READY) &&
                      (hHandle->waitingMailboxPtr == NULL)), "delivery completes mailbox dependency");
     Expect_(kMailboxDeinit(&publicMailbox), RK_ERR_SUCCESS, "destroy after direct delivery");
-    Expect_(kMailboxInit(&publicMailbox, publicStorage, 2UL, NULL), RK_ERR_SUCCESS,
+    Expect_(kMailboxInit(&publicMailbox, publicBuf, 2UL, NULL), RK_ERR_SUCCESS,
             "reinitialise before receiver resumes");
     kSchUnlock();
 
@@ -379,16 +379,16 @@ VOID MTask(VOID *args)
     Check_((RK_BOOL)(RK_RUNNING_PRIO == M_PRIO), "ownerless mailbox has no donation");
     RK_CR_ENTER
     RK_gQemuTestForceIsr = 1U;
-    Expect_(kMailboxRecv(&publicMailbox, data, RK_NO_WAIT), RK_ERR_SUCCESS,
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "ISR consumes ownerless mailbox");
     RK_gQemuTestForceIsr = 0U;
-    ExpectPublic_(data, publicFirst);
-    Expect_(kMailboxPeek(&publicMailbox, data), RK_ERR_SUCCESS, "slot refilled before wake");
-    ExpectPublic_(data, publicSecond);
+    ExpectPublic_(dataBuf, publicFirstBuf);
+    Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_SUCCESS, "slot refilled before wake");
+    ExpectPublic_(dataBuf, publicSecondBuf);
     RK_CR_EXIT
 
     WaitFlag_(&publicTimeoutGo);
-    Expect_(kMailboxRecv(&publicMailbox, data, WAIT_TICKS), RK_ERR_TIMEOUT,
+    Expect_(kMailboxRecv(&publicMailbox, dataBuf, WAIT_TICKS), RK_ERR_TIMEOUT,
             "timed out receiver resumes after reinitialisation");
     publicTimeoutDone = 1U;
 
@@ -400,9 +400,9 @@ VOID MTask(VOID *args)
     Stop_();
 }
 
-VOID ATask(VOID *args)
+VOID ATask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
     ULONG received = 0UL;
     ULONG replyBytes = 0UL;
     RK_CHANNEL_ATTR attr = {&request, sizeof(request), &received, sizeof(received), &replyBytes};
@@ -447,9 +447,9 @@ VOID ATask(VOID *args)
     Stop_();
 }
 
-VOID BTask(VOID *args)
+VOID BTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
     ULONG received = 0UL;
     RK_CHANNEL_CALL_DATA call = {0};
     Expect_(kChannelAccept(&channel, &call, &received, sizeof(received), NULL,

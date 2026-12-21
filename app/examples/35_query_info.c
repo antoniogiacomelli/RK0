@@ -7,7 +7,7 @@
 
 RK_DECLARE_TASK(queryHandle, QueryTask, queryStack, STACKSIZE)
 static RK_MEM_PARTITION partition;
-static ULONG blocks[2] K_ALIGN(RK_WORD_SIZE);
+static ULONG blockBuf[2] K_ALIGN(RK_WORD_SIZE);
 #if (RK_CONF_SEMAPHORE == ON)
 static RK_SEMAPHORE semaphore;
 #endif
@@ -21,10 +21,10 @@ static RK_SLEEP_QUEUE sleepQueue;
 static RK_BARRIER barrier;
 #endif
 #if (RK_CONF_MAILBOX == ON)
-RK_DECLARE_MAILBOX(mailbox, mailboxStorage, 1U)
+RK_DECLARE_MAILBOX(mailbox, mailboxBuf, 1U)
 #endif
 #if (RK_CONF_BROADCAST_MESG == ON)
-RK_DECLARE_BROADCAST_MESG(broadcast, broadcastStorage, ULONG)
+RK_DECLARE_BROADCAST_MESG(broadcast, broadcastBuf, ULONG)
 #endif
 #if (RK_CONF_SYNCH_MESG == ON)
 static RK_CHANNEL channel;
@@ -34,36 +34,36 @@ static RK_MESG_ENDPOINT endpoint;
 #endif
 #if (RK_CONF_CALLOUT_TIMER == ON)
 static RK_TIMER timer;
-static VOID Callout_(VOID *args)
+static VOID Callout_(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
 }
 #endif
 #if (RK_CONF_MRM == ON)
 static RK_MRM mrm;
-static RK_MRM_BUF mrmBuffers[2];
-static ULONG mrmData[2] K_ALIGN(RK_WORD_SIZE);
+static RK_MRM_BUF mrmBufs[2];
+static ULONG mrmDataBuf[2] K_ALIGN(RK_WORD_SIZE);
 #endif
 
-static VOID Check_(RK_BOOL const ok, CHAR const *const where)
+static VOID Check_(RK_BOOL const ok, CHAR const *const wherePtr)
 {
     if (ok == RK_FALSE)
     {
-        printf("QI FAIL %s\r\n", where);
+        printf("QI FAIL %s\r\n", wherePtr);
         while (1) { }
     }
 }
 
-static VOID Require_(RK_ERR const err, CHAR const *const where)
+static VOID Require_(RK_ERR const err, CHAR const *const wherePtr)
 {
-    Check_((RK_BOOL)(err == RK_ERR_SUCCESS), where);
+    Check_((RK_BOOL)(err == RK_ERR_SUCCESS), wherePtr);
 }
 
-static VOID Query_(VOID const *const obj, RK_OBJ_ID const id,
-                   RK_QUERY_INFO *const query)
+static VOID Query_(VOID const *const objPtr, RK_OBJ_ID const id,
+                   RK_QUERY_INFO *const infoPtr)
 {
-    Require_(kQuery(obj, query), "generic query");
-    Check_((RK_BOOL)((query->objID == id) && (query->objPtr == obj)),
+    Require_(kQuery(objPtr, infoPtr), "generic query");
+    Check_((RK_BOOL)((infoPtr->objID == id) && (infoPtr->objPtr == objPtr)),
            "query identity");
 }
 
@@ -80,23 +80,23 @@ VOID kApplicationInit(VOID)
                        queryStack, STACKSIZE, 2U, RK_PREEMPT), "query task");
 }
 
-VOID QueryTask(VOID *args)
+VOID QueryTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
     RK_QUERY_INFO query;
 
-    Require_(kMemPartitionInit(&partition, blocks, sizeof(blocks[0]), 2UL),
+    Require_(kMemPartitionInit(&partition, blockBuf, sizeof(blockBuf[0]), 2UL),
              "partition init");
     Query_(&partition, RK_MEMALLOC_KOBJ_ID, &query);
     Check_((RK_BOOL)((query.data.memPartition.nMaxBlocks == 2UL) &&
                      (query.data.memPartition.nFreeBlocks == 2UL) &&
-                     (query.data.memPartition.blkSize == sizeof(blocks[0]))),
+                     (query.data.memPartition.blkSize == sizeof(blockBuf[0]))),
            "partition snapshot");
-    VOID *const block = kMemPartitionAlloc(&partition);
-    Check_((RK_BOOL)(block != NULL), "allocate");
+    VOID *const blockPtr = kMemPartitionAlloc(&partition);
+    Check_((RK_BOOL)(blockPtr != NULL), "allocate");
     Require_(kMemPartitionQuery(&partition, &query), "typed partition query");
     Check_((RK_BOOL)(query.data.memPartition.nFreeBlocks == 1UL), "free blocks");
-    Require_(kMemPartitionFree(&partition, block), "free");
+    Require_(kMemPartitionFree(&partition, blockPtr), "free");
 
 #if (RK_CONF_SEMAPHORE == ON)
     Require_(kSemaphoreInit(&semaphore, 2U, 3U, RK_WAIT_FIFO), "semaphore init");
@@ -131,7 +131,7 @@ VOID QueryTask(VOID *args)
                      (query.data.barrier.arrived == 0U)), "barrier");
 #endif
 #if (RK_CONF_MAILBOX == ON)
-    Require_(kMailboxInit(&mailbox, mailboxStorage, 1UL, queryHandle), "mailbox init");
+    Require_(kMailboxInit(&mailbox, mailboxBuf, 1UL, queryHandle), "mailbox init");
     mailbox.nItems = 7UL;
     ULONG const value = 11UL;
     Require_(kMailboxSend(&mailbox, &value, RK_NO_WAIT), "mailbox send");
@@ -141,7 +141,7 @@ VOID QueryTask(VOID *args)
                      (query.data.mailbox.owner == queryHandle)), "mailbox");
 #endif
 #if (RK_CONF_BROADCAST_MESG == ON)
-    Require_(kBroadcastMesgInit(&broadcast, broadcastStorage, 1UL), "broadcast init");
+    Require_(kBroadcastMesgInit(&broadcast, broadcastBuf, 1UL), "broadcast init");
     Query_(&broadcast, RK_BROADCAST_MESG_KOBJ_ID, &query);
     Check_((RK_BOOL)((query.data.broadcastMesg.mesgWords == 1UL) &&
                      (query.data.broadcastMesg.waitingReceivers == 0UL) &&
@@ -173,7 +173,7 @@ VOID QueryTask(VOID *args)
     Check_((RK_BOOL)(query.data.timer.active == RK_FALSE), "inactive timer");
 #endif
 #if (RK_CONF_MRM == ON)
-    Require_(kMRMInit(&mrm, mrmBuffers, mrmData, 2UL, 1UL), "MRM init");
+    Require_(kMRMInit(&mrm, mrmBufs, mrmDataBuf, 2UL, 1UL), "MRM init");
     Query_(&mrm, RK_MRM_KOBJ_ID, &query);
     Check_((RK_BOOL)((query.data.mrm.publisherHandle == queryHandle) &&
                      (query.data.mrm.nFreeBuffers == 2UL) &&

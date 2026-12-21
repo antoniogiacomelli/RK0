@@ -16,9 +16,9 @@
 
 RK_DECLARE_TASK(consumerHandle, ConsumerTask, consumerStack, STACKSIZE)
 RK_DECLARE_TASK(producerHandle, ProducerTask, producerStack, STACKSIZE)
-RK_DECLARE_MAILBOX(left, leftStorage, 1U)
-RK_DECLARE_MAILBOX(right, rightStorage, 1U)
-RK_DECLARE_MAILBOX(linked, linkedStorage, 1U)
+RK_DECLARE_MAILBOX(left, leftBuf, 1U)
+RK_DECLARE_MAILBOX(right, rightBuf, 1U)
+RK_DECLARE_MAILBOX(linked, linkedBuf, 1U)
 
 typedef struct
 {
@@ -45,28 +45,28 @@ static ULONG const leftValue = 11UL;
 static ULONG const rightValue = 22UL;
 static ULONG const nextValue = 33UL;
 
-static VOID Check_(RK_BOOL const ok, CHAR const *const where)
+static VOID Check_(RK_BOOL const ok, CHAR const *const wherePtr)
 {
     if (ok == RK_FALSE)
     {
-        printf("MC FAIL %s\r\n", where);
+        printf("MC FAIL %s\r\n", wherePtr);
         while (1) { }
     }
 }
 
 static VOID Expect_(RK_ERR const actual, RK_ERR const expected,
-                     CHAR const *const where)
+                     CHAR const *const wherePtr)
 {
     if (actual != expected)
     {
-        printf("MC FAIL %s expected=%d actual=%d\r\n", where, expected, actual);
+        printf("MC FAIL %s expected=%d actual=%d\r\n", wherePtr, expected, actual);
         while (1) { }
     }
 }
 
-static VOID SendNote_(RK_MAILBOX *const mbox)
+static VOID SendNote_(RK_MAILBOX *const mboxPtr)
 {
-    UINT const idx = (mbox == &left) ? 0U : 1U;
+    UINT const idx = (mboxPtr == &left) ? 0U : 1U;
     sends[idx]++;
     if (kIsISR())
         isrSends++;
@@ -74,9 +74,9 @@ static VOID SendNote_(RK_MAILBOX *const mbox)
             RK_ERR_SUCCESS, "send notification");
 }
 
-static VOID RecvNote_(RK_MAILBOX *const mbox)
+static VOID RecvNote_(RK_MAILBOX *const mboxPtr)
 {
-    UINT const idx = (mbox == &left) ? 0U : 1U;
+    UINT const idx = (mboxPtr == &left) ? 0U : 1U;
     receives[idx]++;
     if (kIsISR())
         isrReceives++;
@@ -86,21 +86,21 @@ static VOID RecvNote_(RK_MAILBOX *const mbox)
 
 /* Re-arm a one-word mailbox with the next node of an application-owned list
  * during the consuming receive callback. */
-static VOID AdvanceHead_(RK_MAILBOX *const mbox)
+static VOID AdvanceHead_(RK_MAILBOX *const mboxPtr)
 {
-    RK_NODE *removed = NULL;
-    Expect_(kListRemoveHead(&pending, &removed), RK_ERR_SUCCESS, "remove pending head");
-    mbox->nItems = pending.size;
+    RK_NODE *removedPtr = NULL;
+    Expect_(kListRemoveHead(&pending, &removedPtr), RK_ERR_SUCCESS, "remove pending head");
+    mboxPtr->nItems = pending.size;
     if (pending.size != 0UL)
     {
-        MESSAGE_NODE *head = K_GET_CONTAINER_ADDR(pending.listDummy.nextPtr,
+        MESSAGE_NODE *headPtr = K_GET_CONTAINER_ADDR(pending.listDummy.nextPtr,
                                                  MESSAGE_NODE, link);
-        Expect_(kMailboxSend(mbox, &head, RK_NO_WAIT), RK_ERR_SUCCESS, "publish next head");
+        Expect_(kMailboxSend(mboxPtr, &headPtr, RK_NO_WAIT), RK_ERR_SUCCESS, "publish next head");
     }
 #if (RK_CONF_ERR_CHECK == ON)
     else
     {
-        Expect_(kMailboxDeinit(mbox), RK_ERR_TASK_INVALID_ST, "retain active callback");
+        Expect_(kMailboxDeinit(mboxPtr), RK_ERR_TASK_INVALID_ST, "retain active callback");
     }
 #endif
 }
@@ -108,7 +108,7 @@ static VOID AdvanceHead_(RK_MAILBOX *const mbox)
 static VOID CheckLinked_(VOID)
 {
     Expect_(kListInit(&pending), RK_ERR_SUCCESS, "initialise linked list");
-    Expect_(kMailboxInit(&linked, linkedStorage, 1UL, consumerHandle), RK_ERR_SUCCESS,
+    Expect_(kMailboxInit(&linked, linkedBuf, 1UL, consumerHandle), RK_ERR_SUCCESS,
             "linked mailbox");
     Expect_(kMboxInstallRecvCbk(&linked, AdvanceHead_), RK_ERR_SUCCESS, "advance callback");
     for (ULONG i = 0UL; i < 3UL; i++)
@@ -117,8 +117,8 @@ static VOID CheckLinked_(VOID)
         Expect_(kListAddTail(&pending, &nodes[i].link), RK_ERR_SUCCESS, "append node");
         linked.nItems = pending.size;
     }
-    MESSAGE_NODE *head = &nodes[0];
-    Expect_(kMailboxSend(&linked, &head, RK_NO_WAIT), RK_ERR_SUCCESS, "publish initial head");
+    MESSAGE_NODE *headPtr = &nodes[0];
+    Expect_(kMailboxSend(&linked, &headPtr, RK_NO_WAIT), RK_ERR_SUCCESS, "publish initial head");
     for (ULONG i = 0UL; i < 3UL; i++)
     {
         RK_QUERY_INFO query;
@@ -126,20 +126,20 @@ static VOID CheckLinked_(VOID)
         Check_((RK_BOOL)((query.data.mailbox.nItems == 3UL - i) &&
                          (query.data.mailbox.full == RK_TRUE) &&
                          (query.data.mailbox.recvNotifyCbk == AdvanceHead_)), "linked count");
-        MESSAGE_NODE *message = NULL;
-        Expect_(kMailboxRecv(&linked, &message, RK_NO_WAIT), RK_ERR_SUCCESS, "consume list node");
-        Check_((RK_BOOL)((message == &nodes[i]) && (message->value == i) &&
+        MESSAGE_NODE *mesgPtr = NULL;
+        Expect_(kMailboxRecv(&linked, &mesgPtr, RK_NO_WAIT), RK_ERR_SUCCESS, "consume list node");
+        Check_((RK_BOOL)((mesgPtr == &nodes[i]) && (mesgPtr->value == i) &&
                          (pending.size == 2UL - i) &&
                          (linked.nItems == pending.size)), "head advanced during receive");
     }
-    Expect_(kMailboxPeek(&linked, &head), RK_ERR_BUFFER_EMPTY, "linked mailbox drained");
+    Expect_(kMailboxPeek(&linked, &headPtr), RK_ERR_BUFFER_EMPTY, "linked mailbox drained");
     Expect_(kMailboxDeinit(&linked), RK_ERR_SUCCESS, "destroy drained linked mailbox");
 }
 
-static VOID WaitFlag_(volatile UINT const *const flag)
+static VOID WaitFlag_(volatile UINT const *const flagPtr)
 {
     RK_TICK const deadline = K_TICK_ADD(kTickGet(), SETUP_TICKS);
-    while (*flag == 0U)
+    while (*flagPtr == 0U)
     {
         Check_((RK_BOOL)(!K_TICK_EXPIRED(deadline)), "phase wait");
         kSleep(1UL);
@@ -167,15 +167,15 @@ VOID kApplicationInit(VOID)
     Expect_(kTaskInit(&producerHandle, ProducerTask, RK_NO_ARGS, "producer",
                        producerStack, STACKSIZE, 5U, RK_PREEMPT), RK_ERR_SUCCESS,
             "producer task");
-    Expect_(kMailboxInit(&left, leftStorage, 1UL, consumerHandle), RK_ERR_SUCCESS,
+    Expect_(kMailboxInit(&left, leftBuf, 1UL, consumerHandle), RK_ERR_SUCCESS,
             "left mailbox");
-    Expect_(kMailboxInit(&right, rightStorage, 1UL, consumerHandle), RK_ERR_SUCCESS,
+    Expect_(kMailboxInit(&right, rightBuf, 1UL, consumerHandle), RK_ERR_SUCCESS,
             "right mailbox");
 }
 
-VOID ConsumerTask(VOID *args)
+VOID ConsumerTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
     ULONG value = 0UL;
     RK_TASK_EVENT flags = 0UL;
 
@@ -238,7 +238,7 @@ VOID ConsumerTask(VOID *args)
     Check_((RK_BOOL)((sends[1] == 3U) && (receives[1] == 3U)), "removed callbacks silent");
 
     Expect_(kMailboxDeinit(&left), RK_ERR_SUCCESS, "destroy left");
-    Expect_(kMailboxInit(&left, leftStorage, 1UL, consumerHandle), RK_ERR_SUCCESS,
+    Expect_(kMailboxInit(&left, leftBuf, 1UL, consumerHandle), RK_ERR_SUCCESS,
             "reinitialise left");
     Expect_(kMailboxSend(&left, &leftValue, RK_NO_WAIT), RK_ERR_SUCCESS, "send reinitialised");
     Expect_(kMailboxRecv(&left, &value, RK_NO_WAIT), RK_ERR_SUCCESS, "receive reinitialised");
@@ -250,9 +250,9 @@ VOID ConsumerTask(VOID *args)
     Stop_();
 }
 
-VOID ProducerTask(VOID *args)
+VOID ProducerTask(VOID *argsPtr)
 {
-    RK_UNUSEARGS
+    (void)argsPtr;
     ULONG value = 0UL;
     WaitFlag_(&selectGo);
     Check_((RK_BOOL)(consumerHandle->status == RK_SLEEPING_EV_FLAG), "consumer waits on events");

@@ -5,73 +5,73 @@
 #include <limits.h>
 
 #if (RK_CONF_ERR_CHECK == ON)
-static RK_BOOL DeviceValid_(RK_DEVICE const *device)
+static RK_BOOL DeviceValid_(RK_DEVICE const *devicePtr)
 {
-    return ((RK_BOOL)((device != NULL) && (device->ops != NULL)));
+    return ((RK_BOOL)((devicePtr != NULL) && (devicePtr->opsPtr != NULL)));
 }
 #endif
 
-RK_ERR kDevOpen(RK_DEVICE const *device, VOID const *config)
+RK_ERR kDevOpen(RK_DEVICE const *devicePtr, VOID const *configPtr)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if (!DeviceValid_(device))
+    if (!DeviceValid_(devicePtr))
         return (RK_ERR_INVALID_PARAM);
     if (kIsISR())
         return (RK_ERR_INVALID_ISR_PRIMITIVE);
 #endif
-    if (device->ops->open == NULL)
+    if (devicePtr->opsPtr->open == NULL)
         return (RK_DEV_ERR_UNSUPPORTED);
-    return (device->ops->open(device->context, config));
+    return (devicePtr->opsPtr->open(devicePtr->contextPtr, configPtr));
 }
 
-RK_ERR kDevClose(RK_DEVICE const *device)
+RK_ERR kDevClose(RK_DEVICE const *devicePtr)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if (!DeviceValid_(device))
+    if (!DeviceValid_(devicePtr))
         return (RK_ERR_INVALID_PARAM);
     if (kIsISR())
         return (RK_ERR_INVALID_ISR_PRIMITIVE);
 #endif
-    if (device->ops->close == NULL)
+    if (devicePtr->opsPtr->close == NULL)
         return (RK_DEV_ERR_UNSUPPORTED);
-    return (device->ops->close(device->context));
+    return (devicePtr->opsPtr->close(devicePtr->contextPtr));
 }
 
-LONG kDevRead(RK_DEVICE const *device, VOID *buffer, ULONG bytes)
+LONG kDevRead(RK_DEVICE const *devicePtr, VOID *bufPtr, ULONG bytes)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if (!DeviceValid_(device) || ((buffer == NULL) && (bytes != 0UL)) ||
+    if (!DeviceValid_(devicePtr) || ((bufPtr == NULL) && (bytes != 0UL)) ||
         (bytes > (ULONG)LONG_MAX))
         return (RK_ERR_INVALID_PARAM);
 #endif
-    if (device->ops->read == NULL)
+    if (devicePtr->opsPtr->read == NULL)
         return (RK_DEV_ERR_UNSUPPORTED);
     if (bytes == 0UL)
         return (0L);
-    return (device->ops->read(device->context, buffer, bytes));
+    return (devicePtr->opsPtr->read(devicePtr->contextPtr, bufPtr, bytes));
 }
 
-LONG kDevWrite(RK_DEVICE const *device, VOID const *buffer, ULONG bytes)
+LONG kDevWrite(RK_DEVICE const *devicePtr, VOID const *bufPtr, ULONG bytes)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if (!DeviceValid_(device) || ((buffer == NULL) && (bytes != 0UL)) ||
+    if (!DeviceValid_(devicePtr) || ((bufPtr == NULL) && (bytes != 0UL)) ||
         (bytes > (ULONG)LONG_MAX))
         return (RK_ERR_INVALID_PARAM);
 #endif
-    if (device->ops->write == NULL)
+    if (devicePtr->opsPtr->write == NULL)
         return (RK_DEV_ERR_UNSUPPORTED);
     if (bytes == 0UL)
         return (0L);
-    return (device->ops->write(device->context, buffer, bytes));
+    return (devicePtr->opsPtr->write(devicePtr->contextPtr, bufPtr, bytes));
 }
 
-RK_ERR kDevIoctl(RK_DEVICE const *device, RK_OPTION command, VOID *arg)
+RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if (!DeviceValid_(device))
+    if (!DeviceValid_(devicePtr))
         return (RK_ERR_INVALID_PARAM);
 #endif
-    if (device->ops->ioctl == NULL)
+    if (devicePtr->opsPtr->ioctl == NULL)
         return (RK_DEV_ERR_UNSUPPORTED);
-    return (device->ops->ioctl(device->context, command, arg));
+    return (devicePtr->opsPtr->ioctl(devicePtr->contextPtr, command, argPtr));
 }

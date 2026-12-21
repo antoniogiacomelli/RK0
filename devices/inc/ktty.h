@@ -35,20 +35,20 @@ typedef struct
 {
     /* All port operations run with interrupts masked and must return promptly. */
     /* Open prepares RX interrupts. Close disables the peripheral interrupts. */
-    RK_ERR (*open)(VOID *context, RK_TTY *tty, RK_TTY_LINE const *line);
-    VOID (*close)(VOID *context);
-    VOID (*txInterrupt)(VOID *context, RK_BOOL enabled);
+    RK_ERR (*open)(VOID *contextPtr, RK_TTY *ttyPtr, RK_TTY_LINE const *linePtr);
+    VOID (*close)(VOID *contextPtr);
+    VOID (*txInterrupt)(VOID *contextPtr, RK_BOOL enabled);
     /* True when both the peripheral's data and shift registers are empty. */
-    RK_BOOL (*txIdle)(VOID const *context);
+    RK_BOOL (*txIdle)(VOID const *contextPtr);
 } RK_TTY_PORT_OPS;
 
 typedef struct
 {
-    RK_TTY_PORT_OPS const *ops;
-    VOID *context;
-    VOID *rxStorage;
+    RK_TTY_PORT_OPS const *opsPtr;
+    VOID *contextPtr;
+    VOID *rxBufPtr;
     ULONG rxCapacity;
-    VOID *txStorage;
+    VOID *txBufPtr;
     ULONG txCapacity;
 } RK_TTY_INIT;
 
@@ -68,8 +68,8 @@ typedef struct
 struct RK_TTY
 {
     RK_DEVICE device;
-    RK_TTY_PORT_OPS const *port;
-    VOID *context;
+    RK_TTY_PORT_OPS const *portOpsPtr;
+    VOID *contextPtr;
     RK_FIFO rx;
     RK_FIFO tx;
     RK_TTY_LINE line;
@@ -80,12 +80,12 @@ struct RK_TTY
     RK_BOOL opened;
 };
 
-RK_ERR kTTYInit(RK_TTY *tty, RK_TTY_INIT const *config);
+RK_ERR kTTYInit(RK_TTY *ttyPtr, RK_TTY_INIT const *configPtr);
 /* Called by the hardware ISR. Callbacks must be ISR-safe. */
-ULONG kTTYReceiveFromISR(RK_TTY *tty, VOID const *buffer, ULONG bytes);
+ULONG kTTYReceiveFromISR(RK_TTY *ttyPtr, VOID const *bufPtr, ULONG bytes);
 /* Return the next byte and disable txInterrupt when TX becomes empty. */
-RK_BOOL kTTYTransmitFromISR(RK_TTY *tty, BYTE *byte);
-VOID kTTYReportRxErrorFromISR(RK_TTY *tty, ULONG flags);
+RK_BOOL kTTYTransmitFromISR(RK_TTY *ttyPtr, BYTE *bytePtr);
+VOID kTTYReportRxErrorFromISR(RK_TTY *ttyPtr, ULONG flags);
 
 #ifdef __cplusplus
 }

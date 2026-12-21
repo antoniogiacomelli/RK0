@@ -20,7 +20,7 @@ extern "C" {
 #endif
 
 void kPutc(char const c);
-void kPuts(const char *str);
+void kPuts(const char *strPtr);
 #if defined(STM32F103xB) || defined(RK_MCU_F103RB)
 /* Enable USART2 reception. The callback runs in interrupt context. */
 void kUartRxEnable(void (*receive)(char));

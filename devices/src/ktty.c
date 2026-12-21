@@ -2,52 +2,52 @@
 #include <ktty.h>
 #include <limits.h>
 
-static RK_ERR TTYOpen_(VOID *context, VOID const *config)
+static RK_ERR TTYOpen_(VOID *contextPtr, VOID const *configPtr)
 {
-    RK_TTY *const tty = context;
-    RK_TTY_LINE const *const line = config;
+    RK_TTY *const ttyPtr = contextPtr;
+    RK_TTY_LINE const *const linePtr = configPtr;
 #if (RK_CONF_ERR_CHECK == ON)
-    if ((line == NULL) || (line->baud == 0UL) ||
-        (line->parity > RK_TTY_PARITY_ODD) ||
-        ((line->stopBits != 1U) && (line->stopBits != 2U)))
+    if ((linePtr == NULL) || (linePtr->baud == 0UL) ||
+        (linePtr->parity > RK_TTY_PARITY_ODD) ||
+        ((linePtr->stopBits != 1U) && (linePtr->stopBits != 2U)))
         return (RK_ERR_INVALID_PARAM);
 #endif
     RK_CR_AREA
     RK_CR_ENTER
-    if (tty->opened)
+    if (ttyPtr->opened)
     {
         RK_CR_EXIT
         return (RK_DEV_ERR_BUSY);
     }
-    RK_ERR const err = tty->port->open(tty->context, tty, line);
+    RK_ERR const err = ttyPtr->portOpsPtr->open(ttyPtr->contextPtr, ttyPtr, linePtr);
     if (err == RK_ERR_SUCCESS)
     {
-        kFIFOInit(&tty->rx, tty->rx.bufPtr, tty->rx.capacity);
-        kFIFOInit(&tty->tx, tty->tx.bufPtr, tty->tx.capacity);
-        tty->line = *line;
-        tty->rxDropped = 0UL;
-        tty->rxErrors = 0UL;
-        tty->rxErrorFlags = 0UL;
-        tty->opened = RK_TRUE;
+        kFIFOInit(&ttyPtr->rx, ttyPtr->rx.bufPtr, ttyPtr->rx.capacity);
+        kFIFOInit(&ttyPtr->tx, ttyPtr->tx.bufPtr, ttyPtr->tx.capacity);
+        ttyPtr->line = *linePtr;
+        ttyPtr->rxDropped = 0UL;
+        ttyPtr->rxErrors = 0UL;
+        ttyPtr->rxErrorFlags = 0UL;
+        ttyPtr->opened = RK_TRUE;
     }
     RK_CR_EXIT
     return (err);
 }
 
-static RK_ERR TTYClose_(VOID *context)
+static RK_ERR TTYClose_(VOID *contextPtr)
 {
-    RK_TTY *const tty = context;
+    RK_TTY *const ttyPtr = contextPtr;
     RK_CR_AREA
     RK_CR_ENTER
     RK_ERR err = RK_ERR_OBJ_NOT_INIT;
-    if (tty->opened)
+    if (ttyPtr->opened)
     {
         err = RK_DEV_ERR_BUSY;
-        if (kFIFOIsEmpty(&tty->tx) && tty->port->txIdle(tty->context))
+        if (kFIFOIsEmpty(&ttyPtr->tx) && ttyPtr->portOpsPtr->txIdle(ttyPtr->contextPtr))
         {
-            tty->port->close(tty->context);
-            tty->opened = RK_FALSE;
-            tty->notify = (RK_DEVICE_NOTIFY){0};
+            ttyPtr->portOpsPtr->close(ttyPtr->contextPtr);
+            ttyPtr->opened = RK_FALSE;
+            ttyPtr->notify = (RK_DEVICE_NOTIFY){0};
             err = RK_ERR_SUCCESS;
         }
     }
@@ -55,39 +55,39 @@ static RK_ERR TTYClose_(VOID *context)
     return (err);
 }
 
-static LONG TTYRead_(VOID *context, VOID *buffer, ULONG bytes)
+static LONG TTYRead_(VOID *contextPtr, VOID *bufPtr, ULONG bytes)
 {
-    RK_TTY *const tty = context;
+    RK_TTY *const ttyPtr = contextPtr;
     RK_CR_AREA
     RK_CR_ENTER
-    LONG const count = tty->opened ? (LONG)kFIFORead(&tty->rx, buffer, bytes) :
-                                   (LONG)RK_ERR_OBJ_NOT_INIT;
+    LONG const count = ttyPtr->opened ? (LONG)kFIFORead(&ttyPtr->rx, bufPtr, bytes) :
+                                      (LONG)RK_ERR_OBJ_NOT_INIT;
     RK_CR_EXIT
     return (count);
 }
 
-static LONG TTYWrite_(VOID *context, VOID const *buffer, ULONG bytes)
+static LONG TTYWrite_(VOID *contextPtr, VOID const *bufPtr, ULONG bytes)
 {
-    RK_TTY *const tty = context;
+    RK_TTY *const ttyPtr = contextPtr;
     RK_CR_AREA
     RK_CR_ENTER
     LONG count = RK_ERR_OBJ_NOT_INIT;
-    if (tty->opened)
+    if (ttyPtr->opened)
     {
-        count = (LONG)kFIFOWrite(&tty->tx, buffer, bytes);
+        count = (LONG)kFIFOWrite(&ttyPtr->tx, bufPtr, bytes);
         if (count > 0L)
-            tty->port->txInterrupt(tty->context, RK_TRUE);
+            ttyPtr->portOpsPtr->txInterrupt(ttyPtr->contextPtr, RK_TRUE);
     }
     RK_CR_EXIT
     return (count);
 }
 
-static RK_ERR TTYIoctl_(VOID *context, RK_OPTION command, VOID *arg)
+static RK_ERR TTYIoctl_(VOID *contextPtr, RK_OPTION command, VOID *argPtr)
 {
-    RK_TTY *const tty = context;
+    RK_TTY *const ttyPtr = contextPtr;
     RK_CR_AREA
     RK_CR_ENTER
-    if (!tty->opened)
+    if (!ttyPtr->opened)
     {
         RK_CR_EXIT
         return (RK_ERR_OBJ_NOT_INIT);
@@ -98,26 +98,26 @@ static RK_ERR TTYIoctl_(VOID *context, RK_OPTION command, VOID *arg)
         case RK_DEV_IOCTL_GET_STATUS:
         {
 #if (RK_CONF_ERR_CHECK == ON)
-            if (arg == NULL)
+            if (argPtr == NULL)
             {
                 err = RK_ERR_INVALID_PARAM;
                 break;
             }
 #endif
-            RK_TTY_STATUS *const status = arg;
-            *status = (RK_TTY_STATUS){
-                .line = tty->line,
-                .rxUsed = tty->rx.used, .rxCapacity = tty->rx.capacity,
-                .txUsed = tty->tx.used, .txCapacity = tty->tx.capacity,
-                .rxDropped = tty->rxDropped, .rxErrors = tty->rxErrors,
-                .rxErrorFlags = tty->rxErrorFlags,
-                .txIdle = (RK_BOOL)(kFIFOIsEmpty(&tty->tx) &&
-                                    tty->port->txIdle(tty->context))
+            RK_TTY_STATUS *const statusPtr = argPtr;
+            *statusPtr = (RK_TTY_STATUS){
+                .line = ttyPtr->line,
+                .rxUsed = ttyPtr->rx.used, .rxCapacity = ttyPtr->rx.capacity,
+                .txUsed = ttyPtr->tx.used, .txCapacity = ttyPtr->tx.capacity,
+                .rxDropped = ttyPtr->rxDropped, .rxErrors = ttyPtr->rxErrors,
+                .rxErrorFlags = ttyPtr->rxErrorFlags,
+                .txIdle = (RK_BOOL)(kFIFOIsEmpty(&ttyPtr->tx) &&
+                                    ttyPtr->portOpsPtr->txIdle(ttyPtr->contextPtr))
             };
             break;
         }
         case RK_DEV_IOCTL_SET_NOTIFY:
-            tty->notify = (arg != NULL) ? *(RK_DEVICE_NOTIFY const *)arg :
+            ttyPtr->notify = (argPtr != NULL) ? *(RK_DEVICE_NOTIFY const *)argPtr :
                                          (RK_DEVICE_NOTIFY){0};
             break;
         default:
@@ -133,86 +133,86 @@ static RK_DEVICE_OPS const TTYOps_ = {
     .write = TTYWrite_, .ioctl = TTYIoctl_
 };
 
-RK_ERR kTTYInit(RK_TTY *tty, RK_TTY_INIT const *config)
+RK_ERR kTTYInit(RK_TTY *ttyPtr, RK_TTY_INIT const *configPtr)
 {
 #if (RK_CONF_ERR_CHECK == ON)
-    if ((tty == NULL) || (config == NULL) || (config->ops == NULL) ||
-        (config->ops->open == NULL) || (config->ops->close == NULL) ||
-        (config->ops->txInterrupt == NULL) || (config->ops->txIdle == NULL))
+    if ((ttyPtr == NULL) || (configPtr == NULL) || (configPtr->opsPtr == NULL) ||
+        (configPtr->opsPtr->open == NULL) || (configPtr->opsPtr->close == NULL) ||
+        (configPtr->opsPtr->txInterrupt == NULL) || (configPtr->opsPtr->txIdle == NULL))
         return (RK_ERR_INVALID_PARAM);
 #endif
     RK_FIFO rx;
     RK_FIFO tx;
-    RK_ERR err = kFIFOInit(&rx, config->rxStorage, config->rxCapacity);
+    RK_ERR err = kFIFOInit(&rx, configPtr->rxBufPtr, configPtr->rxCapacity);
     if (err != RK_ERR_SUCCESS)
         return (err);
-    err = kFIFOInit(&tx, config->txStorage, config->txCapacity);
+    err = kFIFOInit(&tx, configPtr->txBufPtr, configPtr->txCapacity);
     if (err != RK_ERR_SUCCESS)
         return (err);
-    *tty = (RK_TTY){
-        .device = {&TTYOps_, tty}, .port = config->ops,
-        .context = config->context, .rx = rx, .tx = tx
+    *ttyPtr = (RK_TTY){
+        .device = {&TTYOps_, ttyPtr}, .portOpsPtr = configPtr->opsPtr,
+        .contextPtr = configPtr->contextPtr, .rx = rx, .tx = tx
     };
     return (RK_ERR_SUCCESS);
 }
 
-ULONG kTTYReceiveFromISR(RK_TTY *tty, VOID const *buffer, ULONG bytes)
+ULONG kTTYReceiveFromISR(RK_TTY *ttyPtr, VOID const *bufPtr, ULONG bytes)
 {
     RK_CR_AREA
     RK_CR_ENTER
-    if (!tty->opened)
+    if (!ttyPtr->opened)
     {
         RK_CR_EXIT
         return (0UL);
     }
-    ULONG const count = kFIFOWrite(&tty->rx, buffer, bytes);
+    ULONG const count = kFIFOWrite(&ttyPtr->rx, bufPtr, bytes);
     ULONG const dropped = bytes - count;
-    tty->rxDropped += (dropped > ULONG_MAX - tty->rxDropped) ?
-                      ULONG_MAX - tty->rxDropped : dropped;
+    ttyPtr->rxDropped += (dropped > ULONG_MAX - ttyPtr->rxDropped) ?
+                      ULONG_MAX - ttyPtr->rxDropped : dropped;
     ULONG events = (count != 0UL) ? RK_TTY_EVENT_RX_READY : 0UL;
     if (dropped != 0UL)
         events |= RK_TTY_EVENT_RX_ERROR;
-    RK_DEVICE_NOTIFY const notify = tty->notify;
+    RK_DEVICE_NOTIFY const notify = ttyPtr->notify;
     RK_CR_EXIT
-    if ((events != 0UL) && (notify.callback != NULL))
-        notify.callback(&tty->device, events, notify.arg);
+    if ((events != 0UL) && (notify.callbackPtr != NULL))
+        notify.callbackPtr(&ttyPtr->device, events, notify.argPtr);
     return (count);
 }
 
-RK_BOOL kTTYTransmitFromISR(RK_TTY *tty, BYTE *byte)
+RK_BOOL kTTYTransmitFromISR(RK_TTY *ttyPtr, BYTE *bytePtr)
 {
     RK_CR_AREA
     RK_CR_ENTER
-    if (!tty->opened)
+    if (!ttyPtr->opened)
     {
         RK_CR_EXIT
         return (RK_FALSE);
     }
-    RK_BOOL const wasFull = kFIFOIsFull(&tty->tx);
-    RK_BOOL const sent = (RK_BOOL)(kFIFORead(&tty->tx, byte, 1UL) == 1UL);
-    if (kFIFOIsEmpty(&tty->tx))
-        tty->port->txInterrupt(tty->context, RK_FALSE);
-    RK_DEVICE_NOTIFY const notify = tty->notify;
+    RK_BOOL const wasFull = kFIFOIsFull(&ttyPtr->tx);
+    RK_BOOL const sent = (RK_BOOL)(kFIFORead(&ttyPtr->tx, bytePtr, 1UL) == 1UL);
+    if (kFIFOIsEmpty(&ttyPtr->tx))
+        ttyPtr->portOpsPtr->txInterrupt(ttyPtr->contextPtr, RK_FALSE);
+    RK_DEVICE_NOTIFY const notify = ttyPtr->notify;
     RK_CR_EXIT
-    if (wasFull && sent && (notify.callback != NULL))
-        notify.callback(&tty->device, RK_TTY_EVENT_TX_SPACE, notify.arg);
+    if (wasFull && sent && (notify.callbackPtr != NULL))
+        notify.callbackPtr(&ttyPtr->device, RK_TTY_EVENT_TX_SPACE, notify.argPtr);
     return (sent);
 }
 
-VOID kTTYReportRxErrorFromISR(RK_TTY *tty, ULONG flags)
+VOID kTTYReportRxErrorFromISR(RK_TTY *ttyPtr, ULONG flags)
 {
     RK_CR_AREA
     RK_CR_ENTER
-    if (!tty->opened || (flags == 0UL))
+    if (!ttyPtr->opened || (flags == 0UL))
     {
         RK_CR_EXIT
         return;
     }
-    if (tty->rxErrors != ULONG_MAX)
-        tty->rxErrors++;
-    tty->rxErrorFlags |= flags;
-    RK_DEVICE_NOTIFY const notify = tty->notify;
+    if (ttyPtr->rxErrors != ULONG_MAX)
+        ttyPtr->rxErrors++;
+    ttyPtr->rxErrorFlags |= flags;
+    RK_DEVICE_NOTIFY const notify = ttyPtr->notify;
     RK_CR_EXIT
-    if (notify.callback != NULL)
-        notify.callback(&tty->device, RK_TTY_EVENT_RX_ERROR, notify.arg);
+    if (notify.callbackPtr != NULL)
+        notify.callbackPtr(&ttyPtr->device, RK_TTY_EVENT_RX_ERROR, notify.argPtr);
 }
