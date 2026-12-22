@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.94.0 | DocBook: 0940.0.0.2">
+<meta name="author" content="System: V0.95.0 | DocBook: 0950.0.0.0">
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -436,14 +436,14 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/styles/github.min.css">
-<meta name="theme-color" content="#5f1117">
+    <meta name="theme-color" content="#5f1117">
 <link rel="stylesheet" href="rk0-freebsd.css">
 </head>
 <body class="book toc2 toc-left">
 <div id="header">
 <h1>RK0: The Real-Time Kernel '0'</h1>
 <div class="details">
-<span id="author" class="author">System: V0.94.0 | DocBook: 0940.0.0.2</span><br>
+<span id="author" class="author">System: V0.95.0 | DocBook: 0950.0.0.0</span><br>
 </div>
 <div id="toc" class="toc2">
 <div id="toctitle">Table of Contents</div>
@@ -502,6 +502,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <ul class="sectlevel2">
 <li><a href="#dynamic_tasks_2">8.1. Dynamic Tasks</a></li>
 <li><a href="#dynamic_kernel_objects">8.2. Dynamic Kernel Service Objects</a></li>
+<li><a href="#kernel_object_queries">8.3. Kernel Object Queries</a></li>
 </ul>
 </li>
 <li><a href="#inter_task_communication_signals_and_messages">9. Intertask Communication: Signals, Tokens and Messages</a>
@@ -611,11 +612,19 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </li>
 </ul>
 </li>
-<li><a href="#error_handling">10. <strong><em>Error Handling</em></strong></a>
+<li><a href="#device_drivers">10. Device Drivers</a>
 <ul class="sectlevel2">
-<li><a href="#fail_fast">10.1. Fail fast</a></li>
-<li><a href="#stack_overflow">10.2. Stack Overflow</a></li>
-<li><a href="#deadlocks">10.3. Deadlocks</a></li>
+<li><a href="#tty_device">10.1. TTY (USART byte stream)</a></li>
+<li><a href="#hardware_timer_device">10.2. Hardware Timer Device</a></li>
+<li><a href="#watchdog_device">10.3. Watchdog Device</a></li>
+<li><a href="#stm32f103rb_devices">10.4. STM32F103RB Implementation</a></li>
+</ul>
+</li>
+<li><a href="#error_handling">11. <strong><em>Error Handling</em></strong></a>
+<ul class="sectlevel2">
+<li><a href="#fail_fast">11.1. Fail fast</a></li>
+<li><a href="#stack_overflow">11.2. Stack Overflow</a></li>
+<li><a href="#deadlocks">11.3. Deadlocks</a></li>
 </ul>
 </li>
 </ul>
@@ -2194,48 +2203,6 @@ RK_MRM_HANDLE;</code></pre>
 <div class="paragraph">
 <p>A create or destroy API receives a pointer to the handle. For example, <code>RK_MUTEX_HANDLE *</code> is still a pointer to the object pointer, but it makes ownership clearer and lets destroy set the caller handle to <code>NULL</code>.</p>
 </div>
-<div class="listingblock">
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_ERR kSemaphoreCreate(RK_SEMAPHORE_HANDLE *semaHandlePtr,
-                        UINT initValue,
-                        UINT maxValue,
-                        RK_OPTION waitOrder);
-RK_ERR kSemaphoreDestroy(RK_SEMAPHORE_HANDLE *semaHandlePtr);
-
-RK_ERR kMutexCreate(RK_MUTEX_HANDLE *mutexHandlePtr, UINT protocol,
-                    RK_PRIO ceilingPrio);
-RK_ERR kMutexDestroy(RK_MUTEX_HANDLE *mutexHandlePtr);
-
-RK_ERR kSleepQueueCreate(RK_SLEEP_QUEUE_HANDLE *sleepqHandlePtr,
-                         RK_OPTION waitOrder);
-RK_ERR kSleepQueueDestroy(RK_SLEEP_QUEUE_HANDLE *sleepqHandlePtr);
-
-RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *handlePtr,
-                      VOID *bufferPtr, ULONG mesgWords,
-                      RK_TASK_HANDLE owner);
-RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *handlePtr);
-
-RK_ERR kBroadcastMesgCreate(RK_BROADCAST_MESG_HANDLE *handlePtr,
-                            VOID *bufferPtr, ULONG mesgWords,
-                            RK_PRIO ceilingPrio);
-RK_ERR kBroadcastMesgDestroy(RK_BROADCAST_MESG_HANDLE *handlePtr);
-
-RK_ERR kTimerCreate(RK_TIMER_HANDLE *timerHandlePtr,
-                    RK_TICK phase,
-                    RK_TICK countTicks,
-                    RK_TIMER_CALLOUT funPtr,
-                    VOID *argsPtr,
-                    RK_OPTION reload);
-RK_ERR kTimerDestroy(RK_TIMER_HANDLE *timerHandlePtr);
-
-RK_ERR kMRMCreate(RK_MRM_HANDLE *mrmHandlePtr,
-                  RK_MRM_BUF *mrmPoolPtr,
-                  VOID *mesgPoolPtr,
-                  ULONG nBufs,
-                  ULONG dataSizeWords);
-RK_ERR kMRMDestroy(RK_MRM_HANDLE *mrmHandlePtr);</code></pre>
-</div>
-</div>
 <div class="paragraph">
 <p>The destroy APIs are deliberately strict:</p>
 </div>
@@ -2300,6 +2267,133 @@ RK_ERR kMRMDestroy(RK_MRM_HANDLE *mrmHandlePtr);</code></pre>
 </div>
 </div>
 <hr>
+</div>
+<div class="sect2">
+<h3 id="kernel_object_queries">8.3. Kernel Object Queries</h3>
+<div class="paragraph">
+<p>A reusable <code>RK_QUERY_INFO</code> contains the object&#8217;s identifier (<code>objID</code>), name, address and a union named <code>data</code>. The identifier selects the valid member of that union. The same structure can be reused for different objects.</p>
+</div>
+<div class="paragraph">
+<p>The generic query reads the leading object identifier and copies the corresponding state and configuration under one critical section. The named query functions accept the same two arguments, an object address and an <code>RK_QUERY_INFO</code> destination. A snapshot contains queue counts and sampled addresses. The caller manages the object lifetime and supplies separate output storage. Validation of arguments and object state follows <code>RK_CONF_ERR_CHECK</code>.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Object</th>
+<th class="tableblock halign-left valign-top">Snapshot tag (<code>objID</code>)</th>
+<th class="tableblock halign-left valign-top">Union member</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Memory Partition</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_MEMALLOC_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.memPartition</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Semaphore</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_SEMAPHORE_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.semaphore</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Mutex</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_MUTEX_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.mutex</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sleep Queue</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_SLEEPQ_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.sleepQueue</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Barrier</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_BARRIER_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.barrier</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Mailbox</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_MAILBOX_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.mailbox</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Broadcast Message</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_BROADCAST_MESG_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.broadcastMesg</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Asynchronous Message Endpoint</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_MESG_ENDPOINT_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.mesgEndpoint</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Synchronous Channel</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_CHANNEL_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.channel</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Timer</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_TIMER_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.timer</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Most-Recent Message</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_MRM_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.mrm</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Task Event Register</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>RK_TASKHANDLE_KOBJ_ID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>data.task</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>The Task Control Block has its own layout. Use <code>kEventQuery(taskHandle, &amp;info)</code> for the task snapshot and its event register. It accepts <code>NULL</code> to select the calling Task. The generic <code>kQuery()</code> accepts the enabled named objects whose first field is <code>objID</code>.</p>
+</div>
+<div class="paragraph">
+<p>For example, one function can inspect either a Semaphore or a Mailbox and select the corresponding data member.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">#include &lt;kapi.h&gt;
+#include &lt;stdio.h&gt;
+
+VOID inspectObject(VOID const *objPtr)
+{
+    RK_QUERY_INFO info;
+    if (kQuery(objPtr, &amp;info) != RK_ERR_SUCCESS)
+        return;
+
+    switch (info.objID)
+    {
+#if (RK_CONF_SEMAPHORE == ON)
+        case RK_SEMAPHORE_KOBJ_ID:
+            printf("Count: %u, waiting: %lu\n",
+                   info.data.semaphore.value,
+                   info.data.semaphore.waitingTasks);
+            break;
+#endif
+#if (RK_CONF_MAILBOX == ON)
+        case RK_MAILBOX_KOBJ_ID:
+            printf("Full: %u, items: %lu\n",
+                   info.data.mailbox.full,
+                   info.data.mailbox.nItems);
+            break;
+#endif
+        default:
+            break;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Memory Partition queries return free blocks, total blocks, block size and waiting count together. Semaphore queries return the current value and number of waiters as separate fields. The complete corresponding members are declared in <code>kobjs.h</code>.</p>
+</div>
 </div>
 </div>
 </div>
@@ -2443,6 +2537,10 @@ Signal</code></pre>
 <div class="paragraph">
 <p><code>V()</code> in RK0 semaphores maps to <code>post()</code> and <code>P()</code> to <code>pend()</code>.</p>
 </div>
+<div class="paragraph">
+<p>I prefer using the alias <code>kSemaP()</code> and <code>kSemaV</code>. As mnemonic remember just <code><strong>P</strong>end()</code> and <code>Signal()</code>, instead of pend and post.
+A couple of times consulting the manual again, and you&#8217;ll never forget what is a <code>P()</code> and <code>V()</code> on a semaphore.</p>
+</div>
 <div class="sect4">
 <h5 id="counting_semaphore_and_binary_semaphores">9.1.1.1. Counting Semaphore and Binary Semaphores</h5>
 <div class="paragraph">
@@ -2462,7 +2560,8 @@ Binary Semaphores initialised to <code>1</code> can act as Mutual Exclusion (Mut
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
-Using a binary semaphore for mutual exclusion is a sub-optimal solution. If ever, use it in controlled cases which tasks have the same priority.
+Using a binary semaphore for mutual exclusion is a sub-optimal solution. If ever using, queue policy should by priority. Ideal case all
+tasks have the same priority, so you can even use the <code>RL_WAIT_FIFO</code> queue policy.
 </td>
 </tr>
 </table>
@@ -2489,13 +2588,14 @@ Say, all tasks cooperating through the semaphore have the same priority.</p>
 preserved when a waiter&#8217;s effective priority changes. <code>kSemaphoreCreate()</code>
 also requires the policy. <code>post()</code> releases the next waiter in that order;
 when none waits and the counter is at maximum, it returns <code>RK_ERR_SEMA_FULL</code>
-without incrementing the count.</p>
+without incrementing the count. This policy is faster than <code>RK_WAIT_PRIORITY</code>,
+for sure.</p>
 </div>
 <div class="paragraph">
 <p>This return code is not negative, so it is not handled as an error, but normally for a counting semaphore if you established an upper bound and are signalling more times than that, it means credits are not being consumed.</p>
 </div>
 <div class="paragraph">
-<p><code>query()</code> inspects current state: non-negative means current count; negative means number of tasks waiting.</p>
+<p><code>kSemaphoreQuery(sema, &amp;info)</code> returns the counter in <code>info.data.semaphore.value</code> and the number of waiting tasks in <code>info.data.semaphore.waitingTasks</code>. See <a href="#kernel_object_queries">Kernel Object Queries</a>.</p>
 </div>
 <div class="paragraph">
 <p><em>Semaphores no longer have the <code>flush</code> operation.</em></p>
@@ -2562,22 +2662,22 @@ VOID PutItem(ITEM_t const * const insertItemPtr)
     RK_ERR err = -1;
 
     /* wait for room */
-    err = kSemaphorePend(&amp;slotSema, RK_WAIT_FOREVER);
+    err = kSemaP(&amp;slotSema, RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* wait for availability */
-    err = kSemaphorePend(&amp;mutexSema,  RK_WAIT_FOREVER);
+    err = kSemaP(&amp;mutexSema,  RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
     buf[putIdx] = *insertItemPtr;
     putIdx += 1U;
     putIdx %= BUFSIZ;
 
     /* signal availability */
-    err = kSemaphorePost(&amp;mutexSema);
+    err = kSemaV(&amp;mutexSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* signal item */
-    err = kSemaphorePost(&amp;itemSema);
+    err = kSemaV(&amp;itemSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 }
 
@@ -2586,11 +2686,11 @@ VOID PutItem(ITEM_t const * const insertItemPtr)
 {
     RK_ERR err = -1;
     /* wait for an item */
-    err = kSemaphorePend(&amp;itemSema, RK_WAIT_FOREVER);
+    err = kSemaP(&amp;itemSema, RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* wait for availability */
-    err = kSemaphorePend(&amp;mutexSema,  RK_WAIT_FOREVER);
+    err = kSemaP(&amp;mutexSema,  RK_WAIT_FOREVER);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     *extractItemPtr = buf[getIdx];
@@ -2598,11 +2698,11 @@ VOID PutItem(ITEM_t const * const insertItemPtr)
     getIdx %= BUFSIZ;
 
     /* signal availability */
-    err = kSemaphorePost(&amp;mutexSema);
+    err = kSemaV(&amp;mutexSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 
     /* signal room */
-    err = kSemaphorePost(&amp;slotSema);
+    err = kSemaV(&amp;slotSema);
     K_ASSERT(err == RK_ERR_SUCCESS);
 }</code></pre>
 </div>
@@ -2785,7 +2885,7 @@ Task2():
 <p>An <code>eventClear(taskHandle, mask)</code> will clear the bits marked as 1 in <code>mask</code>.</p>
 </li>
 <li>
-<p>An <code>eventQuery(taskHandle, storeAddr)</code> will inspect the current status of the event register on a task. In both operations, if <code>taskHandle</code> is <code>NULL</code>, the API considers the caller as the target task handle.</p>
+<p>An <code>kEventQuery(taskHandle, &amp;info)</code> retrieves the task snapshot, including the current event register in <code>info.data.task.flagsCurr</code>. In both operations, if <code>taskHandle</code> is <code>NULL</code>, the API considers the caller as the target task handle.</p>
 </li>
 <li>
 <p>For convenience, there are macros encoding the bit position as a 32-bit number. e.g., <code>RK_EVENT_1</code> equals <code>0x00000001</code>, …​, <code>RK_EVENT_6</code> equals <code>0x00000020</code>; <code>RK_EVENT_32</code> equals <code>0x80000000</code> and <code>RK_ALL_EVENTS</code> equals <code>0xFFFFFFFF</code>.</p>
@@ -3176,9 +3276,7 @@ possible.</p>
 </table>
 </div>
 <div class="paragraph">
-<p>A <code>query()</code> returns the number of sleeping tasks.
-Read <code>queue.lostSignals</code> within a kernel critical section when inspecting
-the counter directly alongside mutable queue state.</p>
+<p>A <code>kSleepQueueQuery(queue, &amp;info)</code> returns the number of sleeping tasks, the wait order and the diagnostic lost-signal counter in <code>info.data.sleepQueue</code>. These fields are captured together.</p>
 </div>
 <div class="paragraph">
 <p>Another particular operation for Sleep Queues is <code>kSleepQueueUnready()</code>: it moves a <code>READY</code> task to a Sleep Queue. This is done to prevent a task from being scheduled. Task states other than <code>READY</code> are not affected by this operation. Please note that using this operation is literally poking the scheduler, so it is not something one should expect to use frequently. <code>kSleepQueueReady()</code> reverts it.</p>
@@ -4303,109 +4401,109 @@ typedef struct
     UINT writers;
 } PIPE;
 
-static VOID PipeInit_(PIPE *const pipe, VOID *const storage, ULONG const capacity,
+static VOID PipeInit_(PIPE *const pipePtr, VOID *const bufPtr, ULONG const capacity,
                      UINT const readers, UINT const writers)
 {
-    PipeRequire_(kFIFOInit(&amp;pipe-&gt;fifo, storage, capacity));
-    PipeRequire_(kCondVarInit(&amp;pipe-&gt;canRead, &amp;pipe-&gt;lock));
-    PipeRequire_(kSleepQueueInit(&amp;pipe-&gt;canWrite, RK_WAIT_PRIORITY));
-    pipe-&gt;readers = readers;
-    pipe-&gt;writers = writers;
+    PipeRequire_(kFIFOInit(&amp;pipePtr-&gt;fifo, bufPtr, capacity));
+    PipeRequire_(kCondVarInit(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock));
+    PipeRequire_(kSleepQueueInit(&amp;pipePtr-&gt;canWrite, RK_WAIT_PRIORITY));
+    pipePtr-&gt;readers = readers;
+    pipePtr-&gt;writers = writers;
 }
 
-static VOID PipeWake_(RK_CONDVAR *const condition)
+static VOID PipeWake_(RK_CONDVAR *const conditionPtr)
 {
-    RK_ERR const err = kCondVarBroadcast(condition);
+    RK_ERR const err = kCondVarBroadcast(conditionPtr);
     if (err != RK_ERR_EMPTY_WAITING_QUEUE)
     {
         PipeRequire_(err);
     }
 }
 
-static RK_BOOL PipeIsBroken_(PIPE *const pipe)
+static RK_BOOL PipeIsBroken_(PIPE *const pipePtr)
 {
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    RK_BOOL const broken = (RK_BOOL)((pipe-&gt;readers == 0U) &amp;&amp; (pipe-&gt;writers != 0U));
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    RK_BOOL const broken = (RK_BOOL)((pipePtr-&gt;readers == 0U) &amp;&amp; (pipePtr-&gt;writers != 0U));
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
     return (broken);
 }
 
-static VOID PipeAttachReader_(PIPE *const pipe)
+static VOID PipeAttachReader_(PIPE *const pipePtr)
 {
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    pipe-&gt;readers++;
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    pipePtr-&gt;readers++;
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
 }
 
-static VOID PipeAttachWriter_(PIPE *const pipe)
+static VOID PipeAttachWriter_(PIPE *const pipePtr)
 {
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    pipe-&gt;writers++;
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    pipePtr-&gt;writers++;
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
 }
 
-static VOID PipeDetachReader_(PIPE *const pipe)
+static VOID PipeDetachReader_(PIPE *const pipePtr)
 {
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    pipe-&gt;readers--;
-    if (pipe-&gt;readers == 0U)
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    pipePtr-&gt;readers--;
+    if (pipePtr-&gt;readers == 0U)
     {
-        PipeWake_(&amp;pipe-&gt;canWrite);
+        PipeWake_(&amp;pipePtr-&gt;canWrite);
     }
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
 }
 
-static VOID PipeDetachWriter_(PIPE *const pipe)
+static VOID PipeDetachWriter_(PIPE *const pipePtr)
 {
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    pipe-&gt;writers--;
-    if (pipe-&gt;writers == 0U)
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    pipePtr-&gt;writers--;
+    if (pipePtr-&gt;writers == 0U)
     {
-        PipeWake_(&amp;pipe-&gt;canRead);
+        PipeWake_(&amp;pipePtr-&gt;canRead);
     }
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
 }
 
-static ULONG PipeWrite_(PIPE *const pipe, VOID const *const src, ULONG const bytes)
+static ULONG PipeWrite_(PIPE *const pipePtr, VOID const *const srcBufPtr, ULONG const bytes)
 {
-    if ((bytes == 0UL) || (src == NULL))
+    if ((bytes == 0UL) || (srcBufPtr == NULL))
     {
         return (0UL);
     }
 
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    while ((pipe-&gt;readers != 0U) &amp;&amp; kFIFOIsFull(&amp;pipe-&gt;fifo))
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    while ((pipePtr-&gt;readers != 0U) &amp;&amp; kFIFOIsFull(&amp;pipePtr-&gt;fifo))
     {
-        PipeRequire_(kCondVarWait(&amp;pipe-&gt;canWrite, &amp;pipe-&gt;lock, RK_WAIT_FOREVER));
+        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canWrite, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
     }
     ULONG count = 0UL;
-    if (pipe-&gt;readers != 0U)
+    if (pipePtr-&gt;readers != 0U)
     {
-        count = kFIFOWrite(&amp;pipe-&gt;fifo, src, bytes);
-        PipeWake_(&amp;pipe-&gt;canRead);
+        count = kFIFOWrite(&amp;pipePtr-&gt;fifo, srcBufPtr, bytes);
+        PipeWake_(&amp;pipePtr-&gt;canRead);
     }
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
     return (count);
 }
 
-static ULONG PipeRead_(PIPE *const pipe, VOID *const dst, ULONG const bytes)
+static ULONG PipeRead_(PIPE *const pipePtr, VOID *const dstBufPtr, ULONG const bytes)
 {
-    if ((bytes == 0UL) || (dst == NULL))
+    if ((bytes == 0UL) || (dstBufPtr == NULL))
     {
         return (0UL);
     }
 
-    PipeRequire_(kMutexLock(&amp;pipe-&gt;lock, RK_WAIT_FOREVER));
-    while ((pipe-&gt;writers != 0U) &amp;&amp; kFIFOIsEmpty(&amp;pipe-&gt;fifo))
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    while ((pipePtr-&gt;writers != 0U) &amp;&amp; kFIFOIsEmpty(&amp;pipePtr-&gt;fifo))
     {
-        PipeRequire_(kCondVarWait(&amp;pipe-&gt;canRead, &amp;pipe-&gt;lock, RK_WAIT_FOREVER));
+        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
     }
-    ULONG const count = kFIFORead(&amp;pipe-&gt;fifo, dst, bytes);
+    ULONG const count = kFIFORead(&amp;pipePtr-&gt;fifo, dstBufPtr, bytes);
     if (count != 0UL)
     {
-        PipeWake_(&amp;pipe-&gt;canWrite);
+        PipeWake_(&amp;pipePtr-&gt;canWrite);
     }
-    PipeRequire_(kMutexUnlock(&amp;pipe-&gt;lock));
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
     return (count);
 }</code></pre>
 </div>
@@ -4419,21 +4517,21 @@ static ULONG PipeRead_(PIPE *const pipe, VOID *const dst, ULONG const bytes)
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">static PIPE pipe;
-static BYTE pipeStorage[64] K_ALIGN(RK_WORD_SIZE); //RK_WORD_SIZE is 4
+static BYTE pipeBuf[64] K_ALIGN(RK_WORD_SIZE); //RK_WORD_SIZE is 4
 
 VOID kApplicationInit(VOID)
 {
-    PipeInit_(&amp;pipe, pipeStorage, sizeof(pipeStorage), 1U, 1U);
+    PipeInit_(&amp;pipe, pipeBuf, sizeof(pipeBuf), 1U, 1U);
     /* Initialise one producer and one consumer here. */
 }
 
 /* Return the total sent, which may be short if all readers detach. */
-ULONG writeAll(BYTE const *data, ULONG bytes)
+ULONG writeAll(BYTE const *bufPtr, ULONG bytes)
 {
     ULONG total = 0UL;
     while (total &lt; bytes)
     {
-        ULONG const count = PipeWrite_(&amp;pipe, data + total, bytes - total);
+        ULONG const count = PipeWrite_(&amp;pipe, bufPtr + total, bytes - total);
         if (count == 0UL)
             break;
         total += count;
@@ -4442,9 +4540,9 @@ ULONG writeAll(BYTE const *data, ULONG bytes)
 }
 
 /* A consumer may read any available portion of the stream. */
-ULONG readSome(VOID *buffer, ULONG capacity)
+ULONG readSome(VOID *bufPtr, ULONG capacity)
 {
-    return PipeRead_(&amp;pipe, buffer, capacity);
+    return PipeRead_(&amp;pipe, bufPtr, capacity);
 }</code></pre>
 </div>
 </div>
@@ -4665,6 +4763,9 @@ the application.</p>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Send and Receive Callbacks</p></td>
 </tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Application-managed Item Count (<code>nItems</code>)</p></td>
+</tr>
 </tbody>
 </table>
 <div class="paragraph">
@@ -4675,15 +4776,16 @@ the application.</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_ERR kMailboxInit(RK_MAILBOX *mbox, VOID *buffer, ULONG mesgWords,
+<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_ERR kMailboxInit(RK_MAILBOX *mboxPtr, VOID *bufPtr, ULONG mesgWords,
                     RK_TASK_HANDLE owner);
-RK_ERR kMailboxSend(RK_MAILBOX *mbox, VOID const *message, RK_TICK timeout);
-RK_ERR kMailboxRecv(RK_MAILBOX *mbox, VOID *message, RK_TICK timeout);
-RK_ERR kMailboxOverwrite(RK_MAILBOX *mbox, VOID const *message);
-RK_ERR kMailboxPeek(RK_MAILBOX const *mbox, VOID *message);
-RK_ERR kMboxInstallSendCbk(RK_MAILBOX *mbox, RK_MAILBOX_CALLBACK cbk);
-RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *mbox, RK_MAILBOX_CALLBACK cbk);
-RK_ERR kMailboxDeinit(RK_MAILBOX *mbox);</code></pre>
+RK_ERR kMailboxSend(RK_MAILBOX *mboxPtr, VOID const *mesgPtr, RK_TICK timeout);
+RK_ERR kMailboxRecv(RK_MAILBOX *mboxPtr, VOID *mesgPtr, RK_TICK timeout);
+RK_ERR kMailboxOverwrite(RK_MAILBOX *mboxPtr, VOID const *mesgPtr);
+RK_ERR kMailboxPeek(RK_MAILBOX const *mboxPtr, VOID *mesgPtr);
+RK_ERR kMailboxQuery(RK_MAILBOX const *mboxPtr, RK_QUERY_INFO *infoPtr);
+RK_ERR kMboxInstallSendCbk(RK_MAILBOX *mboxPtr, RK_MAILBOX_CALLBACK cbk);
+RK_ERR kMboxInstallRecvCbk(RK_MAILBOX *mboxPtr, RK_MAILBOX_CALLBACK cbk);
+RK_ERR kMailboxDeinit(RK_MAILBOX *mboxPtr);</code></pre>
 </div>
 </div>
 <table class="tableblock frame-all grid-all stretch">
@@ -4714,6 +4816,10 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mbox);</code></pre>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Peek</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">The pending message has been copied and remains available for consumption. An empty slot returns <code>RK_ERR_BUFFER_EMPTY</code>.</p></td>
 </tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Query</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The object state, owner, message size, callbacks, waiters and application item count are copied into <code>info.data.mailbox</code>.</p></td>
+</tr>
 </tbody>
 </table>
 <div class="paragraph">
@@ -4721,6 +4827,9 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mbox);</code></pre>
 </div>
 <div class="paragraph">
 <p>For <code>kMailboxSend()</code> and <code>kMailboxRecv()</code>, <code>RK_NO_WAIT</code> returns <code>RK_ERR_BUFFER_FULL</code> or <code>RK_ERR_BUFFER_EMPTY</code>, respectively, when the operation cannot complete immediately. A finite timeout returns <code>RK_ERR_TIMEOUT</code> if the transfer is still pending at its deadline. <code>RK_WAIT_FOREVER</code> waits indefinitely. The transfer buffers must be word-aligned, have room for the entire configured message and remain valid until the corresponding operation returns.</p>
+</div>
+<div class="paragraph">
+<p>The Mailbox includes an application-managed <code>nItems</code> field, initialised to zero by <code>kMailboxInit()</code>. It can record the number of pending nodes in an external linked list. The application updates it under the same critical section that protects the list. The kernel&#8217;s slot occupancy remains in <code>full</code>. Both fields are returned by <code>kMailboxQuery()</code>.</p>
 </div>
 <div class="sect4">
 <h5 id="priority_inheritance">9.3.2.1. Priority inheritance</h5>
@@ -4747,12 +4856,12 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mbox);</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_DECLARE_MAILBOX(commandMailbox, commandStorage, 1U)
+<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_DECLARE_MAILBOX(commandMailbox, commandBuf, 1U)
 
 /* Call from application initialisation after creating the receiver. */
 RK_ERR initCommandMailbox(RK_TASK_HANDLE receiverHandle)
 {
-    return (kMailboxInit(&amp;commandMailbox, commandStorage, 1UL, receiverHandle));
+    return (kMailboxInit(&amp;commandMailbox, commandBuf, 1UL, receiverHandle));
 }
 
 RK_ERR sendCommand(ULONG command)
@@ -4760,9 +4869,9 @@ RK_ERR sendCommand(ULONG command)
     return (kMailboxSend(&amp;commandMailbox, &amp;command, RK_WAIT_FOREVER));
 }
 
-RK_ERR receiveCommand(ULONG *command)
+RK_ERR receiveCommand(ULONG *commandPtr)
 {
-    return (kMailboxRecv(&amp;commandMailbox, command, RK_WAIT_FOREVER));
+    return (kMailboxRecv(&amp;commandMailbox, commandPtr, RK_WAIT_FOREVER));
 }
 
 RK_ERR publishLatest(ULONG value)
@@ -4770,9 +4879,9 @@ RK_ERR publishLatest(ULONG value)
     return (kMailboxOverwrite(&amp;commandMailbox, &amp;value));
 }
 
-RK_ERR readLatest(ULONG *value)
+RK_ERR readLatest(ULONG *valuePtr)
 {
-    return (kMailboxPeek(&amp;commandMailbox, value));
+    return (kMailboxPeek(&amp;commandMailbox, valuePtr));
 }</code></pre>
 </div>
 </div>
@@ -4788,7 +4897,7 @@ RK_ERR readLatest(ULONG *value)
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">RK_ERR kMailboxCreate(RK_MAILBOX_HANDLE *handlePtr,
-                      VOID *bufferPtr, ULONG mesgWords,
+                      VOID *bufPtr, ULONG mesgWords,
                       RK_TASK_HANDLE owner);
 RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *handlePtr);</code></pre>
 </div>
@@ -4821,23 +4930,23 @@ RK_ERR kMailboxDestroy(RK_MAILBOX_HANDLE *handlePtr);</code></pre>
 #define INPUT_A RK_EVENT_1
 #define INPUT_B RK_EVENT_2
 
-RK_DECLARE_MAILBOX(inputA, storageA, 1U)
-RK_DECLARE_MAILBOX(inputB, storageB, 1U)
+RK_DECLARE_MAILBOX(inputA, bufA, 1U)
+RK_DECLARE_MAILBOX(inputB, bufB, 1U)
 static RK_TASK_HANDLE selector;
 
-static VOID dataAvailable(RK_MAILBOX *mbox)
+static VOID dataAvailable(RK_MAILBOX *mboxPtr)
 {
-    kEventSet(selector, (mbox == &amp;inputA) ? INPUT_A : INPUT_B);
+    kEventSet(selector, (mboxPtr == &amp;inputA) ? INPUT_A : INPUT_B);
 }
 
 /* Call once, after creating the selecting task and before producing data. */
 RK_ERR initSelect(RK_TASK_HANDLE receiver)
 {
     selector = receiver;
-    RK_ERR err = kMailboxInit(&amp;inputA, storageA, 1UL, receiver);
+    RK_ERR err = kMailboxInit(&amp;inputA, bufA, 1UL, receiver);
     if (err != RK_ERR_SUCCESS)
         return (err);
-    err = kMailboxInit(&amp;inputB, storageB, 1UL, receiver);
+    err = kMailboxInit(&amp;inputB, bufB, 1UL, receiver);
     if (err != RK_ERR_SUCCESS)
         return (err);
     err = kMboxInstallSendCbk(&amp;inputA, dataAvailable);
@@ -4847,7 +4956,7 @@ RK_ERR initSelect(RK_TASK_HANDLE receiver)
 }
 
 /* The selecting task calls this repeatedly. */
-RK_ERR dispatchOnce(VOID (*consumeA)(ULONG), VOID (*consumeB)(ULONG))
+RK_ERR dispatchOnce(VOID (*consumeAPtr)(ULONG), VOID (*consumeBPtr)(ULONG))
 {
     RK_TASK_EVENT flags = 0UL;
     RK_ERR err = kEventGet(INPUT_A | INPUT_B, RK_EVENT_ANY, &amp;flags,
@@ -4858,10 +4967,10 @@ RK_ERR dispatchOnce(VOID (*consumeA)(ULONG), VOID (*consumeB)(ULONG))
     ULONG value;
     if ((flags &amp; INPUT_A) &amp;&amp;
         (kMailboxRecv(&amp;inputA, &amp;value, RK_NO_WAIT) == RK_ERR_SUCCESS))
-        consumeA(value);
+        consumeAPtr(value);
     if ((flags &amp; INPUT_B) &amp;&amp;
         (kMailboxRecv(&amp;inputB, &amp;value, RK_NO_WAIT) == RK_ERR_SUCCESS))
-        consumeB(value);
+        consumeBPtr(value);
     return (RK_ERR_SUCCESS);
 }</code></pre>
 </div>
@@ -4883,7 +4992,7 @@ that removing the Message Queue as an integral service was a reasonable design c
 <p>This pattern is particularly suited to N:1 communication. Several producers append nodes, and a single designated receiver consumes them. Each successful receive invokes a callback that removes the current head using <code>kListRemoveHead()</code> and publishes the next head address, if present. The receiver obtains ownership of the removed node and returns it to the pool after processing its payload. Only the producer&#8217;s empty-to-nonempty transition needs to publish an initial head.</p>
 </div>
 <div class="paragraph">
-<p>The shared list and the Mailbox publication are updated together in a short critical section. The receive callback also executes with interrupts masked. It uses a nonblocking send to publish the next head. Because this example has one designated receiver, that send fills the slot and completes without recursively delivering to another waiting receiver. With N:N communication, several consumers could be waiting at once, and a callback that refills the slot can trigger successive direct deliveries. Responsibility for consuming and releasing nodes also becomes distributed among those consumers.</p>
+<p>The shared list and the Mailbox publication are updated together in a short critical section. The application maintains <code>listMailbox.nItems</code> from the list size so a query also reports the number of pending nodes. The receive callback also executes with interrupts masked. It uses a nonblocking send to publish the next head. Because this example has one designated receiver, that send fills the slot and completes without recursively delivering to another waiting receiver. With N:N communication, several consumers could be waiting at once, and a callback that refills the slot can trigger successive direct deliveries. Responsibility for consuming and releasing nodes also becomes distributed among those consumers.</p>
 </div>
 <div class="paragraph">
 <p>All producers use <code>postValue()</code>, and the designated receiver uses <code>receiveValue()</code>. This preserves the invariant that the address in the Mailbox corresponds to the first pending list node. A producer encountering an exhausted node pool receives <code>RK_ERR_MEM_EMPTY</code>; the application can define its own resource-waiting policy.</p>
@@ -4904,8 +5013,8 @@ typedef struct
     ULONG value;
 } MESSAGE_NODE;
 
-RK_DECLARE_MEM_POOL(MESSAGE_NODE, nodeStorage, NODE_COUNT)
-RK_DECLARE_MAILBOX(listMailbox, listSlot, 1U)
+RK_DECLARE_MEM_POOL(MESSAGE_NODE, nodeBuf, NODE_COUNT)
+RK_DECLARE_MAILBOX(listMailbox, listBuf, 1U)
 static RK_MEM_PARTITION nodePool;
 static RK_LIST pending;
 
@@ -4920,16 +5029,17 @@ static VOID requireSuccess(RK_ERR err)
 
 /* The address of the old head has already been copied to the receiver.
  * Remove that node and publish the address of the new head, if any. */
-static VOID advanceHead(RK_MAILBOX *mbox)
+static VOID advanceHead(RK_MAILBOX *mboxPtr)
 {
-    RK_NODE *removed = NULL;
-    requireSuccess(kListRemoveHead(&amp;pending, &amp;removed));
+    RK_NODE *removedPtr = NULL;
+    requireSuccess(kListRemoveHead(&amp;pending, &amp;removedPtr));
+    mboxPtr-&gt;nItems = pending.size;
 
     if (pending.size != 0UL)
     {
-        MESSAGE_NODE *head = K_GET_CONTAINER_ADDR(pending.listDummy.nextPtr,
+        MESSAGE_NODE *headPtr = K_GET_CONTAINER_ADDR(pending.listDummy.nextPtr,
                                                  MESSAGE_NODE, link);
-        requireSuccess(kMailboxSend(mbox, &amp;head, RK_NO_WAIT));
+        requireSuccess(kMailboxSend(mboxPtr, &amp;headPtr, RK_NO_WAIT));
     }
 }
 
@@ -4938,14 +5048,14 @@ RK_ERR initLinkedMailbox(RK_TASK_HANDLE receiver)
 {
     if (receiver == NULL)
         return RK_ERR_OBJ_NULL;
-    RK_ERR err = kMemPartitionInit(&amp;nodePool, nodeStorage,
-                                   sizeof(nodeStorage[0]), NODE_COUNT);
+    RK_ERR err = kMemPartitionInit(&amp;nodePool, nodeBuf,
+                                   sizeof(nodeBuf[0]), NODE_COUNT);
     if (err != RK_ERR_SUCCESS)
         return err;
     err = kListInit(&amp;pending);
     if (err != RK_ERR_SUCCESS)
         return err;
-    err = kMailboxInit(&amp;listMailbox, listSlot, 1UL, receiver);
+    err = kMailboxInit(&amp;listMailbox, listBuf, 1UL, receiver);
     if (err != RK_ERR_SUCCESS)
         return err;
     return kMboxInstallRecvCbk(&amp;listMailbox, advanceHead);
@@ -4954,40 +5064,47 @@ RK_ERR initLinkedMailbox(RK_TASK_HANDLE receiver)
 /* Each producer allocates and appends its own message node. */
 RK_ERR postValue(ULONG value)
 {
-    MESSAGE_NODE *message = kMemPartitionAlloc(&amp;nodePool);
-    if (message == NULL)
+    MESSAGE_NODE *mesgPtr = kMemPartitionAlloc(&amp;nodePool);
+    if (mesgPtr == NULL)
         return RK_ERR_MEM_EMPTY;
-    message-&gt;value = value;
+    mesgPtr-&gt;value = value;
 
     RK_CR_AREA
     RK_CR_ENTER
     RK_BOOL const wasEmpty = (RK_BOOL)(pending.size == 0UL);
-    RK_ERR err = kListAddTail(&amp;pending, &amp;message-&gt;link);
-    if ((err == RK_ERR_SUCCESS) &amp;&amp; (wasEmpty == RK_TRUE))
+    RK_ERR err = kListAddTail(&amp;pending, &amp;mesgPtr-&gt;link);
+    if (err == RK_ERR_SUCCESS)
     {
-        err = kMailboxSend(&amp;listMailbox, &amp;message, RK_NO_WAIT);
-        if (err != RK_ERR_SUCCESS)
-            requireSuccess(kListRemove(&amp;pending, &amp;message-&gt;link));
+        listMailbox.nItems = pending.size;
+        if (wasEmpty == RK_TRUE)
+        {
+            err = kMailboxSend(&amp;listMailbox, &amp;mesgPtr, RK_NO_WAIT);
+            if (err != RK_ERR_SUCCESS)
+            {
+                requireSuccess(kListRemove(&amp;pending, &amp;mesgPtr-&gt;link));
+                listMailbox.nItems = pending.size;
+            }
+        }
     }
     RK_CR_EXIT
 
     if (err != RK_ERR_SUCCESS)
-        requireSuccess(kMemPartitionFree(&amp;nodePool, message));
+        requireSuccess(kMemPartitionFree(&amp;nodePool, mesgPtr));
     return err;
 }
 
 /* The receive callback advances the head before this call returns.
  * The receiver owns the removed node and eventually returns it to the pool. */
-RK_ERR receiveValue(ULONG *value, RK_TICK timeout)
+RK_ERR receiveValue(ULONG *valuePtr, RK_TICK timeout)
 {
-    if (value == NULL)
+    if (valuePtr == NULL)
         return RK_ERR_OBJ_NULL;
-    MESSAGE_NODE *message = NULL;
-    RK_ERR err = kMailboxRecv(&amp;listMailbox, &amp;message, timeout);
+    MESSAGE_NODE *mesgPtr = NULL;
+    RK_ERR err = kMailboxRecv(&amp;listMailbox, &amp;mesgPtr, timeout);
     if (err != RK_ERR_SUCCESS)
         return err;
-    *value = message-&gt;value;
-    return kMemPartitionFree(&amp;nodePool, message);
+    *valuePtr = mesgPtr-&gt;value;
+    return kMemPartitionFree(&amp;nodePool, mesgPtr);
 }</code></pre>
 </div>
 </div>
@@ -5056,9 +5173,7 @@ raised to the receiver ceiling.</p>
 <div class="sect4">
 <h5 id="query_and_dynamic_lifetime">9.3.3.2. Query and dynamic lifetime</h5>
 <div class="paragraph">
-<p><code>kBroadcastMesgQuery()</code> snapshots uncommitted parked receivers, waiting
-threshold senders, and active recipients of the current frame. Active recipients
-include deferred and ready tasks that have not yet consumed their copies.</p>
+<p><code>kBroadcastMesgQuery(broadcast, &amp;info)</code> snapshots eligible uncommitted receivers, waiting threshold senders, active recipients, frame configuration and ceiling membership in <code>info.data.broadcastMesg</code>. Active recipients include deferred and ready tasks that have yet to consume their copies.</p>
 </div>
 <div class="paragraph">
 <p>With <code>RK_CONF_DYNAMIC_OBJECTS</code>, <code>kBroadcastMesgCreate()</code> allocates an object
@@ -6476,10 +6591,120 @@ So I kept the <em>MRM</em> name.
 </div>
 </div>
 <div class="sect1">
-<h2 id="error_handling">10. <strong><em>Error Handling</em></strong></h2>
+<h2 id="device_drivers">10. Device Drivers</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The application-level device interface permits tasks to operate peripherals through a common set of functions. A device consists of an <code>RK_DEVICE</code> with a table of operations (<code>RK_DEVICE_OPS</code>) and a context pointer. The application allocates and initializes the concrete device and its storage. Drivers reside in <code>devices/</code>, outside the kernel services.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">RK_ERR kDevOpen(RK_DEVICE const *devicePtr, VOID const *configPtr);
+RK_ERR kDevClose(RK_DEVICE const *devicePtr);
+LONG kDevRead(RK_DEVICE const *devicePtr, VOID *bufPtr, ULONG bytes);
+LONG kDevWrite(RK_DEVICE const *devicePtr, VOID const *bufPtr, ULONG bytes);
+RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr);</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>kDevRead()</code> and <code>kDevWrite()</code> return the number of bytes transferred, zero when no transfer is possible, or a negative error. Transfers are nonblocking. Open and close are task-context operations. The configuration and status types depend on the concrete device. <code>RK_DEV_IOCTL_GET_STATUS</code> copies its current status into a caller-provided structure. <code>RK_DEV_IOCTL_SET_NOTIFY</code> installs a configurable <code>RK_DEVICE_NOTIFY</code> callback on devices which support notifications. Passing <code>NULL</code> removes the callback.</p>
+</div>
+<div class="paragraph">
+<p>An application can suspend on task events when it needs to wait for I/O. A peripheral ISR updates the device and invokes its notification callback. The callback can use <code>kEventSet()</code> to ready the interested task. Device state and FIFO transfers use the kernel&#8217;s interrupt critical sections. The size of the FIFO and the number of bytes requested determine the maximum amount of data copied while interrupts are masked. Applications can use a mutex with priority inheritance or priority ceiling when a higher-level I/O transaction must be serialized between tasks.</p>
+</div>
+<div class="sect2">
+<h3 id="tty_device">10.1. TTY (USART byte stream)</h3>
+<div class="paragraph">
+<p><code>RK_TTY</code> combines two <code>RK_FIFO</code> objects, one for reception and one for transmission. The application supplies independently word-aligned backing storage and an <code>RK_TTY_PORT_OPS</code> table. The hardware implementation configures the USART, controls its transmit-empty interrupt and reports when transmission is physically complete. <code>RK_TTY_LINE</code> selects the baud rate, parity (none, even or odd) and one or two stop bits for an eight-bit payload.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>A receive ISR calls <code>kTTYReceiveFromISR()</code> to enqueue incoming bytes. When RX storage is full, excess incoming bytes are discarded and counted. <code>kDevRead()</code> copies the available bytes into the application&#8217;s buffer.</p>
+</li>
+<li>
+<p><code>kDevWrite()</code> enqueues as many bytes as will fit and enables the transmit interrupt. The transmit ISR calls <code>kTTYTransmitFromISR()</code> to obtain the next byte and writes that byte to the USART data register. The TTY disables the transmit-empty interrupt once the FIFO is empty.</p>
+</li>
+<li>
+<p>A port reports parity, framing, noise or overrun errors through <code>kTTYReportRxErrorFromISR()</code>. <code>RK_TTY_STATUS</code> contains the line configuration, both FIFO occupancies and capacities, dropped-byte and hardware-error counts, accumulated error flags and transmission-idle state.</p>
+</li>
+<li>
+<p><code>RK_TTY_EVENT_RX_READY</code> signals received data, <code>RK_TTY_EVENT_TX_SPACE</code> signals a transition from a full TX FIFO to available space, and <code>RK_TTY_EVENT_RX_ERROR</code> signals an overflow or a hardware receive error.</p>
+</li>
+<li>
+<p>Close returns <code>RK_DEV_ERR_BUSY</code> while the transmit FIFO contains bytes or the USART is still shifting its last byte. A subsequent open resets both FIFOs and the error counters. Closing removes the notification callback.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>For an application which uses the USART2 implementation for the STM32F103RB through the ST-LINK virtual COM port, the initialization can be written as follows. The two backing buffers belong to the application.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-c hljs" data-lang="c">#include &lt;kapi.h&gt;
+#include &lt;kstm32f103rb_devices.h&gt;
+
+static RK_TTY tty;
+static BYTE rxBuf[128] K_ALIGN(RK_WORD_SIZE);
+static BYTE txBuf[128] K_ALIGN(RK_WORD_SIZE);
+static RK_STM32F103_IRQ_CONFIG irqConfig = {5U};
+
+VOID InitTTY(VOID)
+{
+    RK_TTY_INIT const init = {
+        .opsPtr = &amp;RK_STM32F103_USART2_OPS,
+        .contextPtr = &amp;irqConfig,
+        .rxBufPtr = rxBuf, .rxCapacity = sizeof(rxBuf),
+        .txBufPtr = txBuf, .txCapacity = sizeof(txBuf)
+    };
+    RK_TTY_LINE const line = {115200UL, RK_TTY_PARITY_NONE, 1U};
+    kTTYInit(&amp;tty, &amp;init);
+    kDevOpen(&amp;tty.device, &amp;line);
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>A TTY consumer can install a callback that posts an event to its task handle. When it reads zero bytes, it waits on the receive event and checks the FIFO again upon awakening. Similarly, a writer retries a partial transfer using the remaining source bytes and waits on a transmit-space event if there is no room. Task events retain notifications posted before the task starts waiting.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="hardware_timer_device">10.2. Hardware Timer Device</h3>
+<div class="paragraph">
+<p><code>RK_TIMER_DEVICE</code> uses a peripheral timer to generate interrupts at a programmed period, independently of the kernel system tick. The application supplies the <code>RK_TIMER_DEVICE_PORT_OPS</code> implementation. The <code>RK_TIMER_DEVICE_CONFIG</code> structure contains <code>periodUs</code> and a <code>periodic</code> flag. Open configures a stopped timer, <code>RK_DEV_IOCTL_START</code> starts it, and <code>RK_DEV_IOCTL_STOP</code> stops it. Writing an <code>RK_TIMER_DEVICE_CONFIG</code> record reconfigures a stopped timer. Closing stops the peripheral and releases it.</p>
+</div>
+<div class="paragraph">
+<p>The port calls <code>kTimerDeviceExpiredFromISR()</code> for each hardware expiration observed by the ISR. This increments a pending count and delivers <code>RK_TIMER_DEVICE_EVENT_EXPIRED</code> to the installed callback. A read with room for an <code>ULONG</code> returns the accumulated expiration count and clears it atomically, or returns zero if no expiration is pending. The count is saturated at <code>ULONG_MAX</code>. A one-shot timer automatically changes to the stopped state after its expiration. <code>RK_TIMER_DEVICE_STATUS</code> includes the requested configuration, actual period, pending count and running state. If several hardware updates occur before the interrupt is serviced, the peripheral&#8217;s update flag can coalesce them.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="watchdog_device">10.3. Watchdog Device</h3>
+<div class="paragraph">
+<p><code>RK_WATCHDOG</code> is initialized with an <code>RK_WATCHDOG_PORT_OPS</code> implementation and opened with an <code>RK_WATCHDOG_CONFIG</code> containing the requested timeout in milliseconds. <code>RK_DEV_IOCTL_START</code> arms the watchdog explicitly. The task can subsequently write any nonempty byte buffer to refresh the watchdog once, or issue <code>RK_DEV_IOCTL_REFRESH</code>. A read returns an <code>RK_WATCHDOG_STATUS</code> record, including the requested timeout, actual nominal timeout, running and starting state, start result and previous watchdog reset flag. The STM32 independent watchdog cannot be stopped in software after arming. Close is therefore permitted before start, and returns <code>RK_DEV_ERR_BUSY</code> once the hardware is running. A task responsible for monitoring application health can decide when the watchdog should be refreshed.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="stm32f103rb_devices">10.4. STM32F103RB Implementation</h3>
+<div class="paragraph">
+<p>The supplied board port supports USART1 (PA9 TX, PA10 RX), USART2 (PA2 TX, PA3 RX), TIM2 and IWDG. USART2 connects to the Nucleo-F103RB ST-LINK virtual COM port. The existing <code>USART2_IRQHandler()</code> dispatches to the TTY when USART2 is open and to the legacy console receiver otherwise. Closing the TTY restores the previous console configuration. While the TTY owns USART2, the trace console input and framed trace replies are suspended, and legacy console output uses the TTY FIFO on a partial-transfer basis. Applications should use <code>kDevWrite()</code> and handle partial transfers for reliable output. USART1 requires an application <code>USART1_IRQHandler()</code> forwarding to <code>kSTM32F103USART1IRQ()</code>, and the timer requires <code>TIM2_IRQHandler()</code> forwarding to <code>kSTM32F103TIM2IRQ()</code>. The corresponding IRQ priority must be at least as urgent as PendSV so that a context switch requested by an ISR occurs after the ISR returns. The default priority is 5 on STM32F103RB.</p>
+</div>
+<div class="paragraph">
+<p>The USART and timer clocks are derived from the configured core clock and the APB prescalers. TIM2 uses its 16-bit prescaler and auto-reload register, including the doubled timer clock when APB1 is prescaled. IWDG uses the LSI clock. The application can provide its measured LSI frequency in <code>RK_STM32F103_IWDG_CONFIG</code> (the default is 40 kHz). Watchdog timeouts are nominal because the LSI frequency varies. The watchdog port assumes the software-start option byte is selected. See the <a href="https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-and-stm32f107xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf">STM32F1 reference manual (RM0008)</a>.</p>
+</div>
+<div class="paragraph">
+<p>The complete example <code>app/examples/37_stm32f103rb_devices.c</code> receives and echoes bytes through USART2 on the ST-LINK virtual COM port (115200 baud, 8N1), wakes a task on periodic TIM2 interrupts and configures a watchdog with a nominal timeout of two seconds. Sending the character <code>w</code> in the same serial terminal arms the watchdog. The task subsequently refreshes it on each 250 ms timer expiration. Approximately once per second the task prints the accumulated timer expirations, echoed bytes, receive errors, watchdog state and refresh count through the USART2 TTY.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-shell hljs" data-lang="shell">make image PLATFORM=stm32f103rb APP=app/examples/37_stm32f103rb_devices.c TARGET=rk0_devices</code></pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="error_handling">11. <strong><em>Error Handling</em></strong></h2>
 <div class="sectionbody">
 <div class="sect2">
-<h3 id="fail_fast">10.1. Fail fast</h3>
+<h3 id="fail_fast">11.1. Fail fast</h3>
 <div class="paragraph">
 <p>While tracing and error handling are yet to be largely improved (and that is when the 1.0.0 version will be released), currently <em>RK0</em> employs a policy of <em>failing fast</em> in <strong>debug mode</strong>.</p>
 </div>
@@ -6506,7 +6731,7 @@ So I kept the <em>MRM</em> name.
 </div>
 </div>
 <div class="sect2">
-<h3 id="stack_overflow">10.2. Stack Overflow</h3>
+<h3 id="stack_overflow">11.2. Stack Overflow</h3>
 <div class="paragraph">
 <p>Stack overflow is detected (not prevented) using a "stack painting" with a sentinel word. Stack Overflow detection is enabled by defining the assembler preprocessor <code>__KDEF_STACKOVFLW</code> when compiling.</p>
 </div>
@@ -6536,7 +6761,7 @@ core/src/kmutex.c:425:6:kMutexQuery 56  static</pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="deadlocks">10.3. Deadlocks</h3>
+<h3 id="deadlocks">11.3. Deadlocks</h3>
 <div class="paragraph">
 <p>Most deadlock avoidance patterns are unsuitable to our domain. We shall be disciplined. Here there is a golden rule.</p>
 </div>
@@ -6675,7 +6900,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-19 19:04:33 -0300
+Last updated 2026-12-21 01:50:17 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
