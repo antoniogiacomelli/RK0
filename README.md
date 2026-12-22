@@ -167,6 +167,7 @@ make cppcheck-report
 
 ***
 Copyright (C) 2026 Antonio Giacomelli | All Rights Reserved | [www.rkernel0.org](http://www.rkernel0.org) | [📫](mailto:realtimekernel0@proton.me)
+
 ***
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25023273.svg)](https://doi.org/10.5281/zenodo.25023273)
 
