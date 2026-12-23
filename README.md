@@ -41,8 +41,7 @@ When application assembles a coordination protocol from generic primitives, it t
 * [RK0 Blog](https://rkernel0.org/blog/): blogs about RK0 and systems programming in general
   
 * [Architecture and Dependency Map](https://github.com/antoniogiacomelli/RK0/blob/main/docs/architecture.md): how the system is structured, in details. 
-  
-* [RK01 Repo](https://github.com/antoniogiacomelli/RK01): RK01 is a real-time kernel based on RK0 that splits user-space from kernel space, introducing the concept of _Task Domains_, for fault containment.
+   
 
 ***
 
@@ -166,7 +165,7 @@ make cppcheck-report
 > ⚠️ **Authorship.** I have formulated the interaction-driven design approach for real-time kernels. It is formally documented under my name. RK0 is an artefact that uses this design approach, under an open-source license. The design approach exists as a concept in its own right, separate from RK0/RK01. The concept is not the artefact; reproducing it without referencing its origin is plagiarism.
 
 ***
+(C) 2026 Antonio Giacomelli and Monoid System Software
 [📫](mailto:realtimekernel0@proton.me)
-
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25023273.svg)](https://doi.org/10.5281/zenodo.25023273)
 
