@@ -36,6 +36,13 @@
 *  single-file per-function when trying to make it as portable
 *  as possible, keeping minimal footprint. 
 *
+* Finally, if using the kernel with GNU-GCC you can leave every
+* feature ON that it will remove from the footprint what IS NEVER
+* CALLED. That is explained on the first kernel blog.
+* 
+* BUT, for ERROR CHECKING you should make it ON or OFF,
+* what the build RELEASE option does. 
+*
 *
 */
 
