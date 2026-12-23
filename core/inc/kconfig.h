@@ -14,6 +14,26 @@
 #ifndef RK_CONFIG_H
 #define RK_CONFIG_H
 
+/***
+* @description 
+* The kconfig.h works more like a 'just-in-case' then a real need
+* if you are using RK0 AS DISTRIBUTED
+*
+* The makefile already GNU GCC options that will remove code that is 
+* never used. So if you have a service enabled but never calls it
+* the compiler will remove garbage.
+*
+* @note Where it really matters
+*
+*  In macros that define ERROR CHECKING.
+*  If porting RK0 to another compiler that does not support
+*  these features. That's why you see some kernels with a 
+*  single-file per-function when trying to make it as portable
+*  as possible.
+*
+*
+*/
+
 #define ON 1U
 #define OFF 0U
 #define RK_CONFIG_BOOL_VALID(config) (((config) == ON) || ((config) == OFF))
