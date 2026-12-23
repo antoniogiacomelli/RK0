@@ -15,11 +15,11 @@
 #define RK_CONFIG_H
 
 /***
-* @description 
+* @details
 * The kconfig.h works more like a 'just-in-case' then a real need
 * if you are using RK0 AS DISTRIBUTED
 *
-* The makefile already GNU GCC options that will remove code that is 
+* The makefile already GNU GCC options that will remove code that is
 * never used. So if you have a service enabled but never calls it
 * the compiler will remove garbage as each function has its own
 * section.
@@ -31,17 +31,17 @@
 *     not as switching it ON or OFF.
 *
 *  2- If porting RK0 to another compiler that does not support
-*  the combination used in GNU GCC. 
-*  That's why you see some kernels with a 
+*  the combination used in GNU GCC.
+*  That's why you see some kernels with a
 *  single-file per-function when trying to make it as portable
-*  as possible, keeping minimal footprint. 
+*  as possible, keeping minimal footprint.
 *
 * Finally, if using the kernel with GNU-GCC you can leave every
 * feature ON that it will remove from the footprint what IS NEVER
 * CALLED. That is explained on the first kernel blog.
-* 
+*
 * BUT, for ERROR CHECKING you should make it ON or OFF,
-* what the build RELEASE option does. 
+* what the build RELEASE option does.
 *
 *
 */
