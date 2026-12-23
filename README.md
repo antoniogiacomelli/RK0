@@ -30,11 +30,11 @@ When application assembles a coordination protocol from generic primitives, it t
 
 #### Useful references
 
-* [Interaction-oriented design principles](https://github.com/antoniogiacomelli/RK0/wiki/Interaction%E2%80%90oriented-Services#no-fancy-words-an-original-design-principle): explains details of the design approach that mitigates semantics displacement.
+* [User Manual](https://rkernel0.org/wp-content/uploads/2026/12/usermanual.pdf): streamlined usage information
 
 * [RK0 Docbook](https://antoniogiacomelli.github.io/RK0/): compreehensive document with design internals, architecture, caveats and usage examples
 
-* [User Manual](https://github.com/antoniogiacomelli/RK0/wiki/User-Manual): streamlined usage information
+* [Interaction-oriented design principles](https://github.com/antoniogiacomelli/RK0/wiki/Interaction%E2%80%90oriented-Services#no-fancy-words-an-original-design-principle): explains details of the design approach that mitigates semantics displacement.
 
 * [RK0 Wiki](https://github.com/antoniogiacomelli/RK0/wiki): misc of information: requirement matrix, design patterns, setting up VSCode/QEMU/GDB on Linux/Win/MacOS, profiling metrics.
 
