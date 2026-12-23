@@ -7,7 +7,7 @@
 
 > 📫 **Using RK0?** I estimate that RK0 has around ~200 unique cloners. This is based on a 6-month tracking. If you’re one of them, I’d like to hear what you’re using RK0 for. [Get in touch](mailto:realtimekernel0@proton.me).
 
-<img width="1300" height="394" alt="image" src="https://github.com/user-attachments/assets/1f1fb4f8-2937-492d-ad80-410176828734" />
+<img width="1258" height="368" alt="image" src="https://github.com/user-attachments/assets/e1ab39c9-fe98-4949-8283-9547d283fa50" />
 
 
 Last 14 days tracked. Whenever important changes happen, the number of clones climbs quickly on an average of 2:1 (clones/unique). This pattern hasn't changed for more than 6 months. I would like to know how you are
