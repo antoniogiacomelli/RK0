@@ -21,15 +21,20 @@
 *
 * The makefile already GNU GCC options that will remove code that is 
 * never used. So if you have a service enabled but never calls it
-* the compiler will remove garbage.
+* the compiler will remove garbage as each function has its own
+* section.
 *
 * @note Where it really matters
 *
-*  In macros that define ERROR CHECKING.
-*  If porting RK0 to another compiler that does not support
-*  these features. That's why you see some kernels with a 
+*  1- In macros that define ERROR CHECKING.
+*     as here we are talking about trimming a functionality
+*     not as switching it ON or OFF.
+*
+*  2- If porting RK0 to another compiler that does not support
+*  the combination used in GNU GCC. 
+*  That's why you see some kernels with a 
 *  single-file per-function when trying to make it as portable
-*  as possible.
+*  as possible, keeping minimal footprint. 
 *
 *
 */
