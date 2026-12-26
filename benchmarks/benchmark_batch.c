@@ -78,6 +78,32 @@
 #error "IRQ Thread-Metric tests require RK_CONF_TRACE=OFF to keep IRQ timing isolated"
 #endif
 
+#ifdef RK_THREAD_METRIC_SILENT
+#if defined(STM32F103xB) || defined(RK_MCU_F103RB) ||                         \
+    defined(STM32F401xE) || defined(RK_MCU_F401RE)
+/* IRQs 37 and 38 are USART1 and USART2 in NVIC bank 1. */
+#define TM_USART_IRQ_MASK ((1UL << 5U) | (1UL << 6U))
+#endif
+
+/* The debugger reads this snapshot after a measurement window. Publish
+ * cycles last so an incomplete report cannot be mistaken for a result. */
+static volatile struct
+{
+    ULONG periodTotal;
+    ULONG relativeMs;
+    ULONG tickMs;
+    ULONG clockHz;
+    ULONG errors;
+    ULONG workers[5];
+    ULONG interrupts;
+    ULONG irqErrors;
+    ULONG cycles;
+} tmResult;
+#define TM_PRINT(...) ((void)0)
+#else
+#define TM_PRINT printf
+#endif
+
 static volatile ULONG tmReportCycles;
 static volatile ULONG tmErrors;
 
@@ -91,9 +117,10 @@ static VOID TmStopFault_(VOID)
 
 static VOID TmCheckErr_(RK_ERR const err, CHAR const *const wherePtr)
 {
+    K_UNUSE(wherePtr);
     if (err != RK_ERR_SUCCESS)
     {
-        printf("TM ERR %s %s err=%d\r\n", TM_BENCH_NAME, wherePtr, err);
+        TM_PRINT("TM ERR %s %s err=%d\r\n", TM_BENCH_NAME, wherePtr, err);
         tmErrors++;
         K_ASSERT(err == RK_ERR_SUCCESS);
         TmStopFault_();
@@ -127,10 +154,15 @@ static RK_TICK TmDurationTicks_(VOID)
 static VOID TmReportSimple_(ULONG const relativeMs, ULONG const periodTotal,
                             ULONG const total)
 {
-    printf("\r\n**** RK0 Thread-Metric %s Test **** Relative Time: %lu ms\r\n",
+#ifdef RK_THREAD_METRIC_SILENT
+    tmResult.relativeMs = relativeMs;
+    tmResult.periodTotal = periodTotal;
+    tmResult.workers[0] = total;
+#endif
+    TM_PRINT("\r\n**** RK0 Thread-Metric %s Test **** Relative Time: %lu ms\r\n",
            TM_BENCH_TITLE, relativeMs);
-    printf("Time Period Total: %lu\r\n", periodTotal);
-    printf("Total: %lu errors=%lu tick_ms=%lu RK_CONF_SYSCORECLK=%lu "
+    TM_PRINT("Time Period Total: %lu\r\n", periodTotal);
+    TM_PRINT("Total: %lu errors=%lu tick_ms=%lu RK_CONF_SYSCORECLK=%lu "
            "RK_gSysCoreClock=%lu\r\n",
            total, tmErrors, RK_TICK_INTERVAL_MS, (ULONG)RK_CONF_SYSCORECLK,
            (ULONG)RK_gSysCoreClock);
@@ -140,18 +172,25 @@ static VOID TmReportSimple_(ULONG const relativeMs, ULONG const periodTotal,
 static VOID TmAfterReport_(VOID)
 {
     tmReportCycles++;
+#ifdef RK_THREAD_METRIC_SILENT
+    tmResult.tickMs = RK_TICK_INTERVAL_MS;
+    tmResult.clockHz = RK_gSysCoreClock;
+    tmResult.errors = tmErrors;
+    RK_COMPILER_BARRIER
+    tmResult.cycles = tmReportCycles;
+#endif
 
 #if (RK_THREAD_METRIC_CYCLES != 0UL)
     if (tmReportCycles >= (ULONG)RK_THREAD_METRIC_CYCLES)
     {
         if (tmErrors == 0UL)
         {
-            printf("TM PASS %s cycles=%lu errors=%lu\r\n", TM_BENCH_NAME,
+            TM_PRINT("TM PASS %s cycles=%lu errors=%lu\r\n", TM_BENCH_NAME,
                    tmReportCycles, tmErrors);
         }
         else
         {
-            printf("TM FAIL %s cycles=%lu errors=%lu\r\n", TM_BENCH_NAME,
+            TM_PRINT("TM FAIL %s cycles=%lu errors=%lu\r\n", TM_BENCH_NAME,
                    tmReportCycles, tmErrors);
         }
         TmStopPass_();
@@ -161,7 +200,7 @@ static VOID TmAfterReport_(VOID)
 
 static VOID TmBootReport_(VOID)
 {
-    printf("TM BOOT %s tick_ms=%lu RK_CONF_SYSCORECLK=%lu "
+    TM_PRINT("TM BOOT %s tick_ms=%lu RK_CONF_SYSCORECLK=%lu "
            "RK_gSysCoreClock=%lu\r\n",
            TM_BENCH_NAME, RK_TICK_INTERVAL_MS, (ULONG)RK_CONF_SYSCORECLK,
            (ULONG)RK_gSysCoreClock);
@@ -170,6 +209,12 @@ static VOID TmBootReport_(VOID)
 int main(void)
 {
     kCoreInit();
+#ifdef TM_USART_IRQ_MASK
+    RK_HW_REG(0xE000E184UL) = TM_USART_IRQ_MASK;
+    RK_HW_REG(0xE000E284UL) = TM_USART_IRQ_MASK;
+    RK_DSB
+    RK_ISB
+#endif
     TmBootReport_();
     kInit();
 
@@ -216,15 +261,24 @@ static VOID TmReportFiveCounters_(ULONG const relativeMs,
 
     if (maxDelta > 1UL)
     {
-        printf("TM FAIL %s counter skew average=%lu max_delta=%lu\r\n",
+        TM_PRINT("TM FAIL %s counter skew average=%lu max_delta=%lu\r\n",
                TM_BENCH_NAME, average, maxDelta);
         tmErrors++;
     }
 
-    printf("\r\n**** RK0 Thread-Metric %s Test **** Relative Time: %lu ms\r\n",
+#ifdef RK_THREAD_METRIC_SILENT
+    tmResult.relativeMs = relativeMs;
+    tmResult.periodTotal = periodTotal;
+    tmResult.workers[0] = c0;
+    tmResult.workers[1] = c1;
+    tmResult.workers[2] = c2;
+    tmResult.workers[3] = c3;
+    tmResult.workers[4] = c4;
+#endif
+    TM_PRINT("\r\n**** RK0 Thread-Metric %s Test **** Relative Time: %lu ms\r\n",
            TM_BENCH_TITLE, relativeMs);
-    printf("Time Period Total: %lu\r\n", periodTotal);
-    printf("Counters: %lu %lu %lu %lu %lu total=%lu average=%lu "
+    TM_PRINT("Time Period Total: %lu\r\n", periodTotal);
+    TM_PRINT("Counters: %lu %lu %lu %lu %lu total=%lu average=%lu "
            "max_delta=%lu errors=%lu tick_ms=%lu RK_CONF_SYSCORECLK=%lu "
            "RK_gSysCoreClock=%lu\r\n",
            c0, c1, c2, c3, c4, total, average, maxDelta, tmErrors,
@@ -247,15 +301,15 @@ static VOID TmReportFiveCounters_(ULONG const relativeMs,
      (RK_THREAD_METRIC_BENCH == RK_TM_BENCH_INTERRUPT_PREEMPTION))
 #if defined(STM32F103xB) || defined(RK_MCU_F103RB) ||                         \
     defined(STM32F401xE) || defined(RK_MCU_F401RE)
-/* The benchmark pends USART1 through the NVIC. The console uses USART2. */
-#define TM_IRQ_NUM (37UL)
-#define TM_IRQ_HANDLER USART1_IRQHandler
+/* Use a software-pended vector without enabling a UART or timer IRQ source. */
+#define TM_IRQ_NUM (28UL)
+#define TM_IRQ_HANDLER TIM2_IRQHandler
 #elif defined(QEMU_MACHINE_MICROBIT)
-#define TM_IRQ_NUM (2UL)
-#define TM_IRQ_HANDLER UART0_Handler
+#define TM_IRQ_NUM (0UL)
+#define TM_IRQ_HANDLER POWER_CLOCK_IRQHandler
 #else
-#define TM_IRQ_NUM (5UL)
-#define TM_IRQ_HANDLER UART0_Handler
+#define TM_IRQ_NUM (0UL)
+#define TM_IRQ_HANDLER GPIO_Handler
 #endif
 
 #define TM_IRQ_REG_INDEX (TM_IRQ_NUM >> 5U)
@@ -341,7 +395,7 @@ VOID TmBasicReport(VOID *args)
         ULONG const counter = tmBasicCounter;
         if (counter == lastCounter)
         {
-            printf("TM FAIL %s worker counter did not move\r\n",
+            TM_PRINT("TM FAIL %s worker counter did not move\r\n",
                    TM_BENCH_NAME);
             tmErrors++;
         }
@@ -666,13 +720,17 @@ VOID TmInterruptReport(VOID *args)
         if ((counter == lastCounter) || (irqCounter == lastIrq) ||
             (tmIrqErrors != 0UL))
         {
-            printf("TM FAIL %s no progress or irq error irq_errors=%lu\r\n",
+            TM_PRINT("TM FAIL %s no progress or irq error irq_errors=%lu\r\n",
                    TM_BENCH_NAME, tmIrqErrors);
             tmErrors++;
         }
 
         TmReportSimple_(relativeMs, counter - lastCounter, counter);
-        printf("Interrupts: total=%lu period=%lu irq_errors=%lu\r\n",
+#ifdef RK_THREAD_METRIC_SILENT
+        tmResult.interrupts = irqCounter;
+        tmResult.irqErrors = tmIrqErrors;
+#endif
+        TM_PRINT("Interrupts: total=%lu period=%lu irq_errors=%lu\r\n",
                irqCounter, irqCounter - lastIrq, tmIrqErrors);
         lastCounter = counter;
         lastIrq = irqCounter;
@@ -759,14 +817,21 @@ VOID TmIrqPreemptReport(VOID *args)
         if ((high == lastHigh) || (low == lastLow) ||
             (irqCounter == lastIrq) || (tmIrqErrors != 0UL))
         {
-            printf("TM FAIL %s no progress or irq error irq_errors=%lu\r\n",
+            TM_PRINT("TM FAIL %s no progress or irq error irq_errors=%lu\r\n",
                    TM_BENCH_NAME, tmIrqErrors);
             tmErrors++;
         }
 
         TmReportSimple_(relativeMs, high - lastHigh, high);
-        printf("Low thread: total=%lu period=%lu\r\n", low, low - lastLow);
-        printf("Interrupts: total=%lu period=%lu irq_errors=%lu\r\n",
+#ifdef RK_THREAD_METRIC_SILENT
+        tmResult.workers[1] = low;
+#endif
+        TM_PRINT("Low thread: total=%lu period=%lu\r\n", low, low - lastLow);
+#ifdef RK_THREAD_METRIC_SILENT
+        tmResult.interrupts = irqCounter;
+        tmResult.irqErrors = tmIrqErrors;
+#endif
+        TM_PRINT("Interrupts: total=%lu period=%lu irq_errors=%lu\r\n",
                irqCounter, irqCounter - lastIrq, tmIrqErrors);
         lastHigh = high;
         lastLow = low;
@@ -839,7 +904,7 @@ VOID TmMessageReport(VOID *args)
         ULONG const counter = tmMessageCounter;
         if (counter == lastCounter)
         {
-            printf("TM FAIL %s worker counter did not move\r\n",
+            TM_PRINT("TM FAIL %s worker counter did not move\r\n",
                    TM_BENCH_NAME);
             tmErrors++;
         }
@@ -899,7 +964,7 @@ VOID TmSyncReport(VOID *args)
         ULONG const counter = tmSyncCounter;
         if (counter == lastCounter)
         {
-            printf("TM FAIL %s worker counter did not move\r\n",
+            TM_PRINT("TM FAIL %s worker counter did not move\r\n",
                    TM_BENCH_NAME);
             tmErrors++;
         }
@@ -943,7 +1008,7 @@ VOID TmMemoryWorker(VOID *args)
 
         if (blockPtr == NULL)
         {
-            printf("TM ERR %s memory allocation returned NULL\r\n",
+            TM_PRINT("TM ERR %s memory allocation returned NULL\r\n",
                    TM_BENCH_NAME);
             tmErrors++;
             TmStopFault_();
@@ -969,7 +1034,7 @@ VOID TmMemoryReport(VOID *args)
         ULONG const counter = tmMemoryCounter;
         if (counter == lastCounter)
         {
-            printf("TM FAIL %s worker counter did not move\r\n",
+            TM_PRINT("TM FAIL %s worker counter did not move\r\n",
                    TM_BENCH_NAME);
             tmErrors++;
         }

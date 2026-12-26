@@ -613,6 +613,7 @@ endif
 
 run-transitive-priority-inheritance-mutexes:
 	$(call RUN_PUBLIC_QEMU_BENCH,transitive-priority-inheritance-mutexes,build/$(ARCH)_mutex_transitive_pi,app/examples/06_transitive_priority_inheritance.c,rk0_mutex_transitive_pi,-DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=5U -DRK_CONF_MUTEX=ON,PI PASS transitive priority inheritance)
+	@sed -n '/^PI[ :]/p' "$(QEMU_BENCH_LOG_DIR)/$(@:run-%=%).log"
 
 run-immediate-priority-ceiling-mutexes:
 	$(call RUN_PUBLIC_QEMU_BENCH,immediate-priority-ceiling-mutexes,build/$(ARCH)_mutex_ipcp,app/examples/13_immediate_priority_ceiling.c,rk0_mutex_ipcp,-DRK_QEMU_UNIT_TEST -DRK_CONF_N_USRTASKS_MAX=2U -DRK_CONF_MUTEX=ON,PC PASS immediate priority ceiling)

@@ -16,6 +16,7 @@
 #define RK_SOURCE_CODE
 
 #include <ktaskevents.h>
+#include <ksch.h>
 
 /*****************************************************************************/
 /* TASK EVENTS                                                               */
@@ -100,8 +101,7 @@ RK_ERR kEventGet(ULONG const requiredFlags, UINT const getOptions,
             return (err);
         }
     }
-    RK_gRunPtr->status = RK_SLEEPING_EV_FLAG;
-    /* swtch ctxt */
+    RK_TASK_STATUS_CHANGE(RK_SLEEPING_EV_FLAG);
     kPendCtxSwtch();
 
     RK_CR_EXIT

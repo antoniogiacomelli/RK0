@@ -262,7 +262,7 @@ static RK_ERR kMailboxQueueWait_(RK_MAILBOX *const mboxPtr,
     taskPtr->timeOut = RK_FALSE;
     taskPtr->timeoutNode.waitInfo = (UINTPTR)mesgPtr;
     taskPtr->waitingMailboxPtr = mboxPtr;
-    taskPtr->status = status;
+    RK_TASK_STATUS_CHANGE(status);
     return (RK_ERR_SUCCESS);
 }
 

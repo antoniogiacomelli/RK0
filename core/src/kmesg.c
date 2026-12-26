@@ -784,7 +784,7 @@ RK_ERR kMesgAlloc(RK_MEM_PARTITION *const poolPtr,
             }
         }
 
-        RK_gRunPtr->status = RK_WAITING_ALLOC;
+        RK_TASK_STATUS_CHANGE(RK_WAITING_ALLOC);
         RK_gRunPtr->mesgEndpointPtr->allocDestPtr = mesgPPtr;
         kTraceRecordObject(poolPtr, RK_TRACE_OP_WAIT_BLOCK, RK_ERR_SUCCESS,
                            poolPtr->waitingQueue.size + 1UL);
@@ -1250,7 +1250,7 @@ RK_ERR kMesgWait(RK_TASK_HANDLE const fromTaskHandle,
             }
         }
 
-        RK_gRunPtr->status = RK_RECEIVING;
+        RK_TASK_STATUS_CHANGE(RK_RECEIVING);
         RK_gRunPtr->mesgEndpointPtr->waitSenderPtr = fromTaskHandle;
         RK_gRunPtr->mesgEndpointPtr->waitDestPtr = mesgPPtr;
         RK_gRunPtr->mesgEndpointPtr->waitStatus = RK_ERR_SUCCESS;

@@ -34,6 +34,7 @@
 #define RK_SOURCE_CODE
 
 #include <ksleepq.h>
+#include <ksch.h>
 #include <ksystasks.h>
 #include <ktimer.h>
 #include <ktrace.h>
@@ -142,7 +143,7 @@ RK_ERR kSleepQueueSleep(RK_SLEEP_QUEUE *const kobj, RK_TICK const timeout)
             return (err);
         }
     }
-    RK_gRunPtr->status = RK_SLEEPING;
+    RK_TASK_STATUS_CHANGE(RK_SLEEPING);
     kTraceRecordObject(kobj, RK_TRACE_OP_WAIT_BLOCK, RK_ERR_SUCCESS,
                        kobj->waitingQueue.size + 1UL);
     kWaitQEnq(&kobj->waitingQueue, RK_gRunPtr, kobj->waitOrder);

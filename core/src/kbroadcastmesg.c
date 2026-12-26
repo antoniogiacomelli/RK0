@@ -12,6 +12,7 @@
 
 #define RK_SOURCE_CODE
 #include <kbroadcastmesg.h>
+#include <ksch.h>
 #include <kapi.h>
 #include <kstring.h>
 #include <ktrace.h>
@@ -462,7 +463,7 @@ RK_ERR kBroadcastMesgSendWaitN(RK_BROADCAST_MESG *const kobj,
                 return (kBroadcastMesgResult_(err));
             }
         }
-        RK_gRunPtr->status = RK_SENDING;
+        RK_TASK_STATUS_CHANGE(RK_SENDING);
         RK_gRunPtr->timeoutNode.waitInfo = RK_BROADCAST_WAIT_SEND;
         RK_gRunPtr->broadcastMinReceivers = minReceivers;
         err = kWaitQEnqByPrio(&kobj->waitingSenders, RK_gRunPtr);
@@ -567,7 +568,7 @@ RK_ERR kBroadcastMesgRecv(RK_BROADCAST_MESG *const kobj,
                 break;
             }
         }
-        RK_gRunPtr->status = RK_RECEIVING;
+        RK_TASK_STATUS_CHANGE(RK_RECEIVING);
         RK_gRunPtr->timeoutNode.waitInfo = RK_BROADCAST_WAIT_RECV;
         err = kWaitQEnqByPrio(&kobj->waitingReceivers, RK_gRunPtr);
         if (err != RK_ERR_SUCCESS)

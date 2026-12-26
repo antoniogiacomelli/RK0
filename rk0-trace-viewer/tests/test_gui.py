@@ -122,7 +122,11 @@ class ViewerTests(unittest.TestCase):
             console.port.setCurrentText("test-port")
             QTest.mouseClick(console.capture_button, Qt.MouseButton.LeftButton)
             backend.Serial.assert_called_once_with("test-port", 115200, timeout=0, write_timeout=0.25)
-            device.write.assert_called_once_with(b"\x1ecapture\r")
+            # This test feeds the receive chunks manually.
+            console.poll_timer.stop()
+            QTest.qWait(250)
+            self.assertEqual([call.args[0] for call in device.write.call_args_list],
+                             [bytes([byte]) for byte in b"\x1ecapture\r"])
             console.read_serial()
             console.read_serial()
             self.assertIsNone(console.last_capture)
@@ -139,7 +143,9 @@ class ViewerTests(unittest.TestCase):
                     console.command.setText("top")
                     QTest.keyClick(console.command, Qt.Key.Key_Return)
                     dialog.assert_called_once()
-            device.write.assert_called_with(b"\x1etop\r")
+            QTest.qWait(160)
+            self.assertEqual([call.args[0] for call in device.write.call_args_list[-5:]],
+                             [bytes([byte]) for byte in b"\x1etop\r"])
             console.read_serial()
             self.assertIn("ktrace> top", console.output.toPlainText())
             self.assertIn("top reply", console.output.toPlainText())

@@ -7,8 +7,6 @@
 #include <string.h>
 
 #define STACKSIZE 384U
-#define TTY_RX_EVENT RK_EVENT_1
-#define TTY_TX_EVENT RK_EVENT_2
 #define TIMER_EVENT  RK_EVENT_3
 #define TTY_ERR_EVENT RK_EVENT_4
 
@@ -36,7 +34,7 @@ static VOID Require_(RK_ERR err)
     }
 }
 
-/* Write a complete diagnostic string through the TTY, waiting for TX space. */
+/* Poll the port while filling the TX queue, then drain the final bytes. */
 static VOID TTYPrint_(CHAR const *bufPtr)
 {
     ULONG remaining = strlen(bufPtr);
@@ -45,15 +43,13 @@ static VOID TTYPrint_(CHAR const *bufPtr)
         LONG const count = kDevWrite(&tty.device, bufPtr, remaining);
         if (count < 0L)
             Require_((RK_ERR)count);
-        if (count == 0L)
-        {
-            Require_(kEventGet(TTY_TX_EVENT, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER));
-        }
-        else
-        {
-            bufPtr += count;
-            remaining -= (ULONG)count;
-        }
+        kSTM32F103USARTPoll();
+        bufPtr += count;
+        remaining -= (ULONG)count;
+    }
+    while (!kFIFOIsEmpty(&tty.tx))
+    {
+        kSTM32F103USARTPoll();
     }
 }
 
@@ -63,10 +59,6 @@ static VOID Notify_(RK_DEVICE const *devicePtr, ULONG events, VOID *argPtr)
     RK_TASK_EVENT flags = 0UL;
     if (devicePtr == &tty.device)
     {
-        if ((events & RK_TTY_EVENT_RX_READY) != 0UL)
-            flags |= TTY_RX_EVENT;
-        if ((events & RK_TTY_EVENT_TX_SPACE) != 0UL)
-            flags |= TTY_TX_EVENT;
         if ((events & RK_TTY_EVENT_RX_ERROR) != 0UL)
             flags |= TTY_ERR_EVENT;
     }
@@ -80,7 +72,7 @@ VOID DeviceTask(VOID *argsPtr)
 {
     (void)argsPtr;
     RK_TTY_INIT const init = {
-        .opsPtr = &RK_STM32F103_USART2_OPS, .contextPtr = &irqConfig,
+        .opsPtr = &RK_STM32F103_USART2_OPS, .contextPtr = NULL,
         .rxBufPtr = rxBuf, .rxCapacity = sizeof(rxBuf),
         .txBufPtr = txBuf, .txCapacity = sizeof(txBuf)
     };
@@ -116,6 +108,7 @@ VOID DeviceTask(VOID *argsPtr)
     ULONG watchdogRefreshes = 0UL;
     while (1)
     {
+        kSTM32F103USARTPoll();
         ULONG expirations;
         if (kDevRead(&timer.device, &expirations, sizeof(expirations)) > 0L)
         {
@@ -159,13 +152,12 @@ VOID DeviceTask(VOID *argsPtr)
             continue;
         }
         RK_TASK_EVENT flags = 0UL;
-        RK_ERR const err = kEventGet(TTY_RX_EVENT | TTY_TX_EVENT | TTY_ERR_EVENT | TIMER_EVENT,
-                                     RK_EVENT_ANY, &flags, RK_MS_TO_TICKS(1500UL));
-        if (err == RK_ERR_TIMEOUT)
-        {
-            TTYPrint_("No device events for 1500 ms. Check TIM2 interrupts.\r\n");
+        if (!kFIFOIsEmpty(&tty.tx))
             continue;
-        }
+        RK_ERR const err = kEventGet(TTY_ERR_EVENT | TIMER_EVENT,
+                                     RK_EVENT_ANY, &flags, 1UL);
+        if (err == RK_ERR_TIMEOUT)
+            continue;
         Require_(err);
         if ((flags & TTY_ERR_EVENT) != 0UL)
         {

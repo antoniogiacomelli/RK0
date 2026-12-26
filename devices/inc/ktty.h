@@ -34,7 +34,7 @@ typedef struct
 typedef struct
 {
     /* All port operations run with interrupts masked and must return promptly. */
-    /* Open prepares RX interrupts. Close disables the peripheral interrupts. */
+    /* Open configures reception. Close releases the peripheral. */
     RK_ERR (*open)(VOID *contextPtr, RK_TTY *ttyPtr, RK_TTY_LINE const *linePtr);
     VOID (*close)(VOID *contextPtr);
     VOID (*txInterrupt)(VOID *contextPtr, RK_BOOL enabled);
@@ -81,7 +81,7 @@ struct RK_TTY
 };
 
 RK_ERR kTTYInit(RK_TTY *ttyPtr, RK_TTY_INIT const *configPtr);
-/* Called by the hardware ISR. Callbacks must be ISR-safe. */
+/* ISR-safe FIFO service, also usable by a polling driver in task context. */
 ULONG kTTYReceiveFromISR(RK_TTY *ttyPtr, VOID const *bufPtr, ULONG bytes);
 /* Return the next byte and disable txInterrupt when TX becomes empty. */
 RK_BOOL kTTYTransmitFromISR(RK_TTY *ttyPtr, BYTE *bytePtr);

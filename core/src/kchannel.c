@@ -423,7 +423,7 @@ RK_ERR kChannelSend(RK_CHANNEL *const kobj, VOID const *const mesgPtr,
     kobj->requestBytes = mesgBytes;
     kobj->senderStatus = RK_ERR_SUCCESS;
     kobj->state = RK_CHANNEL_QUEUED;
-    senderPtr->status = RK_SENDING;
+    RK_TASK_STATUS_CHANGE(RK_SENDING);
     kTaskUpdateEffectivePrioChain(kobj->receiver);
     kTraceRecordObject(kobj, RK_TRACE_OP_SEND_BLOCK, RK_ERR_SUCCESS, mesgBytes);
     kPendCtxSwtch();
@@ -498,7 +498,7 @@ RK_ERR kChannelRecv(RK_CHANNEL *const kobj, VOID *const recvPtr,
     kobj->data.send.capacity = capacity;
     kobj->data.send.bytesPtr = bytesPtr;
     kobj->receiverWaiting = RK_TRUE;
-    receiverPtr->status = RK_RECEIVING;
+    RK_TASK_STATUS_CHANGE(RK_RECEIVING);
     kTraceRecordObject(kobj, RK_TRACE_OP_RECV_BLOCK, RK_ERR_SUCCESS, capacity);
     kPendCtxSwtch();
     RK_CR_EXIT
@@ -563,7 +563,7 @@ RK_ERR kChannelCall(RK_CHANNEL *const kobj,
     kChannelBytesSet_(attrPtr->replyBytesPtr, 0UL);
     kobj->senderStatus = RK_ERR_SUCCESS;
     kobj->state = RK_CHANNEL_QUEUED;
-    senderPtr->status = RK_RECEIVING;
+    RK_TASK_STATUS_CHANGE(RK_RECEIVING);
     kTaskUpdateEffectivePrioChain(kobj->receiver);
     if (kChannelReceiverWaiting_(kobj) == RK_TRUE)
     {
@@ -660,7 +660,7 @@ RK_ERR kChannelAccept(RK_CHANNEL *const kobj,
             return (err);
         }
         kobj->receiverWaiting = RK_TRUE;
-        receiverPtr->status = RK_RECEIVING;
+        RK_TASK_STATUS_CHANGE(RK_RECEIVING);
         kPendCtxSwtch();
         RK_CR_EXIT
         RK_CR_ENTER
@@ -799,7 +799,7 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
     /* The caller can have the same priority as the server. Block explicitly
      * so it can resume in kChannelCall and finish the transaction.
      */
-    RK_gRunPtr->status = RK_SENDING;
+    RK_TASK_STATUS_CHANGE(RK_SENDING);
     kPendCtxSwtch();
     RK_CR_EXIT
     return (err);

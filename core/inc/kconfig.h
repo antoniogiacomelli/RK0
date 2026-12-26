@@ -56,6 +56,50 @@
 
 /* Boolean switches build the named service when ON and omit it when OFF. */
 
+/* Thread-Metric builds one workload per image. The IDs are defined in
+ * benchmarks/benchmark_batch.c. Keep only its services and application tasks. */
+#ifdef RK_THREAD_METRIC_BENCH
+#ifndef RK_CONF_TRACE
+#define RK_CONF_TRACE (OFF)
+#endif
+#define RK_CONF_DYNAMIC_TASK (OFF)
+#define RK_CONF_DYNAMIC_OBJECTS (OFF)
+#define RK_CONF_POSTPROC (OFF)
+#define RK_CONF_WATCHDOG (OFF)
+#define RK_CONF_ROUND_UP_MS_TO_TICKS (OFF)
+#define RK_CONF_SLEEP_RELEASE (OFF)
+#define RK_CONF_SLEEP_UNTIL (OFF)
+#define RK_CONF_BUSY_DELAY (OFF)
+#define RK_CONF_CALLOUT_TIMER (OFF)
+#define RK_CONF_MUTEX (OFF)
+#define RK_CONF_SLEEP_QUEUE (OFF)
+#define RK_CONF_BARRIER (OFF)
+#define RK_CONF_CONDVAR (OFF)
+#define RK_CONF_MAILBOX (OFF)
+#define RK_CONF_BROADCAST_MESG (OFF)
+#define RK_CONF_CHANNEL (OFF)
+#define RK_CONF_MRM (OFF)
+#define RK_CONF_ERR_CHECK (OFF)
+#define RK_CONF_FAULT (OFF)
+#define RK_CONF_FAULT_PRINT_STDERR (OFF)
+
+/* Interrupt processing (4) and synchronization (7) use semaphores. */
+#define RK_CONF_SEMAPHORE ((RK_THREAD_METRIC_BENCH == 4) || (RK_THREAD_METRIC_BENCH == 7))
+/* Message processing (6) uses owned asynchronous messages. */
+#define RK_CONF_ASYNCH_MESG (RK_THREAD_METRIC_BENCH == 6)
+
+/* The reporter runs alongside five scheduling workers, two interrupt
+ * preemption workers, or one worker in the other cases. */
+#undef RK_CONF_N_USRTASKS_MAX
+#if (RK_THREAD_METRIC_BENCH == 2) || (RK_THREAD_METRIC_BENCH == 3)
+#define RK_CONF_N_USRTASKS_MAX (6U)
+#elif (RK_THREAD_METRIC_BENCH == 5)
+#define RK_CONF_N_USRTASKS_MAX (3U)
+#else
+#define RK_CONF_N_USRTASKS_MAX (2U)
+#endif
+#endif /* RK_THREAD_METRIC_BENCH */
+
 /***[ TARGET ARCHITECTURE *****************************************************/
 /* Selects the reduced ARMv6-M implementation and its smaller default limits. */
 #ifndef RK_CONF_ARMV6M
@@ -73,7 +117,17 @@
 
 /* System-task stack sizes in words. Keep them 8-byte aligned. */
 #define RK_CONF_IDLE_STACKSIZE (128)
+#ifndef RK_CONF_POSTPROC
+#define RK_CONF_POSTPROC (ON)
+#endif
+#if (RK_CONF_POSTPROC == ON)
 #define RK_CONF_POSTPROC_STACKSIZE (192)
+#endif
+
+/* The watchdog is a device driver. Starting it requires an explicit request. */
+#ifndef RK_CONF_WATCHDOG
+#define RK_CONF_WATCHDOG (ON)
+#endif
 
 /***[ KERNEL TRACE CONSOLE ***************************************************/
 /* Builds the trace task, trace records, and interactive trace console. */
@@ -246,7 +300,7 @@
  */
 
 #ifndef RK_CONF_ROUND_UP_MS_TO_TICKS
-#define RK_CONF_ROUND_UP_MS_TO_TICKS (ON)
+#define RK_CONF_ROUND_UP_MS_TO_TICKS (OFF)
 #endif
 /*
  * Rounding affects relative delays, periodic release intervals and
@@ -365,7 +419,7 @@ static tasks through kSleepRelease(). */
 /* Prints captured fault information to stderr. */
 #ifndef RK_CONF_FAULT_PRINT_STDERR
 #if (RK_CONF_ERR_CHECK == ON)
-#define RK_CONF_FAULT_PRINT_STDERR (ON)
+#define RK_CONF_FAULT_PRINT_STDERR (OFF)
 #endif
 #endif
 #endif /* NDEBUG */
@@ -378,12 +432,21 @@ static tasks through kSleepRelease(). */
 
 
 #if (!RK_CONFIG_BOOL_VALID(RK_CONF_ARMV6M) ||                               \
+     !RK_CONFIG_BOOL_VALID(RK_CONF_POSTPROC) ||                             \
+     !RK_CONFIG_BOOL_VALID(RK_CONF_WATCHDOG) ||                             \
      !RK_CONFIG_BOOL_VALID(RK_CONF_TRACE) ||                                \
      !RK_CONFIG_BOOL_VALID(RK_CONF_TRACE_FRAME_STDOUT) ||                   \
      !RK_CONFIG_BOOL_VALID(RK_CONF_TRACE_TASK_PRIO_HISTORY) ||              \
      !RK_CONFIG_BOOL_VALID(RK_CONF_DYNAMIC_TASK) ||                         \
      !RK_CONFIG_BOOL_VALID(RK_CONF_DYNAMIC_OBJECTS))
 #error "Task and scheduler switches must be ON or OFF"
+#endif
+
+/* With no PostProc task, PendSV handles batches of expired waits. */
+#if (RK_CONF_POSTPROC == OFF) &&                                           \
+    ((RK_CONF_DYNAMIC_TASK == ON) || (RK_CONF_CALLOUT_TIMER == ON) ||       \
+     (RK_CONF_SLEEP_QUEUE == ON) || (RK_CONF_BROADCAST_MESG == ON))
+#error "Dynamic tasks, callouts, sleep queues and broadcasts require PostProc"
 #endif
 
 #if (!RK_CONFIG_BOOL_VALID(RK_CONF_ROUND_UP_MS_TO_TICKS) ||                 \

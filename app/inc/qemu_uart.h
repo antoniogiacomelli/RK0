@@ -21,10 +21,6 @@ extern "C" {
 
 void kPutc(char const c);
 void kPuts(const char *strPtr);
-#if defined(STM32F103xB) || defined(RK_MCU_F103RB)
-/* Enable USART2 reception. The callback runs in interrupt context. */
-void kUartRxEnable(void (*receive)(char));
-#endif
 #if (RK_CONF_TRACE == ON)
 int kTraceUartGetc(char *chPtr);
 void kTraceUartRxEnable(void);
@@ -36,15 +32,8 @@ void kTraceUartRxEnable(void);
 #define UART0_BASE 0x4000C000
 #define UART0_DR  (*(volatile unsigned *)(UART0_BASE + 0x00)) /* Data register */
 #define UART0_FR  (*(volatile unsigned *)(UART0_BASE + 0x18)) /* Fifo register */
-#define UART0_IMSC (*(volatile unsigned *)(UART0_BASE + 0x38)) /* Interrupt mask */
-#define UART0_ICR (*(volatile unsigned *)(UART0_BASE + 0x44)) /* Interrupt clear */
 #define UART0_FR_TXFF (1U << 5)   /* FIFO Full */
 #define UART0_FR_RXFE (1U << 4)   /* RX FIFO Empty */
-#define UART0_RXIM (1U << 4)
-#define UART0_RTIM (1U << 6)
-#define UART0_RXIC (1U << 4)
-#define UART0_RTIC (1U << 6)
-#define UART0_IRQN (5U)
 #endif
 
 #elif defined(QEMU_MACHINE_MICROBIT)
@@ -56,8 +45,6 @@ void kTraceUartRxEnable(void);
 #define UART_TASKS_STOPTX  (*(volatile unsigned long *)(NRF_UART_BASE + 0x00C))
 #define UART_EVENTS_RXDRDY (*(volatile unsigned long *)(NRF_UART_BASE + 0x108))
 #define UART_EVENTS_TXDRDY (*(volatile unsigned long *)(NRF_UART_BASE + 0x11C))
-#define UART_INTENSET      (*(volatile unsigned long *)(NRF_UART_BASE + 0x304))
-#define UART_INTENCLR      (*(volatile unsigned long *)(NRF_UART_BASE + 0x308))
 #define UART_ENABLE        (*(volatile unsigned long *)(NRF_UART_BASE + 0x500))
 #define UART_PSELRXD       (*(volatile unsigned long *)(NRF_UART_BASE + 0x514))
 #define UART_PSELTXD       (*(volatile unsigned long *)(NRF_UART_BASE + 0x50C))
@@ -67,8 +54,6 @@ void kTraceUartRxEnable(void);
 #define UART_TXD           (*(volatile unsigned long *)(NRF_UART_BASE + 0x51C))
 #define UART_ENABLE_TXRX   (4U)          /* value to enable UART */
 #define UART_BAUD_115200   (0x01D7E000U) /* 115200 baud per nRF51 spec */
-#define UART_INT_RXDRDY    (1UL << 2)
-#define UART0_IRQN         (2U)
 #define UART_PSEL_UNUSED   (0xFFFFFFFFU)
 /* micro:bit v1 routes UART TX to P0.24 */
 #define MICROBIT_TX_PIN (24U)

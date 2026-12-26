@@ -79,6 +79,7 @@ struct  RK_OBJ_TCB
     ULONG preempt;       /* 1 if task is preemptable, 0 if not (exceptional) */
     ULONG schLock;       /* Scheduler lock depth owned */
     RK_BOOL init;
+    RK_BOOL yield;         /* Voluntary dispatch pending until PendSV */
     /* --- dont change end --- */
 
     /* Resume requests received whilst not self-suspended. */

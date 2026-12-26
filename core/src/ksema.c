@@ -16,6 +16,7 @@
 #define RK_SOURCE_CODE
 
 #include <ksema.h>
+#include <ksch.h>
 #include <ktrace.h>
 #if (RK_CONF_SEMAPHORE == ON)
 /******************************************************************************/
@@ -177,7 +178,7 @@ RK_ERR kSemaphorePend(RK_SEMAPHORE *const kobj, const RK_TICK timeout)
                 return (err);
             }
         }
-        RK_gRunPtr->status = RK_BLOCKED;
+        RK_TASK_STATUS_CHANGE(RK_BLOCKED);
         kTraceRecordObject(kobj, RK_TRACE_OP_PEND_BLOCK, RK_ERR_SUCCESS,
                            kobj->waitingQueue.size + 1UL);
         kWaitQEnq(&kobj->waitingQueue, RK_gRunPtr, kobj->waitOrder);
@@ -237,7 +238,8 @@ RK_ERR kSemaphorePost(RK_SEMAPHORE *const kobj)
 
     RK_TCB *nextTCBPtr = NULL;
     RK_ERR ret = -1;
-    if (kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr) == RK_ERR_SUCCESS)
+    if ((kobj->waitingQueue.size != 0UL) &&
+        (kWaitQDeq(&kobj->waitingQueue, &nextTCBPtr) == RK_ERR_SUCCESS))
     {
         if (nextTCBPtr->timeoutNode.timeoutType == RK_TIMEOUT_BLOCKING)
         {

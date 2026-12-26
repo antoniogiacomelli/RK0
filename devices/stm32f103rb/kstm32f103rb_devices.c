@@ -26,9 +26,6 @@
 #define USART_SR_RXNE  (1UL << 5)
 #define USART_SR_TC    (1UL << 6)
 #define USART_SR_TXE   (1UL << 7)
-#define USART_CR1_RXNEIE (1UL << 5)
-#define USART_CR1_TXEIE  (1UL << 7)
-#define USART_CR1_PEIE   (1UL << 8)
 #define USART_CR1_PS     (1UL << 9)
 #define USART_CR1_PCE    (1UL << 10)
 #define USART_CR1_M      (1UL << 12)
@@ -83,11 +80,12 @@ static USART_PORT USART2_ = {
     .gpioReg = 0x40010800UL, .remapBit = 1UL << 3,
     .txPin = 2U, .apbShift = 8U, .irq = 38U
 };
-static BYTE USART2PreviousPriority_;
 static RK_TIMER_DEVICE *tim2OwnerPtr;
+#if (RK_CONF_WATCHDOG == ON)
 static RK_BOOL IWDGClaimed_;
 static ULONG IWDGPrescaler_;
 static ULONG IWDGReload_;
+#endif
 
 static ULONG APBDivider_(UINT shift)
 {
@@ -129,14 +127,11 @@ static VOID IRQEnable_(UINT irq, UINT priority)
     RK_HW_REG(0xE000E100UL + 4UL * (irq / 32U)) = 1UL << (irq % 32U);
 }
 
-static RK_ERR USARTOpen_(USART_PORT *portPtr, VOID const *contextPtr, RK_TTY *ttyPtr,
+static RK_ERR USARTOpen_(USART_PORT *portPtr, RK_TTY *ttyPtr,
                          RK_TTY_LINE const *linePtr)
 {
     if (portPtr->ownerPtr != NULL)
         return (RK_DEV_ERR_BUSY);
-    UINT const priority = IRQPriority_(contextPtr);
-    if (!IRQPrioritySupported_(priority))
-        return (RK_ERR_INVALID_PRIO);
     ULONG const clock = RK_gSysCoreClock / APBDivider_(portPtr->apbShift);
     /* Oversampling by 16: BRR encodes clock/baud in units of 1/16. */
     if (linePtr->baud == 0UL)
@@ -168,17 +163,16 @@ static RK_ERR USARTOpen_(USART_PORT *portPtr, VOID const *contextPtr, RK_TTY *tt
                                (0x8BUL << txShift);
     USART_BRR(portPtr) = (ULONG)brr;
     USART_CR2(portPtr) = (linePtr->stopBits == 2U) ? (2UL << 12) : 0UL;
-    USART_CR3(portPtr) = 1UL; /* EIE: framing, noise and overrun interrupts */
-    ULONG cr1 = USART_CR1_UE | USART_CR1_RXNEIE | (1UL << 3) | (1UL << 2);
+    USART_CR3(portPtr) = 0UL;
+    ULONG cr1 = USART_CR1_UE | (1UL << 3) | (1UL << 2);
     if (linePtr->parity != RK_TTY_PARITY_NONE)
     {
-        cr1 |= USART_CR1_M | USART_CR1_PCE | USART_CR1_PEIE;
+        cr1 |= USART_CR1_M | USART_CR1_PCE;
         if (linePtr->parity == RK_TTY_PARITY_ODD)
             cr1 |= USART_CR1_PS;
     }
     portPtr->ownerPtr = ttyPtr;
     USART_CR1(portPtr) = cr1;
-    IRQEnable_(portPtr->irq, priority);
     return (RK_ERR_SUCCESS);
 }
 
@@ -195,12 +189,12 @@ static VOID USARTClose_(USART_PORT *portPtr)
                                (0x44UL << txShift);
 }
 
-static VOID USARTTxInterrupt_(USART_PORT const *portPtr, RK_BOOL enabled)
+/* The portable TTY requests TX service through this callback. The task
+ * polls TXE directly; the UART has no interrupt source to arm. */
+static VOID USARTTxInterrupt_(VOID *contextPtr, RK_BOOL enabled)
 {
-    if (enabled)
-        USART_CR1(portPtr) |= USART_CR1_TXEIE;
-    else
-        USART_CR1(portPtr) &= ~USART_CR1_TXEIE;
+    K_UNUSE(contextPtr);
+    K_UNUSE(enabled);
 }
 
 static RK_BOOL USARTTxIdle_(USART_PORT const *portPtr)
@@ -208,11 +202,11 @@ static RK_BOOL USARTTxIdle_(USART_PORT const *portPtr)
     return ((RK_BOOL)((USART_SR(portPtr) & USART_SR_TC) != 0UL));
 }
 
-static RK_BOOL USARTIRQ_(USART_PORT const *portPtr)
+static VOID USARTPoll_(USART_PORT const *portPtr)
 {
     RK_TTY *const ttyPtr = portPtr->ownerPtr;
     if (ttyPtr == NULL)
-        return (RK_FALSE);
+        return;
     ULONG const status = USART_SR(portPtr);
     ULONG const errors = status & USART_SR_ERROR;
     if ((status & (USART_SR_RXNE | USART_SR_ERROR)) != 0UL)
@@ -227,31 +221,25 @@ static RK_BOOL USARTIRQ_(USART_PORT const *portPtr)
                         RK_TTY_ERROR_NOISE)) == 0UL))
             kTTYReceiveFromISR(ttyPtr, &byte, 1UL);
     }
-    if (((status & USART_SR_TXE) != 0UL) && ((USART_CR1(portPtr) & USART_CR1_TXEIE) != 0UL))
+    if ((status & USART_SR_TXE) != 0UL)
     {
         BYTE byte;
         if (kTTYTransmitFromISR(ttyPtr, &byte))
             USART_DR(portPtr) = byte;
     }
-    return (RK_TRUE);
 }
 
 // cppcheck-suppress constParameterCallback
 static RK_ERR USART1Open_(VOID *contextPtr, RK_TTY *ttyPtr, RK_TTY_LINE const *linePtr)
 {
-    return (USARTOpen_(&USART1_, contextPtr, ttyPtr, linePtr));
+    K_UNUSE(contextPtr);
+    return (USARTOpen_(&USART1_, ttyPtr, linePtr));
 }
 
 static VOID USART1Close_(VOID *contextPtr)
 {
     (void)contextPtr;
     USARTClose_(&USART1_);
-}
-
-static VOID USART1TxInterrupt_(VOID *contextPtr, RK_BOOL enabled)
-{
-    (void)contextPtr;
-    USARTTxInterrupt_(&USART1_, enabled);
 }
 
 static RK_BOOL USART1TxIdle_(VOID const *contextPtr)
@@ -262,23 +250,14 @@ static RK_BOOL USART1TxIdle_(VOID const *contextPtr)
 
 RK_TTY_PORT_OPS const RK_STM32F103_USART1_OPS = {
     .open = USART1Open_, .close = USART1Close_,
-    .txInterrupt = USART1TxInterrupt_, .txIdle = USART1TxIdle_
+    .txInterrupt = USARTTxInterrupt_, .txIdle = USART1TxIdle_
 };
-
-VOID kSTM32F103USART1IRQ(VOID)
-{
-    USARTIRQ_(&USART1_);
-}
 
 // cppcheck-suppress constParameterCallback
 static RK_ERR USART2Open_(VOID *contextPtr, RK_TTY *ttyPtr, RK_TTY_LINE const *linePtr)
 {
-    volatile BYTE const *const prioPtr = (volatile BYTE *)0xE000E400UL;
-    BYTE const previous = prioPtr[USART2_.irq];
-    RK_ERR const err = USARTOpen_(&USART2_, contextPtr, ttyPtr, linePtr);
-    if (err == RK_ERR_SUCCESS)
-        USART2PreviousPriority_ = previous;
-    return (err);
+    K_UNUSE(contextPtr);
+    return (USARTOpen_(&USART2_, ttyPtr, linePtr));
 }
 
 /* An application console can restore its own configuration after release. */
@@ -290,15 +269,7 @@ static VOID USART2Close_(VOID *contextPtr)
 {
     (void)contextPtr;
     USARTClose_(&USART2_);
-    volatile BYTE *const prioPtr = (volatile BYTE *)0xE000E400UL;
-    prioPtr[USART2_.irq] = USART2PreviousPriority_;
     kSTM32F103USART2ConsoleResume();
-}
-
-static VOID USART2TxInterrupt_(VOID *contextPtr, RK_BOOL enabled)
-{
-    (void)contextPtr;
-    USARTTxInterrupt_(&USART2_, enabled);
 }
 
 static RK_BOOL USART2TxIdle_(VOID const *contextPtr)
@@ -309,7 +280,7 @@ static RK_BOOL USART2TxIdle_(VOID const *contextPtr)
 
 RK_TTY_PORT_OPS const RK_STM32F103_USART2_OPS = {
     .open = USART2Open_, .close = USART2Close_,
-    .txInterrupt = USART2TxInterrupt_, .txIdle = USART2TxIdle_
+    .txInterrupt = USARTTxInterrupt_, .txIdle = USART2TxIdle_
 };
 
 RK_TTY *kSTM32F103USART2Owner(VOID)
@@ -317,9 +288,13 @@ RK_TTY *kSTM32F103USART2Owner(VOID)
     return (USART2_.ownerPtr);
 }
 
-RK_BOOL kSTM32F103USART2IRQ(VOID)
+VOID kSTM32F103USARTPoll(VOID)
 {
-    return (USARTIRQ_(&USART2_));
+    RK_CR_AREA
+    RK_CR_ENTER
+    USARTPoll_(&USART1_);
+    USARTPoll_(&USART2_);
+    RK_CR_EXIT
 }
 
 // cppcheck-suppress constParameterCallback
@@ -406,6 +381,7 @@ VOID kSTM32F103TIM2IRQ(VOID)
 }
 
 // cppcheck-suppress constParameterCallback
+#if (RK_CONF_WATCHDOG == ON)
 static RK_ERR IWDGOpen_(VOID *contextPtr, RK_WATCHDOG_CONFIG const *configPtr,
                         ULONG *actualMsPtr, RK_BOOL *watchdogResetPtr)
 {
@@ -491,3 +467,4 @@ RK_WATCHDOG_PORT_OPS const RK_STM32F103_IWDG_OPS = {
     .open = IWDGOpen_, .start = IWDGStart_,
     .refresh = IWDGRefresh_, .close = IWDGClose_
 };
+#endif /* RK_CONF_WATCHDOG */

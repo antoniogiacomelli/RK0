@@ -39,8 +39,8 @@ static RK_TASK_HANDLE loggerHandle;
 #define TEST_IRQ_MASK 1UL
 VOID GPIO_Handler(VOID)
 #elif defined(QEMU_MACHINE_MICROBIT)
-#define TEST_IRQ_MASK (1UL << 2)
-VOID UART0_Handler(VOID)
+#define TEST_IRQ_MASK 1UL
+VOID POWER_CLOCK_IRQHandler(VOID)
 #else
 #error "This regression requires a supported QEMU target"
 #endif

@@ -412,7 +412,7 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 
 #ifndef RK_N_SYSTASKS
 
-#define RK_N_SYSTASKS 2U /* idle + post-processing */
+#define RK_N_SYSTASKS (1U + RK_CONF_POSTPROC) /* idle and optional PostProc */
 
 #endif
 

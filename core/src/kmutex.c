@@ -214,7 +214,7 @@ RK_ERR kMutexLock(RK_MUTEX *const kobj, RK_TICK const timeout)
                            kobj->waitingQueue.size + 1UL);
         kWaitQEnqByPrio(&kobj->waitingQueue, RK_gRunPtr);
 
-        RK_gRunPtr->status = RK_BLOCKED;
+        RK_TASK_STATUS_CHANGE(RK_BLOCKED);
         RK_gRunPtr->waitingForMutexPtr = kobj;
         if (kobj->protocol == RK_PRIO_INHERITANCE)
         {

@@ -3086,8 +3086,7 @@ VOID kTracePoll(VOID)
     }
 }
 
-/* Drains trace overflow records and handles UART console commands in task
- * context. Blocks until UART receive or trace overflow signals more work. */
+/* Poll UART once per tick. Trace overflow can wake the task sooner. */
 static VOID kTraceTask_(VOID *args)
 {
     RK_UNUSEARGS
@@ -3098,7 +3097,7 @@ static VOID kTraceTask_(VOID *args)
         kTraceOverflowDrain_();
         kTracePoll();
         kEventGet((RK_TRACE_RX_EVENT | RK_TRACE_OVERFLOW_EVENT), RK_EVENT_ANY,
-                  NULL, RK_WAIT_FOREVER);
+                  NULL, 1UL);
     }
 }
 

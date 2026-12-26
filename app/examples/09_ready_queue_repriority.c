@@ -24,6 +24,7 @@
  */
 
 #include <kapi.h>
+#include <ksch.h>
 #include <stdio.h>
 
 #define STACKSIZE 192U
@@ -49,6 +50,7 @@ RK_DECLARE_TASK(lHandle, LTask, lStack, STACKSIZE)
 static RK_MUTEX mutexM;
 static RK_SEMAPHORE blockerGate;
 static RK_SEMAPHORE mediumGate;
+static volatile UINT lockedYieldPhase;
 static volatile UINT lOwnsMutex;
 static volatile UINT mWasReady;
 static volatile UINT hBlocking;
@@ -170,6 +172,47 @@ VOID HTask(VOID *args)
 {
     RK_UNUSEARGS
 
+    /* The inner unlock must leave H running and B ready. */
+    kSchLock();
+    kSchLock();
+    kYield();
+    kYield();
+    kSchUnlock();
+    ExpectTaskStatus_(hHandle, RK_RUNNING, "H running under nested lock");
+    if (!hHandle->yield || lockedYieldPhase != 0U ||
+        RK_gReadyQueue[H_PRIO].size != 1UL ||
+        kTCBQPeek(&RK_gReadyQueue[H_PRIO]) != bHandle ||
+        hHandle->tcbNode.nextPtr != NULL || hHandle->tcbNode.prevPtr != NULL)
+    {
+        TestFail_("locked yield must leave H's queue node free");
+    }
+    /* Raise SysTick after the outer unlock requests PendSV. Both exceptions
+     * are pending when interrupts resume, so SysTick runs first. */
+    RK_CR_AREA
+    RK_CR_ENTER
+    kSchUnlock();
+    RK_TICK const beforeTick = RK_gRunTime.globalTick;
+    RK_REG_SCB_ICSR = (1UL << 26);
+    RK_DSB
+    RK_CR_EXIT
+    RK_ISB
+    if (RK_gRunTime.globalTick == beforeTick || hHandle->yield ||
+        lockedYieldPhase != 1U)
+    {
+        TestFail_("outer unlock must rotate to B");
+    }
+
+    /* H blocks before unlocking. B must find H only on the wait queue. */
+    kSchLock();
+    kYield();
+    TestCheckErr_(kSemaphorePend(&blockerGate, RK_WAIT_FOREVER), "H wait after yield");
+    if (hHandle->yield || lockedYieldPhase != 2U || RK_gSchLock != 1U ||
+        RK_gPendingCtxtSwtch != 0U)
+    {
+        TestFail_("blocked yield must restore the lock without a pending rotation");
+    }
+    kSchUnlock();
+
     kSleep(H_START_DELAY_TICKS);
 
     if ((lOwnsMutex == 0U) || (mWasReady == 0U))
@@ -246,6 +289,23 @@ VOID HTask(VOID *args)
 VOID BTask(VOID *args)
 {
     RK_UNUSEARGS
+
+    lockedYieldPhase = 1U;
+    kYield();
+    if (bHandle->yield)
+    {
+        TestFail_("yield must be consumed on dispatch");
+    }
+    ExpectTaskStatus_(hHandle, RK_BLOCKED, "H waiting after locked yield");
+    if (RK_gReadyQueue[H_PRIO].size != 0UL ||
+        blockerGate.waitingQueue.size != 1UL ||
+        kTCBQPeek(&blockerGate.waitingQueue) != hHandle)
+    {
+        TestFail_("H must belong only to the semaphore wait queue");
+    }
+    lockedYieldPhase = 2U;
+    TestCheckErr_(kSemaphorePost(&blockerGate), "wake H after locked yield");
+    kYield();
 
     TestCheckErr_(kSemaphorePend(&blockerGate, RK_WAIT_FOREVER),
                   "B wait gate");

@@ -329,7 +329,7 @@ RK_ERR kSleepDelay(RK_TICK ticks)
         RK_CR_EXIT
         return (err);
     }
-    RK_gRunPtr->status = RK_SLEEPING_DELAY;
+    RK_TASK_STATUS_CHANGE(RK_SLEEPING_DELAY);
     kPendCtxSwtch();
     RK_CR_EXIT
     return (RK_ERR_SUCCESS);
@@ -432,7 +432,7 @@ RK_ERR kSleepRelease(RK_TICK period)
         RK_CR_EXIT
         return (err);
     }
-    RK_gRunPtr->status = RK_SLEEPING_RELEASE;
+    RK_TASK_STATUS_CHANGE(RK_SLEEPING_RELEASE);
     kPendCtxSwtch();
     RK_CR_EXIT
     return (RK_ERR_SUCCESS);
@@ -503,7 +503,7 @@ RK_ERR kSleepUntil(RK_TICK *lastTickPtr, RK_TICK const ticks)
         RK_CR_EXIT
         return (err);
     }
-    RK_gRunPtr->status = RK_SLEEPING_UNTIL;
+    RK_TASK_STATUS_CHANGE(RK_SLEEPING_UNTIL);
     kPendCtxSwtch();
     RK_CR_EXIT
     return (RK_ERR_SUCCESS);

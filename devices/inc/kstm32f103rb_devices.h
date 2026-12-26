@@ -27,13 +27,12 @@ extern RK_TTY_PORT_OPS const RK_STM32F103_USART2_OPS;
 extern RK_TIMER_DEVICE_PORT_OPS const RK_STM32F103_TIM2_OPS;
 extern RK_WATCHDOG_PORT_OPS const RK_STM32F103_IWDG_OPS;
 
-/* Call these from the application's USART1_IRQHandler/TIM2_IRQHandler. */
-VOID kSTM32F103USART1IRQ(VOID);
+/* Service the open TTY ports from task context. Each poll transfers
+ * at most one byte per direction and port. */
+VOID kSTM32F103USARTPoll(VOID);
 VOID kSTM32F103TIM2IRQ(VOID);
 
-/* USART2 shares the ST-LINK console. Its IRQ dispatcher returns true when
- * a TTY owns the peripheral. Keep interrupts masked while using the owner. */
-RK_BOOL kSTM32F103USART2IRQ(VOID);
+/* USART2 shares the ST-LINK console. Keep interrupts masked while using the owner. */
 RK_TTY *kSTM32F103USART2Owner(VOID);
 /* Optional console hook, invoked with interrupts masked after TTY close. */
 VOID kSTM32F103USART2ConsoleResume(VOID);

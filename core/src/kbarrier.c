@@ -284,7 +284,7 @@ RK_ERR kBarrierWait(RK_BARRIER *const kobj)
 
     if (kobj->arrived < kobj->parties)
     {
-        RK_gRunPtr->status = RK_BLOCKED;
+        RK_TASK_STATUS_CHANGE(RK_BLOCKED);
 
         err = kWaitQEnqByPrio(&kobj->waitingQueue, RK_gRunPtr);
 
@@ -299,7 +299,7 @@ RK_ERR kBarrierWait(RK_BARRIER *const kobj)
         kTraceRecordObject(kobj, RK_TRACE_OP_WAIT_BLOCK, RK_ERR_SUCCESS,
                            (ULONG)kobj->arrived);
 
-                           kPendCtxSwtch();
+        kPendCtxSwtch();
         RK_CR_EXIT
 
         return (RK_ERR_SUCCESS);

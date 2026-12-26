@@ -246,9 +246,13 @@ VOID kInit(VOID);
 
 /**
  * @brief Yields the current task.
- *        Note, the highest priority task should be RUNNING.
- *        Yielding is meaningful for FIFO discipline among
- *        tasks of with the same priority.
+ *        A higher-priority ready task takes precedence and the caller
+ *        retains its position ahead of equal-priority peers. Otherwise,
+ *        a ready peer at the caller's priority gets the next FIFO turn.
+ *        With only lower-priority tasks ready, the caller continues.
+ *        With the scheduler locked, the caller stays RUNNING until
+ *        the outermost unlock rechecks the ready queues. Blocking first
+ *        consumes the pending yield and dispatches immediately.
  */
 VOID kYield(VOID);
 #ifndef kRelinquish
@@ -1432,12 +1436,9 @@ RK_ERR kChannelReply(RK_CHANNEL_CALL_DATA const *const callPtr,
 /**
  * @brief Start the UART-backed kernel trace console task.
  *
- *        The console reads characters with kTraceUartGetc(). The platform UART
- *        backend should enable RX interrupts with kTraceUartRxEnable(), buffer
- *        received characters in the UART ISR, then call
- *        kTraceInputSignalFromISR() so the trace task wakes by task event.
- *        Applications must provide those UART hooks when the weak defaults are
- *        not sufficient.
+ *        The platform backend prepares the receiver with kTraceUartRxEnable().
+ *        The trace task polls kTraceUartGetc() once per tick and drains the
+ *        available input. The getter returns immediately when RX is empty.
  *        The console prompt accepts:
  *
  *        top           Task run count, CPU/window, priority, stack watermark,
@@ -1476,18 +1477,15 @@ RK_ERR kTraceInit(VOID);
 /**
  * @brief Poll the trace UART input and execute complete console commands.
  *
- *        kTraceInit() creates a task that calls this function when UART RX
- *        signals its task event. kTracePoll() remains public for applications
- *        that want to drain trace input from their own service loop.
+ *        The trace task also polls when it wakes to process trace overflow.
  */
 VOID kTracePoll(VOID);
 
 /**
- * @brief Wake the trace console task after UART RX input is buffered.
+ * @brief Optional wakeup for external input providers.
  *
- *        This function is ISR-safe when a trace task exists because it signals
- *        that task explicitly with a task event. It is a no-op before
- *        kTraceInit() creates the trace task.
+ *        The built-in UART backends poll for input. This hook remains
+ *        available to external backends and is a no-op before kTraceInit().
  */
 VOID kTraceInputSignalFromISR(VOID);
 

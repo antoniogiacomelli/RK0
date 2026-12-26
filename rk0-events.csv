@@ -1,0 +1,82 @@
+tick,actor_seq,actor,subject,operation,kind,result,value,old,new,nominal,frame_seq,actor_pid,address,dropped,line,source,extra
+0,0,-,mem/TCBPool,INIT,object,0,0,,,,,,,0,142,history,{}
+0,0,-,mem/TCBPool,NAME,object,0,0,,,,,,,0,143,history,{}
+0,0,-,mem/TCBPool,ALLOC,object,0,6,,,,,,,0,144,history,{}
+0,0,-,mem/TCBPool,ALLOC,object,0,5,,,,,,,0,145,history,{}
+0,0,-,mem/TCBPool,ALLOC,object,0,4,,,,,,,0,146,history,{}
+0,0,-,mem/TCBPool,ALLOC,object,0,3,,,,,,,0,147,history,{}
+0,0,-,mem/TCBPool,ALLOC,object,0,2,,,,,,,0,148,history,{}
+21787,1470,Master,channel/KCome,CALL,object,0,8,,,,4799,3,536887396,0,5,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+21787,2940,Slave,channel/KCome,ACCEPT,object,0,8,,,,4800,4,536887396,0,7,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+21787,2941,Slave,channel/KCome,DONE,object,0,0,,,,4801,4,536887396,0,9,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+21794,1471,Master,channel/KCome,CALL,object,0,8,,,,4802,3,536887396,0,11,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+21794,2942,Slave,channel/KCome,ACCEPT,object,0,8,,,,4803,4,536887396,0,13,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+21794,2943,Slave,channel/KCome,DONE,object,0,16,,,,4804,4,536887396,0,15,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+21801,1472,Master,channel/KCome,CALL,object,0,8,,,,4805,3,536887396,0,17,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22064,1492,Master,channel/KCome,CALL,object,0,8,,,,4806,3,536887396,66,19,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22064,2984,Slave,channel/KCome,ACCEPT,object,0,8,,,,4807,4,536887396,0,21,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22064,2985,Slave,channel/KCome,DONE,object,0,16,,,,4808,4,536887396,0,23,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22071,1493,Master,channel/KCome,CALL,object,0,8,,,,4809,3,536887396,0,25,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22071,2986,Slave,channel/KCome,ACCEPT,object,0,8,,,,4810,4,536887396,0,27,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22071,2987,Slave,channel/KCome,DONE,object,0,0,,,,4811,4,536887396,0,29,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22078,1494,Master,channel/KCome,CALL,object,0,8,,,,4812,3,536887396,0,31,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22078,2988,Slave,channel/KCome,ACCEPT,object,0,8,,,,4813,4,536887396,0,33,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22078,2989,Slave,channel/KCome,DONE,object,0,0,,,,4814,4,536887396,0,35,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22081,553,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,4815,1,536887396,0,37,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22104,1495,Master,channel/KCome,CALL,object,0,8,,,,4816,3,536887396,0,39,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22104,2990,Slave,channel/KCome,ACCEPT,object,0,8,,,,4817,4,536887396,0,41,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22104,2991,Slave,channel/KCome,DONE,object,0,0,,,,4818,4,536887396,0,43,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22125,1496,Master,channel/KCome,CALL,object,0,8,,,,4819,3,536887396,0,45,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22125,2992,Slave,channel/KCome,ACCEPT,object,0,8,,,,4820,4,536887396,0,47,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22125,2993,Slave,channel/KCome,DONE,object,0,16,,,,4821,4,536887396,0,49,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22137,1497,Master,channel/KCome,CALL,object,0,8,,,,4822,3,536887396,0,51,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22137,2994,Slave,channel/KCome,ACCEPT,object,0,8,,,,4823,4,536887396,0,53,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22137,2995,Slave,channel/KCome,DONE,object,0,0,,,,4824,4,536887396,0,55,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22138,554,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,4825,1,536887396,0,57,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22157,1498,Master,channel/KCome,CALL,object,0,8,,,,4826,3,536887396,0,59,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22157,2996,Slave,channel/KCome,ACCEPT,object,0,8,,,,4827,4,536887396,0,61,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22157,2997,Slave,channel/KCome,DONE,object,0,0,,,,4828,4,536887396,0,63,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22162,1499,Master,channel/KCome,CALL,object,0,8,,,,4829,3,536887396,0,65,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22162,2998,Slave,channel/KCome,ACCEPT,object,0,8,,,,4830,4,536887396,0,67,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22162,2999,Slave,channel/KCome,DONE,object,0,16,,,,4831,4,536887396,0,69,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22177,555,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,4832,1,536887396,0,71,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22203,1500,Master,channel/KCome,CALL,object,0,8,,,,4833,3,536887396,0,73,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22203,3000,Slave,channel/KCome,ACCEPT,object,0,8,,,,4834,4,536887396,0,75,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22203,3001,Slave,channel/KCome,DONE,object,0,0,,,,4835,4,536887396,0,77,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22212,1501,Master,channel/KCome,CALL,object,0,8,,,,4836,3,536887396,0,79,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22212,3002,Slave,channel/KCome,ACCEPT,object,0,8,,,,4837,4,536887396,0,81,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22212,3003,Slave,channel/KCome,DONE,object,0,16,,,,4838,4,536887396,0,83,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22215,1502,Master,channel/KCome,CALL,object,0,8,,,,4839,3,536887396,0,85,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22215,3004,Slave,channel/KCome,ACCEPT,object,0,8,,,,4840,4,536887396,0,87,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22215,3005,Slave,channel/KCome,DONE,object,0,0,,,,4841,4,536887396,0,89,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22234,1503,Master,channel/KCome,CALL,object,0,8,,,,4842,3,536887396,0,91,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22234,3006,Slave,channel/KCome,ACCEPT,object,0,8,,,,4843,4,536887396,0,93,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22234,3007,Slave,channel/KCome,DONE,object,0,0,,,,4844,4,536887396,0,95,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22243,556,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,4845,1,536887396,0,97,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22250,1504,Master,channel/KCome,CALL,object,0,8,,,,4846,3,536887396,0,99,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22250,3008,Slave,channel/KCome,ACCEPT,object,0,8,,,,4847,4,536887396,0,101,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22250,3009,Slave,channel/KCome,DONE,object,0,0,,,,4848,4,536887396,0,103,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22272,1505,Master,channel/KCome,CALL,object,0,8,,,,4849,3,536887396,0,105,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22272,3010,Slave,channel/KCome,ACCEPT,object,0,8,,,,4850,4,536887396,0,107,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22272,3011,Slave,channel/KCome,DONE,object,0,16,,,,4851,4,536887396,0,109,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22278,557,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,4852,1,536887396,0,111,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22281,1506,Master,channel/KCome,CALL,object,0,8,,,,4853,3,536887396,0,113,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22281,3012,Slave,channel/KCome,ACCEPT,object,0,8,,,,4854,4,536887396,0,115,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22281,3013,Slave,channel/KCome,DONE,object,0,0,,,,4855,4,536887396,0,117,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22283,1507,Master,channel/KCome,CALL,object,0,8,,,,4856,3,536887396,0,119,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22283,3014,Slave,channel/KCome,ACCEPT,object,0,8,,,,4857,4,536887396,0,121,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22283,3015,Slave,channel/KCome,DONE,object,0,16,,,,4858,4,536887396,0,123,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22299,558,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,4859,1,536887396,0,125,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22305,1508,Master,channel/KCome,CALL,object,0,8,,,,4860,3,536887396,0,127,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22305,3016,Slave,channel/KCome,ACCEPT,object,0,8,,,,4861,4,536887396,0,129,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22305,3017,Slave,channel/KCome,DONE,object,0,0,,,,4862,4,536887396,0,131,RKTR v1,"{""object_id"": ""0xd01fff06""}"
+22592,1525,Master,channel/KCome,CALL,object,0,8,,,,,,,0,155,history,{}
+22592,3050,Slave,channel/KCome,ACCEPT,object,0,8,,,,,,,0,156,history,{}
+22592,3051,Slave,channel/KCome,DONE,object,0,16,,,,,,,0,157,history,{}
+22614,566,PostPro,channel/KCome,TIMEOUT,object,502,0,,,,,,,0,158,history,{}
+22637,1526,Master,channel/KCome,CALL,object,0,8,,,,,,,0,159,history,{}
+22637,3052,Slave,channel/KCome,ACCEPT,object,0,8,,,,,,,0,160,history,{}
+22637,3053,Slave,channel/KCome,DONE,object,0,0,,,,,,,0,161,history,{}
+22661,1527,Master,channel/KCome,CALL,object,0,8,,,,,,,0,152,history,{}
+22661,3054,Slave,channel/KCome,ACCEPT,object,0,8,,,,,,,0,153,history,{}
+22661,3055,Slave,channel/KCome,DONE,object,0,16,,,,,,,0,154,history,{}

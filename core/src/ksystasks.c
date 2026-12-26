@@ -22,6 +22,7 @@
 #include <ktrace.h>
 
 UINT RK_gIdleStack[RK_CONF_IDLE_STACKSIZE] K_ALIGN(8);
+#if (RK_CONF_POSTPROC == ON)
 UINT RK_gPostProcStack[RK_CONF_POSTPROC_STACKSIZE] K_ALIGN(8);
 
 #define RK_POSTPROC_Q_LEN ((UINT)RK_NTHREADS)
@@ -200,6 +201,8 @@ VOID kPostProcTestReset(VOID)
 }
 #endif
 
+#endif /* RK_CONF_POSTPROC */
+
 /* Runs when no other task is ready. WFI lets the core sleep until an
  * interrupt can make work ready. */
 VOID IdleTask(VOID *args)
@@ -216,6 +219,7 @@ VOID IdleTask(VOID *args)
     }
 }
 
+#if (RK_CONF_POSTPROC == ON)
 /* Enables SysTick, then blocks until the kernel signals deferred work.
  * Processes expired task waits and queued jobs, then runs due callouts and
  * rearms periodic timers. Task preemption is disabled while PostProc runs. */
@@ -234,7 +238,7 @@ VOID PostProcSysTask(VOID *args)
         if (gotFlags == 0U)
         {
             waitingForPostProcWork = RK_TRUE;
-            RK_gRunPtr->status = RK_BLOCKED;
+            RK_TASK_STATUS_CHANGE(RK_BLOCKED);
             kPendCtxSwtch();
             RK_CR_EXIT
             continue;
@@ -287,3 +291,4 @@ VOID PostProcSysTask(VOID *args)
 #endif
     }
 }
+#endif /* RK_CONF_POSTPROC */

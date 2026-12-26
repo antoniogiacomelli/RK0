@@ -21,8 +21,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern RK_TASK_HANDLE RK_gPostProcTaskHandle;
 extern RK_TASK_HANDLE RK_gIdleTaskHandle;
+void IdleTask(void*);
+
+#if (RK_CONF_POSTPROC == ON)
+extern RK_TASK_HANDLE RK_gPostProcTaskHandle;
 
 /* Post-processing deferral threshold:
  * if an ISR would wake/flush more than this many tasks, the work is deferred.
@@ -39,7 +42,6 @@ extern RK_TASK_HANDLE RK_gIdleTaskHandle;
 #define RK_POSTPROC_JOB_BROADCAST_MESG_WAKE ((UINT)0x5)
 #endif
 
-void IdleTask(void*);
 void PostProcSysTask(void*);
 /* Call with interrupts disabled. */
 RK_BOOL kPostProcCanDrainTimeouts(VOID);
@@ -49,6 +51,12 @@ RK_ERR kPostProcJobEnq(UINT jobType, VOID *const objPtr, UINT nTasks);
 VOID kPostProcTestReset(VOID);
 /* Optional regression probe at an interrupt-enabled broadcast step boundary. */
 extern VOID kPostProcTestBroadcastStep(VOID *const) __attribute__((weak));
+#endif
+#else
+static inline RK_BOOL kPostProcCanDrainTimeouts(VOID)
+{
+    return (RK_FALSE);
+}
 #endif
 #ifdef __cplusplus
 }

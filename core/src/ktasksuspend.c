@@ -55,10 +55,8 @@ RK_ERR kTaskSelfSuspend(VOID)
 
     RK_CR_AREA
     RK_CR_ENTER
-
+    RK_TASK_STATUS_CHANGE(RK_SELF_SUSPENDED);
     kPendCtxSwtch();
-    RK_gRunPtr->status = RK_SELF_SUSPENDED;
-
     RK_CR_EXIT
 
     return (RK_ERR_SUCCESS);

@@ -3,6 +3,7 @@
 #include <kcoredefs.h>
 #include <string.h>
 
+#if (RK_CONF_WATCHDOG == ON)
 static RK_ERR WatchdogOpen_(VOID *contextPtr, VOID const *configPtr)
 {
     RK_WATCHDOG *const watchdogPtr = contextPtr;
@@ -168,3 +169,4 @@ RK_ERR kWatchdogInit(RK_WATCHDOG *watchdogPtr,
     };
     return (RK_ERR_SUCCESS);
 }
+#endif /* RK_CONF_WATCHDOG */

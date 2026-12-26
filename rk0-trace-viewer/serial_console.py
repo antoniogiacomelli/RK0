@@ -148,6 +148,12 @@ class SerialConsole(QDialog):
         self.poll_timer = QTimer(self)
         self.poll_timer.setInterval(20)
         self.poll_timer.timeout.connect(self.read_serial)
+        # The board can poll RX as slowly as once per 10 ms tick.
+        self.tx_bytes = bytearray()
+        self.tx_timer = QTimer(self)
+        self.tx_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.tx_timer.setInterval(20)
+        self.tx_timer.timeout.connect(self.write_next_byte)
         self.capture_timer = QTimer(self)
         self.capture_timer.setSingleShot(True)
         self.capture_timer.setInterval(5000)
@@ -215,6 +221,8 @@ class SerialConsole(QDialog):
 
     def disconnect_port(self, message="Disconnected"):
         self.poll_timer.stop()
+        self.tx_timer.stop()
+        self.tx_bytes.clear()
         self.capture_timer.stop()
         self.pending = None
         connection, self.connection = self.connection, None
@@ -232,25 +240,34 @@ class SerialConsole(QDialog):
         output.insertPlainText(text)
         output.ensureCursorVisible()
 
+    def write_next_byte(self):
+        if self.connection is None:
+            return
+        try:
+            if self.connection.write(bytes(self.tx_bytes[:1])) != 1:
+                self.disconnect_port("The serial command was only partially sent.")
+                return
+        except OSError as exc:
+            self.disconnect_port(str(exc))
+            return
+        del self.tx_bytes[0]
+        if not self.tx_bytes:
+            self.tx_timer.stop()
+
     def write_command(self, command: bytes) -> bool:
         if self.connection is None:
             return False
-        try:
-            # Older firmware ignores the tag and accepts the plain command.
-            wire = COMMAND_TAG + command
-            if self.connection.write(wire) == len(wire):
-                if command != b"\r":
-                    last_line = self.output.document().lastBlock().text()
-                    prompt = ""
-                    if last_line != "ktrace> ":
-                        prompt = "\nktrace> " if last_line else "ktrace> "
-                    self.append_output(self.output, prompt + command[:-1].decode("utf-8") + "\n")
-                return True
-        except OSError as exc:
-            self.disconnect_port(str(exc))
-            return False
-        self.disconnect_port("The serial command was only partially sent.")
-        return False
+        # Older firmware ignores the tag and accepts the plain command.
+        self.tx_bytes.extend(COMMAND_TAG + command)
+        if not self.tx_timer.isActive():
+            self.tx_timer.start()
+        if command != b"\r":
+            last_line = self.output.document().lastBlock().text()
+            prompt = ""
+            if last_line != "ktrace> ":
+                prompt = "\nktrace> " if last_line else "ktrace> "
+            self.append_output(self.output, prompt + command[:-1].decode("utf-8") + "\n")
+        return True
 
     def send_command(self):
         if self.pending is not None:
