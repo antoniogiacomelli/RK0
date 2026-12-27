@@ -85,3 +85,6 @@ app/application_examples.md
 cppcheck.suppressions
 docbook/
 Drivers/
+/knockcome.c
+/rk0-capture.log
+/rk0-events.csv
