@@ -561,13 +561,12 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#blocking_pipe">9.2.1. Usage Example: Blocking Pipe Using a Monitor</a></li>
 </ul>
 </li>
-<li><a href="#message_based_itc_message_passing">9.3. Message-based ITC (Message Passing)</a>
+<li><a href="#messages_and_their_role_in_rk0">9.3. Messages and their role in RK0</a>
 <ul class="sectlevel3">
-<li><a href="#message_passing_taxonomy">9.3.1. Message Passing Taxonomy</a>
+<li><a href="#application_mailbox">9.3.1. A static global playing a Mailbox</a>
 <ul class="sectlevel4">
-<li><a href="#application_mailbox">9.3.1.1. A static global playing a Mailbox</a></li>
-<li><a href="#synchronous_vs_asynchronous_message_passing">9.3.1.2. Synchronous vs Asynchronous Message Passing</a></li>
-<li><a href="#capacity_of_a_message_buffer">9.3.1.3. Capacity of a Message Buffer</a></li>
+<li><a href="#synchronous_vs_asynchronous_message_passing">9.3.1.1. Synchronous vs Asynchronous Messages</a></li>
+<li><a href="#capacity_of_a_message_buffer">9.3.1.2. Capacity of a Message Buffer</a></li>
 </ul>
 </li>
 <li><a href="#mailbox">9.3.2. Mailbox Service</a>
@@ -624,7 +623,11 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <ul class="sectlevel2">
 <li><a href="#fail_fast">11.1. Fail fast</a></li>
 <li><a href="#stack_overflow">11.2. Stack Overflow</a></li>
-<li><a href="#deadlocks">11.3. Deadlocks</a></li>
+<li><a href="#deadlocks">11.3. Deadlocks</a>
+<ul class="sectlevel3">
+<li><a href="#tracing">11.3.1. Tracing</a></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
@@ -1329,13 +1332,8 @@ by the task itself.</p>
 <div class="paragraph">
 <p>This can be rewritten as:</p>
 </div>
-<div class="stemblock">
-<div class="content">
-\[T_{k+2} = T_k + P + N + P - N \Longleftrightarrow T_{k+2} - T_k = 2P\]
-</div>
-</div>
 <div class="paragraph">
-<p><em>Example:</em></p>
+<p><code>T<sub>k+2</sub> = T<sub>k</sub> + P + N + P - N &#8594; T<sub>k+2</sub> - T<sub>k</sub> = 2P</code></p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -2791,29 +2789,29 @@ Task1():
 
            work1();
            /* a V/post/signal on semaphore does not block */
-           while(V(work1Sema) == RK_ERR_SEMA_FULL)
+           while(kSemaV(&amp;work1Sema) == RK_ERR_SEMA_FULL)
            {
                 /* task2 hasn't consumed the token yet */
                 kSleep(1);
            }  /* signal/post on work1sema */
-           P(work2Sema);  /* wait/pend on work2sema */
+           kSemaP(&amp;work2Sema);  /* wait/pend on work2sema */
 
 
 Task2():
         while(TRUE)
         {
            work2();
-           while(V(work2Sema) == RK_ERR_SEMA_FULL)
+           while(kSemaV(&amp;work2Sema) == RK_ERR_SEMA_FULL)
            {
                 kSleep(1);
            }  /* signal/post on work1sema */
-           P(work2Sema);
+           kSemaP(&amp;work2Sema);
 
         }</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>What would be the case if <code>V(work1/2Sema)</code> blocked waiting until the <em>Token</em> was consumed? That would be <em>Message</em> semantics.</p>
+<p>What would be the case if <code>V(work1/2Sema)</code> blocked waiting until the <em>Token</em> was consumed? That would be <em>Synchronous Message Send</em> semantics.</p>
 </div>
 </div>
 </div>
@@ -2978,13 +2976,15 @@ typedef struct
 } Subscription;
 
 /* Simulated sensor readings; values vary with the publication sequence. */
-static Subject const subjects[N_SUBJECTS] = {
+static Subject const subjects[N_SUBJECTS] =
+{
     {HUMIDITY, "HUMIDITY", 50UL},
     {TEMPERATURE, "TEMPERATURE", 20UL},
     {AIRFLOW, "AIRFLOW", 100UL}
 };
 static volatile Publication publication;
-static Subscription subscriptions[N_SUBSCRIBERS] = {
+static Subscription subscriptions[N_SUBSCRIBERS] =
+{
     {&amp;subscriber1Handle, "Subscriber 1", HUMIDITY | TEMPERATURE, SUBSCRIBER1_DONE},
     {&amp;subscriber2Handle, "Subscriber 2", TEMPERATURE | AIRFLOW, SUBSCRIBER2_DONE}
 };
@@ -3011,7 +3011,11 @@ static VOID Publish_(Subject const *const subject, ULONG const sequence)
 
     RK_TASK_EVENT doneEvents = 0UL;
     /* Broadcast only to tasks that subscribed to this subject. */
-    kSchLock(); /** &lt;-- we do not use a mutex lock here because we shall guarantee no preemption to avoid deadlocks in this case */
+
+    /* this disables preemptions. a mutex
+    would not avoid two tasks sending messages 'together'
+    */
+    kSchLock();
     for (UINT i = 0U; i &lt; N_SUBSCRIBERS; i++)
     {
         if ((subscriptions[i].subjects &amp; subject-&gt;event) != 0UL)
@@ -3207,7 +3211,7 @@ Bottom half: TaskD           | ISR-to-task latency
 </tbody>
 </table>
 <div class="paragraph">
-<p>The other synchronisation mechanism based on pure signals in RK0 is Sleep Queues (aka Condition Queues).</p>
+<p>The other pure signal mechanism are the Sleep Queues (aka Condition Queues).</p>
 </div>
 <div class="paragraph">
 <p>Sleep Queues are kernel objects — waiting queues that many tasks might be sleeping on, and there is a timeout associated. Calling a sleep() with RK_NO_WAIT is meaningless — because it has no try semantics.</p>
@@ -3279,7 +3283,8 @@ possible.</p>
 <p>A <code>kSleepQueueQuery(queue, &amp;info)</code> returns the number of sleeping tasks, the wait order and the diagnostic lost-signal counter in <code>info.data.sleepQueue</code>. These fields are captured together.</p>
 </div>
 <div class="paragraph">
-<p>Another particular operation for Sleep Queues is <code>kSleepQueueUnready()</code>: it moves a <code>READY</code> task to a Sleep Queue. This is done to prevent a task from being scheduled. Task states other than <code>READY</code> are not affected by this operation. Please note that using this operation is literally poking the scheduler, so it is not something one should expect to use frequently. <code>kSleepQueueReady()</code> reverts it.</p>
+<p>Another particular operation for Sleep Queues is <code>kSleepQueueUnready()</code>: it moves a <code>READY</code> task to a Sleep Queue. This is done to prevent a task from being scheduled. Task states other than <code>READY</code> are not affected by this operation. Please note that using this operation is literally poking the scheduler, so it is not something one should expect to use frequently. <code>kSleepQueueReady()</code> reverts it and can be used to cherry-pick
+a specific task that is sleeping.</p>
 </div>
 </div>
 <div class="sect3">
@@ -4505,7 +4510,11 @@ static ULONG PipeRead_(PIPE *const pipePtr, VOID *const dstBufPtr, ULONG const b
     }
     PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
     return (count);
-}</code></pre>
+}
+
+/** PIPE SELECT would use kSleepQueueReady,
+note it is using wake therefore waking up
+all tasks **/</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -4552,13 +4561,6 @@ ULONG readSome(VOID *bufPtr, ULONG capacity)
 <div class="paragraph">
 <p>Discussing Circular Buffers, or PIPEs were necessary as you often need to use them. But they do not carry messages as we define: discrete and structured information. A message can convey meta-data, say, what is the size of the payload it carries and the address to read from.</p>
 </div>
-</div>
-</div>
-<div class="sect2">
-<h3 id="message_based_itc_message_passing">9.3. Message-based ITC (Message Passing)</h3>
-<div class="paragraph">
-<p><em>Message Passing</em> refers to mechanisms that transfer discrete messages as units of structured information and form the basis of the client-server paradigm. A message-passing operation has a defined completion point for the message being transferred. All tasks in RK0 use the same address space. Message-passing services combine information exchange with coordination of execution progress.</p>
-</div>
 <div class="admonitionblock note">
 <table>
 <tr>
@@ -4572,14 +4574,35 @@ and Message <em>is not a detail</em>.
 </tr>
 </table>
 </div>
-<div class="sect3">
-<h4 id="message_passing_taxonomy">9.3.1. Message Passing Taxonomy</h4>
-<div class="paragraph">
-<p>The example below is just a global-local variable, protected when accessing,
-and last-value semantics. This is not message passing yet.</p>
 </div>
-<div class="sect4">
-<h5 id="application_mailbox">9.3.1.1. A static global playing a Mailbox</h5>
+</div>
+<div class="sect2">
+<h3 id="messages_and_their_role_in_rk0">9.3. Messages and their role in RK0</h3>
+<div class="paragraph">
+<p>Message-passing is a subject itself.</p>
+</div>
+<div class="paragraph">
+<p>It&#8217;s better understood as primitives closer to the programming language than to the platform itself.</p>
+</div>
+<div class="paragraph">
+<p>Why? Because it is extensively used in distributed systems that are not running on the same core, not even running the same operating system.</p>
+</div>
+<div class="paragraph">
+<p>One might say RK0 does not implement message-passing, it is something like '<em>coordinated information exchanging over shared memory.</em>'</p>
+</div>
+<div class="paragraph">
+<p>I am totally fine with this, and I would not disagree. I prefer this observation than pretending we do not know the distinction, the hardware and system software concepts.</p>
+</div>
+<div class="paragraph">
+<p>In RK0 though <em>Messages</em> are abstraction in their own right, with a distinct semantics. Any reference
+to 'message-passing' here is loose and should be put in this context.</p>
+</div>
+<div class="sect3">
+<h4 id="application_mailbox">9.3.1. A static global playing a Mailbox</h4>
+<div class="paragraph">
+<p>This example clarifies. The fact we chose to call a piece of information as a message does not allows
+us to blurr the line.</p>
+</div>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">#include &lt;kapi.h&gt;
@@ -4622,17 +4645,12 @@ static ULONG receiveMail(VOID)
 }</code></pre>
 </div>
 </div>
-</div>
 <div class="sect4">
-<h5 id="synchronous_vs_asynchronous_message_passing">9.3.1.2. Synchronous vs Asynchronous Message Passing</h5>
-<div class="paragraph">
-<p>Now, we start discussing kernel services for message passing.
-It has an important invariant.</p>
-</div>
+<h5 id="synchronous_vs_asynchronous_message_passing">9.3.1.1. Synchronous vs Asynchronous Messages</h5>
 <div class="exampleblock">
 <div class="content">
 <div class="paragraph">
-<p><em>Kernel Invariant for Message Passing:</em>
+<p><em>Kernel Invariant for Messages:</em>
 The completion point determines when a sender can move on.</p>
 </div>
 </div>
@@ -4724,7 +4742,7 @@ the application.</p>
 </div>
 </div>
 <div class="sect4">
-<h5 id="capacity_of_a_message_buffer">9.3.1.3. Capacity of a Message Buffer</h5>
+<h5 id="capacity_of_a_message_buffer">9.3.1.2. Capacity of a Message Buffer</h5>
 <div class="paragraph">
 <p>A Mailbox holds one message of a configured size in words. A Broadcast Message holds one frame for its selected receiving cohort. A zero-buffer synchronous channel transfers a payload directly between caller and server. For asynchronous named message-passing, a pool of N message blocks bounds the number of outstanding messages, including messages still being prepared, queued and held by receivers. Each block carries its own payload capacity.</p>
 </div>
@@ -6706,7 +6724,7 @@ VOID InitTTY(VOID)
 <div class="sect2">
 <h3 id="fail_fast">11.1. Fail fast</h3>
 <div class="paragraph">
-<p>While tracing and error handling are yet to be largely improved (and that is when the 1.0.0 version will be released), currently <em>RK0</em> employs a policy of <em>failing fast</em> in <strong>debug mode</strong>.</p>
+<p><em>RK0</em> employs a policy of <em>failing fast</em> in <strong>debug mode</strong>.</p>
 </div>
 <div class="paragraph">
 <p>When Error Checking is enabled, every kernel call will be 'defensive', checking for correctness of parameters and invariants, null dereferences, etc.</p>
@@ -6885,6 +6903,11 @@ mutex in the possible cycle, bounded critical sections, and no voluntary
 suspension while those mutexes are owned. Ordered locking remains the simplest
 general rule when any of those conditions is uncertain.</p>
 </div>
+<div class="sect3">
+<h4 id="tracing">11.3.1. Tracing</h4>
+<div class="paragraph">
+<p><strong>Please look at the Trace Tool documentation at the Wiki</strong></p>
+</div>
 <hr>
 <div class="imageblock">
 <div class="content">
@@ -6898,9 +6921,10 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 </div>
 </div>
+</div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-21 01:50:17 -0300
+Last updated 2026-12-28 09:28:50 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
