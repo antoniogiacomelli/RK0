@@ -185,6 +185,8 @@ static VOID ProbeInterrupts_(UINT const mode)
     UINT const savedLock = RK_gSchLock;
     if (fromISR == RK_TRUE)
     {
+        /* A queued IRQ job must outrank even a priority-zero caller. */
+        Check_(kTaskRaiseEffectivePrio(controlHandle, 0U), "raise IRQ caller");
         kSchLock();
         RK_gQemuTestForceIsr = 1U;
     }
@@ -204,6 +206,8 @@ static VOID ProbeInterrupts_(UINT const mode)
                      (irqProbeTicks > 0U) && (RK_gSchLock == savedLock)),
             "fanout completes in the correct owner and preserves scheduler lock");
     irqProbeObject = NULL;
+    if (fromISR == RK_TRUE)
+        Check_(kTaskUpdateEffectivePrio(controlHandle), "restore IRQ caller");
     Done_(PAIR_DONE, message);
     Done_(DONE(2U), NULL);
 }

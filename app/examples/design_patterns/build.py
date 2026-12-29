@@ -28,7 +28,7 @@ def main():
             'make', f'-j{args.jobs}', 'PLATFORM=stm32f103rb', 'BUILD=RELEASE',
             'BUILD_DIR=build/interaction_design/stm32f103rb', f'TARGET={source.stem}',
             f'APP={source.relative_to(ROOT)}',
-            'EXTRA_DEFS=-DRK_CONF_TRACE=OFF -DRK_CONF_FAULT=OFF',
+            'EXTRA_DEFS=-DRK_CONF_TRACE=OFF -DRK_CONF_FAULT=OFF -DRK_CONF_MAILBOX=ON',
         ]
         log = logs / f'{source.stem}.txt'
         with log.open('w') as stream:

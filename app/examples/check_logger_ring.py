@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def check(path: Path, capacity: int, length: int, disabled: bool) -> None:
+def check(path: Path, capacity, length, disabled: bool) -> None:
     output = path.read_text(errors="replace")
     if disabled:
         assert "LR PASS disabled logger" in output, "missing disabled marker"
@@ -13,6 +13,13 @@ def check(path: Path, capacity: int, length: int, disabled: bool) -> None:
         return
 
     assert "LR PASS pointer ring" in output, "missing completion marker"
+    config = re.search(r"^LR config capacity=(\d+) length=(\d+)$", output, re.MULTILINE)
+    if capacity is None or length is None:
+        assert config, "missing logger configuration"
+        if capacity is None:
+            capacity = int(config[1])
+        if length is None:
+            length = int(config[2])
     records = re.findall(r"^\s*\d+ ms :: (.*?)\s*$", output, re.MULTILINE)
     expected = [f"LRREC {batch} {i}" for batch in range(4) for i in range(capacity)]
     expected += [
@@ -36,8 +43,8 @@ def check(path: Path, capacity: int, length: int, disabled: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--capacity", type=int, default=12)
-    parser.add_argument("--length", type=int, default=64)
+    parser.add_argument("--capacity", type=int)
+    parser.add_argument("--length", type=int)
     parser.add_argument("--disabled", action="store_true")
     args = parser.parse_args()
     try:

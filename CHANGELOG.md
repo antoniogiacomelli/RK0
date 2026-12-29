@@ -1,5 +1,16 @@
 # CHANGELOG
 
+**0.95.1** (2026-12-29)
+
+- Made PostProc mandatory in every build, including Thread-Metric. 
+ 
+ 
+ 
+- Kept single-sleeper expiry in SysTick. PendSV now handles dispatch only.
+- Mailboxes optimised.
+- Enabled fault capture by default in QEMU unit tests. Added regression
+  coverage for interrupts during PostProc execution and at its work wait.
+ 
 **0.95.0** (2026-12-20)
 
 - Unified object queries using `RK_QUERY_INFO` and `kQuery()`. Added Mailbox

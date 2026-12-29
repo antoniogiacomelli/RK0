@@ -120,6 +120,7 @@ VOID ControlTask(VOID *args)
             loggerHandle = &RK_gTcbs[i];
     Check_((RK_BOOL)(loggerHandle != NULL), "dedicated logger task exists");
     WaitIdle_();
+    printf("LR config capacity=%u length=%u\r\n", (UINT)LOGPOOLSIZ, (UINT)LOGLEN);
 
     /* Logger priority 8 cannot run until the priority-1 producer yields.
      * Exactly one pool's worth must survive each burst; both overflows drop.

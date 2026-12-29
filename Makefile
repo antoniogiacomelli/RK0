@@ -758,7 +758,7 @@ run-broadcast-mesg-release-regression:
 public-qemu-benches: run-broadcast-mesg-regression run-broadcast-mesg-release-regression
 
 LOGGER_RING_DEFS := -DCONF_LOGGER=1 -DCONF_LOG_ERROR=OFF -DRK_CONF_N_USRTASKS_MAX=4U -DRK_CONF_ASYNCH_MESG=OFF -DRK_CONF_SYNCH_MESG=OFF -DRK_CONF_BROADCAST_MESG=OFF -DRK_CONF_TRACE=OFF
-LOGGER_RING_CHECK = python3 app/examples/check_logger_ring.py --capacity $(if $(filter armv6m,$(ARCH)),4,12) --length $(if $(filter armv6m,$(ARCH)),48,64)
+LOGGER_RING_CHECK = python3 app/examples/check_logger_ring.py
 
 run-logger-ring-regression:
 	$(call RUN_PUBLIC_QEMU_BENCH,logger-ring-regression,build/$(ARCH)_logger_ring,app/examples/25_logger_ring.c,rk0_logger_ring,$(LOGGER_RING_DEFS),LR PASS pointer ring)

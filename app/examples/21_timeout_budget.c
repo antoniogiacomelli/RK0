@@ -9,11 +9,12 @@
 #define ROLLOVER_LEAD 8UL
 #define REQUEST RK_EVENT_1
 #define DONE RK_EVENT_2
-#define CALLOUT_DONE RK_EVENT_3
-#define CALLOUT_RELEASE RK_EVENT_4
+#define BATCH_EVENT RK_EVENT_3
 
-static RK_TIMER blockingTimer;
-static volatile RK_BOOL calloutTimedOut;
+static RK_TIMER irqTimer;
+static volatile UINT irqCallbacks;
+static volatile RK_BOOL injectAtPark;
+static volatile UINT parkInterrupts;
 
 enum
 {
@@ -97,6 +98,15 @@ static VOID CheckWaiting_(VOID)
     Check_((RK_BOOL)(armed == (requested != RK_WAIT_FOREVER)), "timer armed");
 }
 
+static RK_BOOL WorkerExpired_(VOID)
+{
+    RK_CR_AREA
+    RK_CR_ENTER
+    RK_BOOL const expired = kTimeoutNodeExpired(&workerHandle->timeoutNode);
+    RK_CR_EXIT
+    return expired;
+}
+
 /* A tick can wake the controller before the lower-priority worker blocks.
  * Only allow dispatch time after a request or retry, never at a deadline check. */
 static VOID WaitForBlock_(VOID)
@@ -164,6 +174,19 @@ static VOID TestDeferredDeltas_(VOID)
     RK_CR_EXIT
 }
 
+/* Pend a real SysTick after PostProc publishes its wait. The IRQ runs on
+ * PRIMASK restoration, before the already pending PendSV can dispatch. */
+VOID kPostProcTestBeforePark(VOID)
+{
+    if (injectAtPark)
+    {
+        injectAtPark = RK_FALSE;
+        parkInterrupts++;
+        RK_REG_SCB_ICSR = (1UL << 26U);
+        RK_DSB
+    }
+}
+
 /* Check the ready queues before PendSV can dispatch the expired sleepers. */
 static VOID TestSingleSleepExpiry_(VOID)
 {
@@ -171,6 +194,8 @@ static VOID TestSingleSleepExpiry_(VOID)
                      .timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT };
     RK_TCB second = { .priority = 3U, .status = RK_SLEEPING_DELAY,
                       .timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT };
+    RK_TCB boundary = { .priority = 3U, .status = RK_SLEEPING_EV_FLAG,
+                        .timeoutNode.timeoutType = RK_TIMEOUT_EVENTFLAGS };
     RK_TCB *ready = &first;
     RK_CR_AREA
     RK_CR_ENTER
@@ -201,21 +226,41 @@ static VOID TestSingleSleepExpiry_(VOID)
     Expect_(kTCBQRem(&RK_gReadyQueue[first.priority], &ready), RK_ERR_SUCCESS);
 
     scenario = "two sleeps due on the same tick";
+    /* Keep both synthetic TCBs below the controller so only PostProc can
+     * run before we inspect and remove them from the ready queue. */
+    first.priority = second.priority;
     first.status = RK_SLEEPING_DELAY;
     first.timeoutNode.timeoutType = RK_TIMEOUT_TIME_EVENT;
     Expect_(kTimeoutNodeAdd(&first.timeoutNode, 1UL), RK_ERR_SUCCESS);
+    Expect_(kTimeoutNodeAdd(&boundary.timeoutNode, 2UL), RK_ERR_SUCCESS);
     Check_((RK_BOOL)((kTickHandler() == 1U) && (first.status == RK_SLEEPING_DELAY) &&
                      (second.status == RK_SLEEPING_DELAY) &&
                      (RK_gPostProcTaskHandle->status == RK_READY)),
            "defer the entire batch to PostProc");
-    kProcessExpiredTimeouts();
-    Check_((RK_BOOL)((first.status == RK_READY) && (second.status == RK_READY)),
-           "deferred processing readies both sleepers");
+    /* The simulated tick returns a dispatch request to its caller. */
+    injectAtPark = RK_TRUE;
+    kPendCtxSwtch();
+    RK_CR_EXIT
+    RK_ISB
+    RK_CR_ENTER
+    RK_TCBQ *const queue = &RK_gReadyQueue[first.priority];
+    Check_((RK_BOOL)((RK_gPostProcTaskHandle->status == RK_BLOCKED) &&
+                     (first.status == RK_READY) && (second.status == RK_READY) &&
+                     (queue->size == 3UL) && (kTCBQPeek(queue) == &first) &&
+                     (first.tcbNode.nextPtr == &second.tcbNode) &&
+                     (second.tcbNode.nextPtr == &boundary.tcbNode) &&
+                     (boundary.status == RK_READY) && boundary.timeOut &&
+                     (parkInterrupts == 1U) &&
+                     (RK_gTimeOutListHeadPtr == NULL)),
+           "two sleepers then one boundary timeout, each ready once before park");
     Expect_(kTCBQRem(&RK_gReadyQueue[first.priority], &ready), RK_ERR_SUCCESS);
     ready = &second;
     Expect_(kTCBQRem(&RK_gReadyQueue[second.priority], &ready), RK_ERR_SUCCESS);
+    ready = &boundary;
+    Expect_(kTCBQRem(queue, &ready), RK_ERR_SUCCESS);
     scenario = "ordinary ticks";
     RK_CR_EXIT
+    printf("TB PostProc order: two sleeps, boundary IRQ, event timeout, park\r\n");
 }
 
 static VOID Prepare_(UINT const op)
@@ -514,13 +559,13 @@ static VOID TestTaskRollover_(UINT const op)
     kSchLock();
     RK_TICK dispatchDelay = DelayDispatch_(deadline);
     CheckWaiting_();
-    Check_(kTimeoutNodeExpired(&workerHandle->timeoutNode),
+    Check_(WorkerExpired_(),
            "wait expires while PostProc is deferred");
     if (op == MESG_ALLOC)
     {
         Grant_();
         CheckWaiting_();
-        Check_(kTimeoutNodeExpired(&workerHandle->timeoutNode),
+        Check_(WorkerExpired_(),
                "late grant cannot claim an expired waiter");
     }
     kSchUnlock();
@@ -561,21 +606,51 @@ static VOID TestTaskRollover_(UINT const op)
     scenario = "ordinary ticks";
 }
 
-static VOID BlockingCallout_(VOID *args)
+static VOID InterruptCallout_(VOID *args)
 {
     RK_UNUSEARGS
-    Expect_(kEventGet(RK_POSTPROC_TIMEOUT_SIG, RK_EVENT_ANY, NULL, 2UL),
-            RK_ERR_TIMEOUT);
-    calloutTimedOut = RK_TRUE;
-    Expect_(kEventGet(CALLOUT_RELEASE, RK_EVENT_ANY, NULL, RK_WAIT_FOREVER),
-            RK_ERR_SUCCESS);
-    Expect_(kEventSet(controlHandle, CALLOUT_DONE), RK_ERR_SUCCESS);
+    unsigned mask;
+    RK_ASM volatile("MRS %0, PRIMASK" : "=r"(mask));
+    Check_((RK_BOOL)((mask == 0U) && (RK_gRunPtr == RK_gPostProcTaskHandle) &&
+                     (RK_gRunPtr->preempt == RK_NO_PREEMPT)),
+           "PostProc runs with interrupts enabled and task preemption disabled");
+    irqCallbacks++;
+    /* SysTick expires the worker's object wait while PostProc is running.
+     * The IRQ must latch work without dispatching a task or claiming the wait. */
+    for (UINT i = 0U; i < WAIT_TICKS && !WorkerExpired_(); ++i)
+    {
+        RK_TICK const before = RK_gRunTime.globalTick;
+        RK_REG_SCB_ICSR = (1UL << 26U);
+        RK_DSB
+        RK_ISB
+        Check_((RK_BOOL)(RK_gRunTime.globalTick != before), "SysTick interrupted callout");
+    }
+    Check_((RK_BOOL)((RK_gRunPtr == RK_gPostProcTaskHandle) &&
+                     WorkerExpired_() &&
+                     (workerHandle->waitingQueuePtr != NULL)),
+           "expired wait stays linked until the callback returns");
 }
 
 static VOID TestPostProcTimeouts_(VOID)
 {
-    scenario = "priority-zero task leaves room for timeout processing";
+    scenario = "event and message waits due together";
     Prepare_(MESG_WAIT);
+    Start_(WAIT_TICKS);
+    WaitForBlock_();
+    RK_TICK const deadline = WaitingDeadline_();
+    Expect_(kEventGet(BATCH_EVENT, RK_EVENT_ANY, NULL, K_TICK_DELTA(deadline, kTickGet())),
+            RK_ERR_TIMEOUT);
+    Check_((RK_BOOL)((kTickGet() == deadline) &&
+                     (RK_gPostProcTaskHandle->status == RK_BLOCKED) &&
+                     (RK_gTimeOutListHeadPtr == NULL) &&
+                     (RK_gReadyQueue[workerHandle->priority].size == 1UL) &&
+                     (kTCBQPeek(&RK_gReadyQueue[workerHandle->priority]) == workerHandle)),
+           "controller resumed before worker after both waits completed");
+    CheckReadyPending_(RK_TRUE);
+    Complete_(RK_ERR_TIMEOUT);
+    printf("TB PostProc order: event and message expiry, park, controller, worker\r\n");
+
+    scenario = "priority-zero task leaves room for timeout processing";
     Start_(WAIT_TICKS);
     WaitForBlock_();
     Check_(kTaskRaiseEffectivePrio(controlHandle, 0U), "raise controller");
@@ -584,13 +659,22 @@ static VOID TestPostProcTimeouts_(VOID)
     Check_(kTaskUpdateEffectivePrio(controlHandle), "restore controller priority");
     Complete_(RK_ERR_TIMEOUT);
 
-    scenario = "a blocked PostProc callout can depend on timeouts";
-    Expect_(kTimerInit(&blockingTimer, 0UL, 1UL, BlockingCallout_, RK_NO_ARGS,
+    scenario = "IRQ during non-preemptible PostProc";
+    Start_(WAIT_TICKS);
+    WaitForBlock_();
+    Check_(kTaskRaiseEffectivePrio(controlHandle, 0U), "raise controller");
+    /* Even a non-preemptible application task yields precedence to PostProc. */
+    controlHandle->preempt = RK_NO_PREEMPT;
+    Expect_(kTimerInit(&irqTimer, 0UL, 1UL, InterruptCallout_, RK_NO_ARGS,
                        RK_TIMER_ONESHOT), RK_ERR_SUCCESS);
-    Expect_(kSleep(8UL), RK_ERR_SUCCESS);
-    Check_(calloutTimedOut, "PostProc's own bounded wait completed");
-    Expect_(kEventSet(RK_gPostProcTaskHandle, CALLOUT_RELEASE), RK_ERR_SUCCESS);
-    Expect_(kEventGet(CALLOUT_DONE, RK_EVENT_ALL, NULL, SYNC_WAIT), RK_ERR_SUCCESS);
+    Expect_(kDelay(2UL), RK_ERR_SUCCESS);
+    controlHandle->preempt = RK_PREEMPT;
+    Check_((RK_BOOL)((irqCallbacks == 1U) && (RK_gPostProcTaskHandle->status == RK_BLOCKED)),
+           "PostProc parks after draining the IRQ work");
+    CheckReadyPending_(RK_TRUE);
+    Check_(kTaskUpdateEffectivePrio(controlHandle), "restore controller priority");
+    Complete_(RK_ERR_TIMEOUT);
+    printf("TB PostProc order: callout, IRQ, timeout cleanup, park, worker\r\n");
     scenario = "ordinary ticks";
 }
 
