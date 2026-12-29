@@ -2,7 +2,7 @@
 /******************************************************************************/
 /*                                                                            */
 /* RK0 - The Embedded Real-Time Kernel '0'                                    */
-/* VERSION: V0.95.0                                                           */
+/* VERSION: V0.95.1                                                           */
 /*  (C) 2026 Antonio Giacomelli                           */
 /*                                                                            */
 /******************************************************************************/
@@ -61,7 +61,7 @@
 #define TM_BENCH_TITLE "Interrupt Preemption Processing"
 #elif (RK_THREAD_METRIC_BENCH == RK_TM_BENCH_MESSAGE)
 #define TM_BENCH_NAME "message-processing"
-#define TM_BENCH_TITLE "Message Processing (owned messages)"
+#define TM_BENCH_TITLE "Message Processing (mailbox)"
 #elif (RK_THREAD_METRIC_BENCH == RK_TM_BENCH_SYNCHRONIZATION)
 #define TM_BENCH_NAME "synchronization-processing"
 #define TM_BENCH_TITLE "Synchronization Processing"
@@ -845,25 +845,21 @@ VOID TmIrqPreemptReport(VOID *args)
 RK_DECLARE_TASK(tmWorkerHandle, TmMessageWorker, tmWorkerStack, TM_STACKSIZE)
 RK_DECLARE_TASK(tmReportHandle, TmMessageReport, tmReportStack, TM_STACKSIZE)
 
-typedef ULONG TM_MESSAGE[4];
-RK_DECLARE_MESG_POOL(tmMessagePool, tmMessagePoolBuf, TM_MESSAGE, 1U)
-static RK_MESG_ENDPOINT tmMessageEndpoint;
-static ULONG tmMessageSend[4] = {0x01020304UL, 0x11121314UL, 0x21222324UL,
-                                 0x31323334UL};
-static ULONG tmMessageRecv[4];
+#define TM_MESSAGE_WORDS 4U
+RK_DECLARE_MAILBOX(tmMessageBox, tmMessageStorage, TM_MESSAGE_WORDS)
+static ULONG tmMessageSend[TM_MESSAGE_WORDS] = {0UL, 0x11121314UL, 0x21222324UL,
+                                                0x31323334UL};
+static ULONG tmMessageRecv[TM_MESSAGE_WORDS];
 static volatile ULONG tmMessageCounter;
 
 VOID kApplicationInit(VOID)
 {
-    TmCheckErr_(kMesgPoolInit(&tmMessagePool, tmMessagePoolBuf, sizeof(TM_MESSAGE),
-                             1UL, RK_MESG_PRIO_CEILING_NONE),
-                "message pool");
     TmCheckErr_(kTaskInit(&tmWorkerHandle, TmMessageWorker, RK_NO_ARGS,
                           "TMM0", tmWorkerStack, TM_STACKSIZE,
                           TM_WORKER_PRIO, RK_PREEMPT),
                 "worker task");
-    TmCheckErr_(kMesgEndpointInit(&tmMessageEndpoint, tmWorkerHandle, RK_MESG_SEND_RECV),
-                "message endpoint");
+    TmCheckErr_(kMailboxInit(&tmMessageBox, tmMessageStorage, TM_MESSAGE_WORDS, NULL),
+                "message mailbox");
     TmCheckErr_(kTaskInit(&tmReportHandle, TmMessageReport, RK_NO_ARGS, "TMR",
                           tmReportStack, TM_STACKSIZE, TM_REPORT_PRIO,
                           RK_PREEMPT),
@@ -877,14 +873,10 @@ VOID TmMessageWorker(VOID *args)
     while (1)
     {
         tmMessageSend[0] = tmMessageCounter;
-        RK_MESG *message = NULL;
-        TmCheckErr_(kMesgAlloc(&tmMessagePool, &message, RK_NO_WAIT),
-                    "message allocate");
-        memcpy(kMesgPayload(message), tmMessageSend, sizeof(tmMessageSend));
-        TmCheckErr_(kMesgSend(tmWorkerHandle, message), "message send");
-        TmCheckErr_(kMesgWait(RK_ANY_TASK, &message, RK_NO_WAIT), "message receive");
-        memcpy(tmMessageRecv, kMesgPayload(message), sizeof(tmMessageRecv));
-        TmCheckErr_(kMesgFree(message), "message free");
+        TmCheckErr_(kMailboxSend(&tmMessageBox, tmMessageSend, RK_NO_WAIT),
+                    "mailbox send");
+        TmCheckErr_(kMailboxRecv(&tmMessageBox, tmMessageRecv, RK_NO_WAIT),
+                    "mailbox receive");
         tmMessageCounter++;
     }
 }
@@ -906,6 +898,14 @@ VOID TmMessageReport(VOID *args)
         {
             TM_PRINT("TM FAIL %s worker counter did not move\r\n",
                    TM_BENCH_NAME);
+            tmErrors++;
+        }
+        /* The reporter can preempt the worker between receive and increment. */
+        if (((tmMessageRecv[0] != counter - 1UL) && (tmMessageRecv[0] != counter)) ||
+            (memcmp(&tmMessageRecv[1], &tmMessageSend[1],
+                    sizeof(tmMessageRecv) - sizeof(tmMessageRecv[0])) != 0))
+        {
+            TM_PRINT("TM FAIL %s mailbox payload mismatch\r\n", TM_BENCH_NAME);
             tmErrors++;
         }
 

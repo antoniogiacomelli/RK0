@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -28,9 +28,7 @@
 RK_TCBQ RK_gReadyQueue[RK_RDYQSIZ]; /* Table of ready queues */
 RK_TCB *RK_gRunPtr; /* running TCB pointer */
 RK_TCB RK_gTcbs[RK_NTHREADS]; /* table of TCBs */
-#if (RK_CONF_POSTPROC == ON)
 RK_TASK_HANDLE RK_gPostProcTaskHandle; /* system task for post-processing */
-#endif
 RK_TASK_HANDLE RK_gIdleTaskHandle; /* system idle task handle */
 volatile struct RK_STRUCT_RUNTIME RK_gRunTime; /* global runtime information */
 volatile ULONG RK_gReadyBitmask; /* current ready bitmask */
@@ -64,8 +62,7 @@ do { RK_gPendingCtxtSwtch = 1U;\
 
 /* fwded decls */
 static inline RK_PRIO kCalcNextTaskPrio_(VOID);
-static inline RK_BOOL kReadyTaskPreemptsRunning_(VOID);
-static inline UINT kTickDispatchDecision_(RK_BOOL const tickMadeTaskReady);
+static inline RK_BOOL kReadyTaskPreemptsRunning_(RK_PRIO readyPrio);
 
 /* compile-time assertions trick (C99) */
 #ifndef RK_DISABLE_STATIC_ASSERTS
@@ -353,30 +350,31 @@ scheduler lock state */
 RK_ERR kReschedTask(RK_TCB *tcbPtr)
 {
 
-    if ((RK_gRunPtr->priority > tcbPtr->priority) && RK_gRunPtr->preempt == 1UL)
+    /* PostProc heads priority zero even when the interrupted task is also
+     * at zero. This applies to IRQ jobs as well as SysTick signals. */
+    if ((tcbPtr == RK_gPostProcTaskHandle) ||
+        ((RK_gRunPtr->preempt == RK_PREEMPT) &&
+         (tcbPtr->priority < RK_gRunPtr->priority)))
     {
         if (RK_gSchLock == 0UL)
         {
             kPendCtxSwtchNow_();
-            return (RK_ERR_SUCCESS); /* RUNNING prio is lower*/
+            return (RK_ERR_SUCCESS);
         }
         else
         {
             kDeferCtxSwtch_();
-            return (RK_ERR_RESCHED_PENDING); /* RUNNING prio is lower but
-                                                scheduler is locked */
+            return (RK_ERR_RESCHED_PENDING);
         }
     }
-    return (RK_ERR_RESCHED_NOT_NEEDED); /* RUNNING prio is higher */
+    return (RK_ERR_RESCHED_NOT_NEEDED);
 }
 
 /* reeval dispatch after the RUNNING task priority changes in place. */
 RK_ERR kReschedRunning(VOID)
 {
-    RK_PRIO const readyPrio = kCalcNextTaskPrio_();
-
     if ((RK_gRunPtr != NULL) && (RK_gRunPtr->status == RK_RUNNING) &&
-        (RK_gRunPtr->preempt == 1UL) && (readyPrio < RK_gRunPtr->priority))
+        kReadyTaskPreemptsRunning_(kCalcNextTaskPrio_()))
     {
         kPendCtxSwtch();
         if (RK_gSchLock != 0UL)
@@ -826,12 +824,10 @@ VOID kTaskUpdateEffectivePrioChainFrom(RK_TCB *const tcbPtr,
 
 static inline RK_ERR kQueueReadyTask_(RK_TCB *const tcbPtr)
 {
-#if (RK_CONF_POSTPROC == ON)
     if (tcbPtr->tid == RK_POSTPROC_TASK_ID)
     {
         return kTCBQJam(&RK_gReadyQueue[tcbPtr->priority], tcbPtr);
     }
-#endif
     return kTCBQEnq(&RK_gReadyQueue[tcbPtr->priority], tcbPtr);
 }
 
@@ -871,7 +867,7 @@ VOID kYield(VOID)
     RK_CR_ENTER
     RK_PRIO const readyPrio = kCalcNextTaskPrio_();
 
-    if (readyPrio <= RK_gRunPtr->priority)
+    if ((RK_gRunPtr != RK_gPostProcTaskHandle) && (readyPrio <= RK_gRunPtr->priority))
     {
         /* Keep the running task off the ready queues until PendSV. */
         RK_gRunPtr->yield = RK_TRUE;
@@ -1224,7 +1220,6 @@ RK_ERR kTaskInit(RK_TASK_HANDLE *taskHandlePtr, const RK_TASKENTRY taskFunc,
             return (err);
         }
 
-#if (RK_CONF_POSTPROC == ON)
         err = kTaskCreateFromPool_
         (
             &RK_gPostProcTaskHandle, PostProcSysTask, RK_NO_ARGS, "PostProc",
@@ -1237,7 +1232,6 @@ RK_ERR kTaskInit(RK_TASK_HANDLE *taskHandlePtr, const RK_TASKENTRY taskFunc,
 
             return (err);
         }
-#endif
         /* mark system tasks as initialised */
         RK_gSystemTasksInit = RK_TRUE;
     }
@@ -1700,11 +1694,8 @@ VOID kInit(VOID)
 
     RK_DSB
 
-    if ((RK_gSystemTasksInit == RK_FALSE) || (RK_gIdleTaskHandle == NULL)
-#if (RK_CONF_POSTPROC == ON)
-        || (RK_gPostProcTaskHandle == NULL)
-#endif
-    )
+    if ((RK_gSystemTasksInit == RK_FALSE) || (RK_gIdleTaskHandle == NULL) ||
+        (RK_gPostProcTaskHandle == NULL))
     {
         K_PANIC("SYSTEM TASKS NOT INITIALISED");
     }
@@ -1746,10 +1737,6 @@ VOID kInit(VOID)
     {
         K_PANIC("INVALID SYSTICK INTERVAL: %ld\r\n", RK_gSysTickInterval);
     }
-#if (RK_CONF_POSTPROC == OFF)
-    /* PostProc normally starts SysTick. All ready queues are now populated. */
-    RK_REG_SYSTICK_CTRL |= 0x01UL;
-#endif
     RK_DSB
     RK_EN_IRQ
     RK_ISB
@@ -1782,27 +1769,8 @@ VOID kSwtch(VOID)
     RK_TCB *currRK_gRunPtr = RK_gRunPtr;
     RK_TCB *nextRK_gRunPtr = NULL;
 
-    /* PendSV normally selects from the ready queues with IRQs masked.
-     * A blocked PostProc callback may depend on task timeouts to make
-     * progress, so PendSV drains due expirations when PostProc cannot.
-     * Allow IRQs around this work, which takes its own critical sections. */
-    if ((kTimeoutsDue() == RK_TRUE) && (kPostProcCanDrainTimeouts() == RK_FALSE))
-    {
-        RK_EN_IRQ
-        kProcessExpiredTimeouts();
-        RK_DIS_IRQ
-        /* Re-evaluate dispatch with the updated ready queues. The timeout
-         * work may have completed without requiring a different task. */
-        if ((currRK_gRunPtr->status == RK_RUNNING) &&
-            !currRK_gRunPtr->yield &&
-            (kTickDispatchDecision_(RK_TRUE) == 0U))
-        {
-            return;
-        }
-    }
-
-    /* A blocked task has already left RUNNING. Consume its request without
-     * requeueing it. A locked running task must retain the request. */
+    /* PendSV selects with IRQs masked. A task that has already left RUNNING
+     * owns no pending rotation. A locked running task retains its request. */
     if ((currRK_gRunPtr->status == RK_RUNNING) && (RK_gSchLock != 0U))
     {
         kDeferCtxSwtch_();
@@ -1813,12 +1781,14 @@ VOID kSwtch(VOID)
     RK_PRIO const nextTaskPrio = kCalcNextTaskPrio_();
     if (currRK_gRunPtr->status == RK_RUNNING)
     {
-        /* A peer can disappear before the outermost scheduler unlock. */
-        if (nextTaskPrio > currRK_gRunPtr->priority)
+        /* An urgent task can arrive, or a peer disappear, before PendSV.
+         * PostProc at the head of priority zero is also an urgent task. */
+        if (kReadyTaskPreemptsRunning_(nextTaskPrio) ||
+            (yielded && (nextTaskPrio < currRK_gRunPtr->priority)))
         {
-            return;
+            kPreemptRunningTask_();
         }
-        if (yielded && (nextTaskPrio == currRK_gRunPtr->priority))
+        else if (yielded && (nextTaskPrio == currRK_gRunPtr->priority))
         {
             /* A peer is already queued, so the ready bit stays set. */
             kListAddTail(&RK_gReadyQueue[nextTaskPrio], &currRK_gRunPtr->tcbNode);
@@ -1826,11 +1796,9 @@ VOID kSwtch(VOID)
         }
         else
         {
-            /* A higher priority task may have arrived since kYield(). */
-            kPreemptRunningTask_();
+            return;
         }
     }
-
     kTCBQDeq(&RK_gReadyQueue[nextTaskPrio], &nextRK_gRunPtr);
 
     if (nextRK_gRunPtr == NULL)
@@ -1846,7 +1814,6 @@ VOID kSwtch(VOID)
 static inline VOID kPreemptRunningTask_(VOID)
 {
     RK_TCBQ *const queue = &RK_gReadyQueue[RK_gRunPtr->priority];
-#if (RK_CONF_POSTPROC == ON)
     if ((RK_gRunPtr->priority == RK_POSTPROC_SYSTASK_PRIO) && (queue->size != 0UL) &&
         (kTCBQPeek(queue) == RK_gPostProcTaskHandle))
     {
@@ -1855,7 +1822,6 @@ static inline VOID kPreemptRunningTask_(VOID)
                          &RK_gRunPtr->tcbNode);
     }
     else
-#endif
     {
         kTCBQJam(queue, RK_gRunPtr);
     }
@@ -1865,34 +1831,19 @@ static inline VOID kPreemptRunningTask_(VOID)
 
 /* Compare the ready head with the running task, giving PostProc precedence
  * at its own priority. */
-static inline RK_BOOL kReadyTaskPreemptsRunning_(VOID)
+static inline RK_BOOL kReadyTaskPreemptsRunning_(RK_PRIO const readyPrio)
 {
-    RK_PRIO const readyPrio = kCalcNextTaskPrio_();
-
-    if (readyPrio < RK_gRunPtr->priority)
+    /* The head of priority zero represents PostProc's precedence of -1.
+     * RK_NO_PREEMPT prevents preemption by application tasks. */
+    if ((readyPrio == RK_POSTPROC_SYSTASK_PRIO) &&
+        (RK_gReadyQueue[readyPrio].size != 0UL) &&
+        (kTCBQPeek(&RK_gReadyQueue[readyPrio]) == RK_gPostProcTaskHandle))
     {
         return (RK_TRUE);
     }
 
-    if (readyPrio > RK_gRunPtr->priority)
-    {
-        return (RK_FALSE);
-    }
-
-#if (RK_CONF_POSTPROC == ON)
-    /* PostProc precedes user tasks at its own priority. */
-    if ((readyPrio == RK_POSTPROC_SYSTASK_PRIO) &&
-        (RK_gRunPtr->tid != RK_POSTPROC_TASK_ID))
-    {
-        RK_TCB const *const readyHead = kTCBQPeek(&RK_gReadyQueue[readyPrio]);
-        if ((readyHead != NULL) && (readyHead->tid == RK_POSTPROC_TASK_ID))
-        {
-            return (RK_TRUE);
-        }
-    }
-
-#endif
-    return (RK_FALSE);
+    return ((RK_gRunPtr->preempt == RK_PREEMPT) &&
+            (readyPrio < RK_gRunPtr->priority));
 }
 
 #define kTickRequestCtxtSwtch_()\
@@ -1941,12 +1892,7 @@ static inline UINT kTickDispatchDecision_(RK_BOOL const tickMadeTaskReady)
         return (0U);
     }
 
-    if (RK_gRunPtr->preempt == RK_NO_PREEMPT)
-    {
-        return (0U);
-    }
-
-    if (kReadyTaskPreemptsRunning_() == RK_FALSE)
+    if (kReadyTaskPreemptsRunning_(kCalcNextTaskPrio_()) == RK_FALSE)
     {
         return (0U);
     }
@@ -1974,18 +1920,15 @@ volatile RK_TIMEOUT_NODE *RK_gTimerListHeadPtr = NULL;
  *
  *   SysTick
  *      +-- lone plain sleep -------> ready queue
- *      +-- other task expiries ----> PostProc or PendSV --> ready queue
+ *      +-- other task expiries ----> PostProc -------> ready queue
  *      +-- due callouts -----------> PostProc (callbacks and reload)
  *
  * A return value of 1 requests PendSV from the exception handler. PendSV
  * performs the actual task selection and context switch. */
 UINT kTickHandler(VOID)
 {
-#if (RK_CONF_POSTPROC == ON)
     RK_TASK_EVENT postProcFlags = 0U;
-#endif
     RK_BOOL tickMadeTaskReady = RK_FALSE;
-    RK_BOOL deferToPendSV = RK_FALSE;
     RK_CR_AREA
     RK_CR_ENTER
     RK_gRunTime.globalTick += 1UL;
@@ -2004,18 +1947,11 @@ UINT kTickHandler(VOID)
         {
             tickMadeTaskReady = RK_TRUE;
         }
-#if (RK_CONF_POSTPROC == ON)
-        else if (kPostProcCanDrainTimeouts() == RK_TRUE)
+        else
         {
             /* Delegate batch expiry, object cleanup and priority repair to
              * the non-preemptible PostProc task. */
             postProcFlags |= RK_POSTPROC_TIMEOUT_SIG;
-        }
-#endif
-        else
-        {
-            /* PendSV drains the batch when PostProc is absent or blocked. */
-            deferToPendSV = RK_TRUE;
         }
     }
 
@@ -2035,7 +1971,6 @@ UINT kTickHandler(VOID)
         }
     }
 #endif
-#if (RK_CONF_POSTPROC == ON)
     if (postProcFlags != 0U)
     {
         /* Latch both kinds of deferred work together. PostProc is made
@@ -2044,7 +1979,6 @@ UINT kTickHandler(VOID)
         kPostProcSignalFromTick(postProcFlags);
         tickMadeTaskReady = RK_TRUE;
     }
-#endif
     RK_CR_EXIT
-    return (deferToPendSV ? 1U : kTickDispatchDecision_(tickMadeTaskReady));
+    return (kTickDispatchDecision_(tickMadeTaskReady));
 }

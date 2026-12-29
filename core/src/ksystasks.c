@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -22,7 +22,6 @@
 #include <ktrace.h>
 
 UINT RK_gIdleStack[RK_CONF_IDLE_STACKSIZE] K_ALIGN(8);
-#if (RK_CONF_POSTPROC == ON)
 UINT RK_gPostProcStack[RK_CONF_POSTPROC_STACKSIZE] K_ALIGN(8);
 
 #define RK_POSTPROC_Q_LEN ((UINT)RK_NTHREADS)
@@ -40,24 +39,15 @@ static RK_POSTPROC_JOB_ENTRY RK_gPostProcQ[RK_POSTPROC_Q_LEN];
 static volatile UINT RK_gPostProcHead = 0U;
 static volatile UINT RK_gPostProcTail = 0U;
 static volatile UINT RK_gPostProcCount = 0U;
-static volatile RK_BOOL waitingForPostProcWork = RK_FALSE;
 static volatile RK_TASK_EVENT pendingPostProcWork;
 
-RK_BOOL kPostProcCanDrainTimeouts(VOID)
-{
-    RK_TASK_STATUS const status = RK_gPostProcTaskHandle->status;
-    return (waitingForPostProcWork || (status == RK_READY) ||
-            (status == RK_RUNNING));
-}
-
-/* Latch internal work flags and wake the blocked PostProc task. The caller
- * holds the critical section. Callbacks use separate event flags. */
+/* The caller holds the interrupt mask. PostProc only blocks for work.
+ * A signal during a drain stays latched for the next pass. */
 static VOID kPostProcSignal_(RK_TASK_EVENT const flags, RK_BOOL const reschedule)
 {
     pendingPostProcWork |= flags;
-    if (waitingForPostProcWork)
+    if (RK_gPostProcTaskHandle->status == RK_BLOCKED)
     {
-        waitingForPostProcWork = RK_FALSE;
         if (reschedule)
         {
             kReadySwtch(RK_gPostProcTaskHandle);
@@ -201,8 +191,6 @@ VOID kPostProcTestReset(VOID)
 }
 #endif
 
-#endif /* RK_CONF_POSTPROC */
-
 /* Runs when no other task is ready. WFI lets the core sleep until an
  * interrupt can make work ready. */
 VOID IdleTask(VOID *args)
@@ -219,7 +207,6 @@ VOID IdleTask(VOID *args)
     }
 }
 
-#if (RK_CONF_POSTPROC == ON)
 /* Enables SysTick, then blocks until the kernel signals deferred work.
  * Processes expired task waits and queued jobs, then runs due callouts and
  * rearms periodic timers. Task preemption is disabled while PostProc runs. */
@@ -234,15 +221,20 @@ VOID PostProcSysTask(VOID *args)
     {
         RK_CR_ENTER
         RK_TASK_EVENT const gotFlags = pendingPostProcWork;
-        pendingPostProcWork = 0U;
         if (gotFlags == 0U)
         {
-            waitingForPostProcWork = RK_TRUE;
+            /* Publish the wait and pend dispatch under the same mask as
+             * the empty check. An IRQ before PendSV can ready us again. */
             RK_TASK_STATUS_CHANGE(RK_BLOCKED);
             kPendCtxSwtch();
+#if defined(RK_QEMU_UNIT_TEST)
+            if (kPostProcTestBeforePark != 0)
+                kPostProcTestBeforePark();
+#endif
             RK_CR_EXIT
             continue;
         }
+        pendingPostProcWork = 0U;
         RK_CR_EXIT
 
         if ((gotFlags & RK_POSTPROC_TIMEOUT_SIG) != 0U)
@@ -291,4 +283,3 @@ VOID PostProcSysTask(VOID *args)
 #endif
     }
 }
-#endif /* RK_CONF_POSTPROC */

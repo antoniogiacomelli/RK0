@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -46,11 +46,8 @@
  *
  *
  * @param priority     Task priority - valid range: 0-31.(0 is highest).
- *                     Priority 0 is legal for application tasks, but it is
- *                     also used by PostProcSysTask. Equal-priority readiness
- *                     does not preempt the running task, so long-running
- *                     priority-0 application code can delay callouts and
- *                     deferred wake processing.
+ *                     PostProcSysTask takes precedence over all application
+ *                     tasks through its position at the head of priority 0.
  *
  * @param preempt   Scheduling mode for this task:
  *                  RK_PREEMPT or RK_NO_PREEMPT only.
@@ -1789,7 +1786,8 @@ RK_ERR kMRMUnget(RK_MRM *const kobj, RK_MRM_BUF *const bufPtr);
  * @param kobj  Timer Object address
  * @param phase Initial phase delay; does not apply to reloads.
  * @param countTicks Period/expiry delay in ticks. Must be non-zero.
- * @param funPtr Callout Function when it expires (callback)
+ * @param funPtr Bounded callback executed by PostProc with interrupts enabled.
+ *               The callback must return without blocking or yielding.
  * @param argsPtr Generic pointer to callout arguments
  * @param reload RK_TIMER_RELOAD for reloading after timer-out.
  *               RK_TIMER_ONESHOT for an one-shot

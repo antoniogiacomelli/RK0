@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -57,14 +57,14 @@
 /* Boolean switches build the named service when ON and omit it when OFF. */
 
 /* Thread-Metric builds one workload per image. The IDs are defined in
- * benchmarks/benchmark_batch.c. Keep only its services and application tasks. */
+ * benchmarks/benchmark_batch.c. Select the services and application tasks
+ * for that workload. Idle and PostProc are present in every image. */
 #ifdef RK_THREAD_METRIC_BENCH
 #ifndef RK_CONF_TRACE
 #define RK_CONF_TRACE (OFF)
 #endif
 #define RK_CONF_DYNAMIC_TASK (OFF)
 #define RK_CONF_DYNAMIC_OBJECTS (OFF)
-#define RK_CONF_POSTPROC (OFF)
 #define RK_CONF_WATCHDOG (OFF)
 #define RK_CONF_ROUND_UP_MS_TO_TICKS (OFF)
 #define RK_CONF_SLEEP_RELEASE (OFF)
@@ -75,7 +75,7 @@
 #define RK_CONF_SLEEP_QUEUE (OFF)
 #define RK_CONF_BARRIER (OFF)
 #define RK_CONF_CONDVAR (OFF)
-#define RK_CONF_MAILBOX (OFF)
+#define RK_CONF_ASYNCH_MESG (OFF)
 #define RK_CONF_BROADCAST_MESG (OFF)
 #define RK_CONF_CHANNEL (OFF)
 #define RK_CONF_MRM (OFF)
@@ -85,8 +85,8 @@
 
 /* Interrupt processing (4) and synchronization (7) use semaphores. */
 #define RK_CONF_SEMAPHORE ((RK_THREAD_METRIC_BENCH == 4) || (RK_THREAD_METRIC_BENCH == 7))
-/* Message processing (6) uses owned asynchronous messages. */
-#define RK_CONF_ASYNCH_MESG (RK_THREAD_METRIC_BENCH == 6)
+/* Message processing (6) uses a single-slot mailbox. */
+#define RK_CONF_MAILBOX (RK_THREAD_METRIC_BENCH == 6)
 
 /* The reporter runs alongside five scheduling workers, two interrupt
  * preemption workers, or one worker in the other cases. */
@@ -117,12 +117,7 @@
 
 /* System-task stack sizes in words. Keep them 8-byte aligned. */
 #define RK_CONF_IDLE_STACKSIZE (128)
-#ifndef RK_CONF_POSTPROC
-#define RK_CONF_POSTPROC (ON)
-#endif
-#if (RK_CONF_POSTPROC == ON)
 #define RK_CONF_POSTPROC_STACKSIZE (192)
-#endif
 
 /* The watchdog is a device driver. Starting it requires an explicit request. */
 #ifndef RK_CONF_WATCHDOG
@@ -142,7 +137,7 @@
 /* Snapshot commands format rows while the trace task is handling a reply. */
 #define RK_CONF_TRACE_STACKSIZE (320U)
 #else
-#define RK_CONF_TRACE_STACKSIZE (480U)
+#define RK_CONF_TRACE_STACKSIZE (256U)
 #endif
 #endif
 
@@ -256,7 +251,7 @@
 
 /* Maximum number of application tasks present at the same time. */
 #ifndef RK_CONF_N_USRTASKS_MAX
-#define RK_CONF_N_USRTASKS_MAX (5)
+#define RK_CONF_N_USRTASKS_MAX (6)
 #endif
 
 /***[ CLOCK AND TIMING *******************************************************/
@@ -319,12 +314,12 @@ static tasks through kSleepRelease(). */
 
 /* Builds absolute-deadline sleep through kSleepUntil(). */
 #ifndef RK_CONF_SLEEP_UNTIL
-#define RK_CONF_SLEEP_UNTIL (ON)
+#define RK_CONF_SLEEP_UNTIL (OFF)
 #endif
 
 /* Builds the calibrated active-wait service kBusyDelay(). */
 #ifndef RK_CONF_BUSY_DELAY
-#define RK_CONF_BUSY_DELAY (ON)
+#define RK_CONF_BUSY_DELAY (OFF)
 #endif
 
 /******************************************************************************/
@@ -333,7 +328,7 @@ static tasks through kSleepRelease(). */
 
 /* Builds application callout timers and their deferred callbacks. */
 #ifndef RK_CONF_CALLOUT_TIMER
-#define RK_CONF_CALLOUT_TIMER (ON)
+#define RK_CONF_CALLOUT_TIMER (OFF)
 #endif
 
 /******************************************************************************/
@@ -348,17 +343,17 @@ static tasks through kSleepRelease(). */
 
 /* Builds mutexes and the selected priority protocols. */
 #ifndef RK_CONF_MUTEX
-#define RK_CONF_MUTEX (ON)
+#define RK_CONF_MUTEX (OFF)
 #endif
 
 /* Builds Sleep Queues for application-defined wait conditions. */
 #ifndef RK_CONF_SLEEP_QUEUE
-#define RK_CONF_SLEEP_QUEUE (ON)
+#define RK_CONF_SLEEP_QUEUE (OFF)
 #endif
 
 /* Builds the reusable kernel barrier service. */
 #ifndef RK_CONF_BARRIER
-#define RK_CONF_BARRIER (ON)
+#define RK_CONF_BARRIER (OFF)
 #endif
 
 /* Builds condition variables when mutexes and Sleep Queues are available. */
@@ -377,7 +372,7 @@ static tasks through kSleepRelease(). */
 
 /* Independent copied broadcast, with optional priority ceilings. */
 #ifndef RK_CONF_BROADCAST_MESG
-#define RK_CONF_BROADCAST_MESG (ON)
+#define RK_CONF_BROADCAST_MESG (OFF)
 #endif
 
 /* Builds task-bound endpoints for owned, pool-backed asynchronous messages. */
@@ -396,7 +391,7 @@ static tasks through kSleepRelease(). */
 
 /* Builds the Most-Recent Message publication service. */
 #ifndef RK_CONF_MRM
-#define RK_CONF_MRM (ON)
+#define RK_CONF_MRM (OFF)
 #endif
 
 /******************************************************************************/
@@ -404,25 +399,22 @@ static tasks through kSleepRelease(). */
 /******************************************************************************/
 
 /* Enables public API argument, state, and ownership validation. */
-#ifndef NDEBUG
-#ifndef RK_CONF_ERR_CHECK
+#if defined(RK_QEMU_UNIT_TEST)
+#undef RK_CONF_ERR_CHECK
 #define RK_CONF_ERR_CHECK (ON)
+#elif !defined(NDEBUG) && !defined(RK_CONF_ERR_CHECK)
+#define RK_CONF_ERR_CHECK (OFF)
 #endif
 
 /* Enables kernel fault capture and fault-handler dispatch. */
-#ifndef RK_CONF_FAULT
-#if (RK_CONF_ERR_CHECK == ON)
+#if !defined(RK_CONF_FAULT) && (RK_CONF_ERR_CHECK == ON)
 #define RK_CONF_FAULT (ON)
-#endif
 #endif
 
 /* Prints captured fault information to stderr. */
-#ifndef RK_CONF_FAULT_PRINT_STDERR
-#if (RK_CONF_ERR_CHECK == ON)
+#if !defined(RK_CONF_FAULT_PRINT_STDERR) && (RK_CONF_ERR_CHECK == ON)
 #define RK_CONF_FAULT_PRINT_STDERR (OFF)
 #endif
-#endif
-#endif /* NDEBUG */
 
 /*************/
 
@@ -432,7 +424,6 @@ static tasks through kSleepRelease(). */
 
 
 #if (!RK_CONFIG_BOOL_VALID(RK_CONF_ARMV6M) ||                               \
-     !RK_CONFIG_BOOL_VALID(RK_CONF_POSTPROC) ||                             \
      !RK_CONFIG_BOOL_VALID(RK_CONF_WATCHDOG) ||                             \
      !RK_CONFIG_BOOL_VALID(RK_CONF_TRACE) ||                                \
      !RK_CONFIG_BOOL_VALID(RK_CONF_TRACE_FRAME_STDOUT) ||                   \
@@ -440,13 +431,6 @@ static tasks through kSleepRelease(). */
      !RK_CONFIG_BOOL_VALID(RK_CONF_DYNAMIC_TASK) ||                         \
      !RK_CONFIG_BOOL_VALID(RK_CONF_DYNAMIC_OBJECTS))
 #error "Task and scheduler switches must be ON or OFF"
-#endif
-
-/* With no PostProc task, PendSV handles batches of expired waits. */
-#if (RK_CONF_POSTPROC == OFF) &&                                           \
-    ((RK_CONF_DYNAMIC_TASK == ON) || (RK_CONF_CALLOUT_TIMER == ON) ||       \
-     (RK_CONF_SLEEP_QUEUE == ON) || (RK_CONF_BROADCAST_MESG == ON))
-#error "Dynamic tasks, callouts, sleep queues and broadcasts require PostProc"
 #endif
 
 #if (!RK_CONFIG_BOOL_VALID(RK_CONF_ROUND_UP_MS_TO_TICKS) ||                 \
@@ -519,8 +503,6 @@ static tasks through kSleepRelease(). */
 #undef RK_CONF_SYSTICK_DIV
 #define RK_CONF_SYSTICK_DIV (1000UL)
 
-#undef RK_CONF_ERR_CHECK
-#define RK_CONF_ERR_CHECK (ON)
 #endif /* RK_QEMU_UNIT_TEST */
 
 #endif /* RK_CONFIG_H */

@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -26,9 +26,7 @@ extern RK_TCB* RK_gRunPtr; /* Pointer to the running TCB */
 extern RK_TCB RK_gTcbs[RK_NTHREADS]; /* Pool of RK_gTcbs */
 extern volatile RK_FAULT RK_gFaultID; /* Fault ID */
 extern UINT RK_gIdleStack[RK_CONF_IDLE_STACKSIZE]; /* Stack for idle task */
-#if (RK_CONF_POSTPROC == ON)
 extern UINT RK_gPostProcStack[RK_CONF_POSTPROC_STACKSIZE];
-#endif
 extern RK_TCBQ RK_gReadyQueue[RK_RDYQSIZ]; /* Table of ready queues */
 extern volatile ULONG RK_gReadyBitmask;
 extern volatile ULONG RK_gReadyPos;

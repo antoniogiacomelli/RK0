@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /******************************************************************************/
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /******************************************************************************/
 /* COMPONENT: SINGLE-SLOT MAILBOX                                             */
 /******************************************************************************/
@@ -13,9 +13,22 @@
 #include <klist.h>
 #include <ktimer.h>
 #include <ktrace.h>
-#include <kstring.h>
 
 #if (RK_CONF_MAILBOX == ON)
+
+/* Mailbox operands are word-aligned and may hold structs or pointers. */
+typedef ULONG RK_MAILBOX_WORD __attribute__((__may_alias__));
+
+static inline VOID kMailboxCopy_(VOID *destination, VOID const *source, ULONG words)
+{
+    RK_MAILBOX_WORD *dst = destination;
+    RK_MAILBOX_WORD const *src = source;
+    while (words != 0UL)
+    {
+        *dst++ = *src++;
+        --words;
+    }
+}
 
 #if (RK_CONF_ERR_CHECK == ON)
 static RK_ERR kMailboxResult_(RK_ERR const err)
@@ -73,8 +86,8 @@ RK_ERR kMailboxInit(RK_MAILBOX *const mboxPtr, VOID *const bufPtr,
 {
     RK_CR_AREA
     RK_CR_ENTER
-    RK_ERR err = RK_ERR_SUCCESS;
 #if (RK_CONF_ERR_CHECK == ON)
+    RK_ERR err = RK_ERR_SUCCESS;
     if ((mboxPtr == NULL) || (bufPtr == NULL))
         err = RK_ERR_OBJ_NULL;
     else if (kIsISR())
@@ -102,12 +115,12 @@ RK_ERR kMailboxInit(RK_MAILBOX *const mboxPtr, VOID *const bufPtr,
     mboxPtr->owner = owner;
     if (owner != NULL)
     {
-        err = kListAddTail(&owner->ownedMailboxList, &mboxPtr->ownerNode);
-        K_ASSERT(err == RK_ERR_SUCCESS);
-        if (err != RK_ERR_SUCCESS)
+        RK_ERR const linkErr = kListAddTail(&owner->ownedMailboxList, &mboxPtr->ownerNode);
+        K_ASSERT(linkErr == RK_ERR_SUCCESS);
+        if (linkErr != RK_ERR_SUCCESS)
         {
             RK_CR_EXIT
-            return (err);
+            return (linkErr);
         }
     }
     mboxPtr->bufPtr = bufPtr;
@@ -301,16 +314,17 @@ static RK_ERR kMailboxDeposit_(RK_MAILBOX *const mboxPtr, VOID const *const mesg
 {
     RK_TCB *receiverPtr = NULL;
     RK_ERR err = RK_ERR_SUCCESS;
-    if (kWaitQDeq(&mboxPtr->waitingReceivers, &receiverPtr) == RK_ERR_SUCCESS)
+    if ((mboxPtr->waitingReceivers.size != 0UL) &&
+        (kWaitQDeq(&mboxPtr->waitingReceivers, &receiverPtr) == RK_ERR_SUCCESS))
     {
         K_ASSERT(mboxPtr->full == RK_FALSE);
-        RK_MEMCPY((VOID *)receiverPtr->timeoutNode.waitInfo, mesgPtr,
-                  mboxPtr->mesgWords * RK_WORD_SIZE);
+        kMailboxCopy_((VOID *)receiverPtr->timeoutNode.waitInfo, mesgPtr,
+                      mboxPtr->mesgWords);
         err = kMailboxWake_(receiverPtr);
     }
     else
     {
-        RK_MEMCPY(mboxPtr->bufPtr, mesgPtr, mboxPtr->mesgWords * RK_WORD_SIZE);
+        kMailboxCopy_(mboxPtr->bufPtr, mesgPtr, mboxPtr->mesgWords);
         mboxPtr->full = RK_TRUE;
     }
     kTraceRecordObject(mboxPtr, op, err, mboxPtr->full);
@@ -325,12 +339,13 @@ static RK_ERR kMailboxDeposit_(RK_MAILBOX *const mboxPtr, VOID const *const mesg
 static RK_ERR kMailboxTake_(RK_MAILBOX *const mboxPtr, VOID *const mesgPtr)
 {
     RK_BOOL const hadSenders = (RK_BOOL)(mboxPtr->waitingSenders.size != 0UL);
-    RK_MEMCPY(mesgPtr, mboxPtr->bufPtr, mboxPtr->mesgWords * RK_WORD_SIZE);
+    kMailboxCopy_(mesgPtr, mboxPtr->bufPtr, mboxPtr->mesgWords);
     RK_TCB *senderPtr = NULL;
-    if (kWaitQDeq(&mboxPtr->waitingSenders, &senderPtr) == RK_ERR_SUCCESS)
+    if (hadSenders &&
+        (kWaitQDeq(&mboxPtr->waitingSenders, &senderPtr) == RK_ERR_SUCCESS))
     {
-        RK_MEMCPY(mboxPtr->bufPtr, (VOID const *)senderPtr->timeoutNode.waitInfo,
-                  mboxPtr->mesgWords * RK_WORD_SIZE);
+        kMailboxCopy_(mboxPtr->bufPtr, (VOID const *)senderPtr->timeoutNode.waitInfo,
+                      mboxPtr->mesgWords);
     }
     else
         mboxPtr->full = RK_FALSE;
@@ -479,7 +494,7 @@ RK_ERR kMailboxPeek(RK_MAILBOX const *const mboxPtr, VOID *const mesgPtr)
 #endif
     RK_ERR err = RK_ERR_SUCCESS;
     if (mboxPtr->full == RK_TRUE)
-        RK_MEMCPY(mesgPtr, mboxPtr->bufPtr, mboxPtr->mesgWords * RK_WORD_SIZE);
+        kMailboxCopy_(mesgPtr, mboxPtr->bufPtr, mboxPtr->mesgWords);
     else
         err = RK_ERR_BUFFER_EMPTY;
     kTraceRecordObject((VOID *)mboxPtr, RK_TRACE_OP_PEEK, err, mboxPtr->full);

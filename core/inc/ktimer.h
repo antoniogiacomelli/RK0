@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -50,11 +50,11 @@ RK_ERR kTimeoutNodeAddUntil(RK_TIMEOUT_NODE *const node,
 RK_ERR kTimeoutNodeDisarm(RK_TIMEOUT_NODE*);
 /* These queries and the tick update require the kernel critical section. */
 RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const*);
-RK_BOOL kTimeoutsDue(VOID);
 RK_BOOL kHandleTimeoutList(VOID);
 /* Ready a lone due sleep while the tick's critical section is held.
  * Call only after kHandleTimeoutList() reports a due timeout. */
 RK_BOOL kWakeSingleExpiredSleep(VOID);
+/* PostProc only. The drain restores interrupts between atomic transitions. */
 VOID kProcessExpiredTimeouts(VOID);
 RK_ERR kRemoveTimeoutNode(RK_TIMEOUT_NODE*);
 extern volatile struct RK_STRUCT_RUNTIME RK_gRunTime;     /* record of run time */

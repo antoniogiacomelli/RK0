@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -17,6 +17,7 @@
 #include "ktimer.h"
 #include <kchannel.h>
 #include <ksch.h>
+#include <ksystasks.h>
 #include <ktrace.h>
 
 /******************************************************************************
@@ -789,7 +790,7 @@ static VOID kTimeoutNodeReady(RK_TCB *const taskPtr,
 
 /* head is the earliest deadline. Its delta and the accumulated ticks
   are sufficient to test whether the task list has any due nodes. */
-RK_BOOL kTimeoutsDue(VOID)
+static RK_BOOL kTimeoutsDue_(VOID)
 {
     return ((RK_gTimeOutListHeadPtr != NULL) &&
             (RK_gTimeOutListHeadPtr->dtick <= pendingTimeoutTicks));
@@ -803,7 +804,7 @@ RK_BOOL kTimeoutsDue(VOID)
 RK_BOOL kTimeoutNodeExpired(RK_TIMEOUT_NODE const *node)
 {
     if ((node->listRefPtr != &RK_gTimeOutListHeadPtr) ||
-        (kTimeoutsDue() == RK_FALSE))
+        (kTimeoutsDue_() == RK_FALSE))
     {
         return (RK_FALSE);
     }
@@ -840,7 +841,7 @@ RK_BOOL kHandleTimeoutList(VOID)
         /* By RK_MAX_PERIOD elapsed ticks, every existing timeout is due. */
         pendingTimeoutTicks++;
     }
-    return (kTimeoutsDue());
+    return (kTimeoutsDue_());
 }
 
 /* consume an expired head's delta from the pending ticks. Setting its
@@ -893,27 +894,18 @@ RK_BOOL kWakeSingleExpiredSleep(VOID)
     return (kTimeoutEnqueueReady_(taskPtr, RK_FALSE));
 }
 
-/*
-!! critical:
-  an IRQ cannot grant a wait during its expiry transition, while
-  interrupts can run between priority updates. The scheduler can dispatch
- the completed task after deferred processing yields or finishes.
-
-  Drain due task timeouts in PostProc, or in PendSV when PostProc is
-  blocked inside a callback. Each iteration proceeds in three stages.
-
-   mask IRQ -> unlink timeout and claim wait -> restore IRQ state
-   recompute affected priorities (one critical section per task)
-mask IRQ -> publish ready task -> restore IRQ state
-*/
- VOID kProcessExpiredTimeouts(VOID)
+/* PostProc claims each expired wait under the interrupt mask, repairs
+ * affected priorities with interrupts enabled between owners, then
+ * publishes the task as ready. Only IRQs can interrupt the drain. */
+VOID kProcessExpiredTimeouts(VOID)
 {
+    K_ASSERT(RK_gRunPtr == RK_gPostProcTaskHandle);
     RK_CR_AREA
     while (1)
     {
         RK_CR_ENTER
         RK_TIMEOUT_NODE *const node = (RK_TIMEOUT_NODE *)RK_gTimeOutListHeadPtr;
-        if (kTimeoutsDue() == RK_FALSE)
+        if (kTimeoutsDue_() == RK_FALSE)
         {
             /* Apply any leftover ticks to the first future deadline. */
             if (node != NULL)

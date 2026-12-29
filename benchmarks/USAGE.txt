@@ -6,6 +6,10 @@ https://github.com/eclipse-threadx/threadx/tree/master/utility/benchmarks/thread
 The benchmarks directory contains an RK0 adaptation of the Thread-Metric RTOS
 benchmark suite.
 
+In message-processing, one worker sends and receives four words through a
+public single-slot mailbox using nonblocking calls. Each completed round trip
+counts as one iteration. The reporter checks the payload once per period.
+
 Host Requirements
 -----------------
 

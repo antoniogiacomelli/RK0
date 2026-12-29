@@ -6,7 +6,7 @@ and communication. The ARM port implements exception entry, context switching,
 critical sections, and core hardware initialisation. Application tasks call the
 kernel directly through its C API.
 
-This map describes RK0 0.95.0, updated on 2026-12-20. It covers 23 core C files,
+This map describes RK0 0.95.1, updated on 2026-12-29. It covers 23 core C files,
 28 associated core headers, and both architecture ports. Application files
 appear only where they supply entry points or console hooks.
 
@@ -51,9 +51,11 @@ The executive has three closely connected implementation centres:
   budgets, sleep primitives, and callout timers. Expiry of task sleeps and waits
   readies tasks through the scheduler and invokes the mutex or channel cleanup
   required by the expired wait.
-- **`ksystasks.c`** supplies the idle task and post-processing task. Internal
-  work signals wake PostProc to drain deferred work and run timer callbacks in
-  task context.
+- **`ksystasks.c`** supplies Idle and PostProc in every build, including
+  Thread-Metric. PostProc starts SysTick and waits for internal work signals.
+  Its position at the head of priority 0 gives it scheduling precedence −1.
+  IRQs can interrupt PostProc. It runs until the work is drained, so timer
+  callbacks must return without blocking or yielding.
 
 ## Timeouts and periodic releases
 
@@ -107,9 +109,11 @@ a tick and expirations that require wait cleanup use deferred processing.
 Deferred expiry claims the timeout and its wait under one interrupt mask.
 Priority propagation then protects each calculation and queue update together.
 PostProc restores interrupts between owners and masks them again to publish
-the ready task. A grant skips a waiter whose deadline is already due. If a
-blocking PostProc callback needs a task timeout to make progress, PendSV drains
-the expirations.
+the ready task. A grant skips a waiter whose deadline is already due.
+PostProc alone drains deferred expirations. PendSV selects the next task.
+The work flags and the transition to the work wait share one interrupt mask.
+An IRQ during a drain latches work for the next pass. An IRQ after PostProc
+publishes its wait can ready it before PendSV selects a task.
 
 A normal object wake cancels the armed timeout before the task runs again. A
 wake may commit a delivery or ownership grant, or merely offer an opportunity

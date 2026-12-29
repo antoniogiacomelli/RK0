@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -24,7 +24,6 @@ extern "C" {
 extern RK_TASK_HANDLE RK_gIdleTaskHandle;
 void IdleTask(void*);
 
-#if (RK_CONF_POSTPROC == ON)
 extern RK_TASK_HANDLE RK_gPostProcTaskHandle;
 
 /* Post-processing deferral threshold:
@@ -44,19 +43,14 @@ extern RK_TASK_HANDLE RK_gPostProcTaskHandle;
 
 void PostProcSysTask(void*);
 /* Call with interrupts disabled. */
-RK_BOOL kPostProcCanDrainTimeouts(VOID);
 VOID kPostProcSignalFromTick(RK_TASK_EVENT flags);
 RK_ERR kPostProcJobEnq(UINT jobType, VOID *const objPtr, UINT nTasks);
 #if defined(RK_QEMU_UNIT_TEST)
 VOID kPostProcTestReset(VOID);
+/* Optional probe after publishing the work wait, before restoring PRIMASK. */
+extern VOID kPostProcTestBeforePark(VOID) __attribute__((weak));
 /* Optional regression probe at an interrupt-enabled broadcast step boundary. */
 extern VOID kPostProcTestBroadcastStep(VOID *const) __attribute__((weak));
-#endif
-#else
-static inline RK_BOOL kPostProcCanDrainTimeouts(VOID)
-{
-    return (RK_FALSE);
-}
 #endif
 #ifdef __cplusplus
 }

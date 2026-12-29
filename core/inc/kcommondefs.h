@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -28,23 +28,23 @@ extern "C" {
 #define _HANDLE _PTR
 
 #ifndef RK_COMPILER_BARRIER
-#define RK_COMPILER_BARRIER asm volatile("" ::: "memory");
+#   define RK_COMPILER_BARRIER asm volatile("" ::: "memory");
 #endif
 
 #ifndef K_ALIGN
-#define K_ALIGN(x) __attribute__((aligned(x)))
+#   define K_ALIGN(x) __attribute__((aligned(x)))
 #endif
 
 #ifndef RK_FUNC_WEAK
-#define RK_FUNC_WEAK __attribute__((weak))
+#   define RK_FUNC_WEAK __attribute__((weak))
 #endif
 
 #ifndef RK_FORCE_INLINE
-#define RK_FORCE_INLINE __attribute__((always_inline))
+#   define RK_FORCE_INLINE __attribute__((always_inline))
 #endif
 
 #ifndef RK_SECTION_HEAP
-#define RK_SECTION_HEAP __attribute__((section("_user_heap")))
+#   define RK_SECTION_HEAP __attribute__((section("_user_heap")))
 #endif
 
 #endif /* __GNUC__*/
@@ -53,37 +53,40 @@ extern "C" {
 
 
 #ifndef __RK_C_PRIMITIVES__
-#define __RK_C_PRIMITIVES__
+#   define __RK_C_PRIMITIVES__
 
 #if defined(__ARM_ARCH_7EM__) /* Cortex-M4 / M7 */
-#define ARCH_CM_7EM 1
-#define RK_ARMV7M 1
+#   define ARCH_CM_7EM 1
+#   define RK_ARMV7M 1
 #elif defined(__ARM_ARCH_7M__) /* Cortex-M3       */
-#define ARCH_CM_7M 1
-#define RK_ARMV7M 1
+#   define ARCH_CM_7M 1
+#   define RK_ARMV7M 1
 #elif defined(__ARM_ARCH_6M__) /* Cortex-M0/M0+/ */
-#define ARCH_CM_6M 1
-#define RK_ARMV6M 1
+#   define ARCH_CM_6M 1
+#   define RK_ARMV6M 1
 #else
-#error "Unsupported Cortex-M architecture—check your -mcpu/-march"
+#   error "Unsupported Cortex-M architecture—check your -mcpu/-march"
 #endif /* __ARM_ARCH__ */
 
 #if (RK_ARMV6M == 1) || (RK_ARMV7M == 1)
-#define __RK_INT__ signed
-#define __RK_UINT__ unsigned
-#define __RK_ULONG__ unsigned long
-#define __RK_LONG__ long
-#define __RK_ULLONG__ unsigned long long
-#define __RK_LLONG__ long long
-#define __RK_USHORT__ unsigned short
-#define __RK_SHORT__ short
-#define __RK_VOID__ void
-#define __RK_CHAR__ char
-#define __RK_FLOAT__ float
-#define __RK_DOUBLE__ double
-#define __RK_UINTPTR__ unsigned long
-#define __RK_SCHAR__ signed char
-#define __RK_BYTE__ unsigned char
+#   define __RK_INT__ signed
+#   define __RK_UINT__ unsigned
+#   define __RK_ULONG__ unsigned long
+#   define __RK_LONG__ long
+#   define __RK_ULLONG__ unsigned long long
+#   define __RK_LLONG__ long long
+#   define __RK_USHORT__ unsigned short
+#   define __RK_SHORT__ short
+#   define __RK_VOID__ void
+#   define __RK_CHAR__ char
+#   define __RK_FLOAT__ float
+#   define __RK_DOUBLE__ double
+#   define __RK_UINTPTR__ unsigned long
+#   define __RK_SCHAR__ signed char
+#   define __RK_BYTE__ unsigned char
+#   define __RK_PROCESSOR_DEFINED
+
+
 typedef __RK_INT__ INT;
 typedef __RK_UINT__ UINT;
 typedef __RK_ULONG__ ULONG;
@@ -112,15 +115,16 @@ typedef __RK_BYTE__ BYTE;
 /*** KERNEL PRIMITIVE TYPE ALIASES ***/
 
 #ifdef __RK_C_PRIMITIVES__
-
 #define __RK_KERNEL_PRIMITIVES__
-
+#define __RK_PRIO__ BYTE
+#define __RK_TID__ BYTE
+#define __RK_STACK__ UINT
+#define __RK_ERR__ INT
 #define __RK_BOOL__ UINT
 #define __RK_TICK__ ULONG
 #define __RK_STICK__ LONG
 #define __RK_PRIO__ BYTE
 #define __RK_TID__ BYTE
-#define __RK_PID__ BYTE
 #define __RK_STACK__ UINT
 #define __RK_ERR__ INT
 #define __RK_TASK_STATUS__ UINT
@@ -131,12 +135,13 @@ typedef __RK_BYTE__ BYTE;
 #define __RK_ADDR__ VOID *
 
 typedef __RK_TID__ RK_TID;
-typedef __RK_TID__ RK_PID;
+typedef RK_TID RK_PID;
 typedef __RK_STACK__ RK_STACK;
 typedef __RK_PRIO__ RK_PRIO;
 typedef __RK_TICK__ RK_TICK;
 typedef __RK_STICK__ RK_STICK;
 typedef __RK_ERR__ RK_ERR;
+typedef RK_ERR SYS_ERR;
 typedef __RK_TASK_STATUS__ RK_TASK_STATUS;
 typedef __RK_FAULT__ RK_FAULT;
 typedef __RK_OBJ_ID__ RK_OBJ_ID;
@@ -410,11 +415,7 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_POSTPROC_TASK_ID ((RK_TID)(0x01))
 #endif
 
-#ifndef RK_N_SYSTASKS
-
-#define RK_N_SYSTASKS (1U + RK_CONF_POSTPROC) /* idle and optional PostProc */
-
-#endif
+#define RK_N_SYSTASKS 2U /* Idle and PostProc */
 
 #ifndef RK_POSTPROC_SYSTASK_PRIO
 #define RK_POSTPROC_SYSTASK_PRIO (RK_PRIO)0

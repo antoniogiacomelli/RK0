@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.0  | www.rkernel0.org                                      */
+/** VERSION: V0.95.1  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -17,7 +17,7 @@
 #include <kconfig.h>
 
 #ifndef CONF_LOGGER
-#define CONF_LOGGER 0
+#define CONF_LOGGER 1
 #endif
 
 
@@ -27,9 +27,9 @@
 #define LOGPOOLSIZ 4      /* Fixed-pool records and pointer-ring capacity */
 #define LOG_STACKSIZE 160 /* Size of the stack. */
 #else
-#define LOGLEN 64         /* Max length of a single log message */
-#define LOGPOOLSIZ 12     /* Fixed-pool records and pointer-ring capacity */
-#define LOG_STACKSIZE 256 /* Size of the stack. */
+#define LOGLEN 32         /* Max length of a single log message */
+#define LOGPOOLSIZ 4     /* Fixed-pool records and pointer-ring capacity */
+#define LOG_STACKSIZE RK_MIN_STACKSIZE /* Size of the stack. */
 #endif
 
 /* Print "E" when the record pool is exhausted. */

@@ -1,8 +1,8 @@
 /* RK0 Linker Script for STM32F103RB / NUCLEO-F103RB */
 
 ENTRY(Reset_Handler)
-_Min_Heap_Size  = 0x00000200;
-_Min_Stack_Size = 0x00000800;
+_Min_Heap_Size  = 0x00000000;
+_Min_Stack_Size = 0x00000400;
 
 MEMORY
 {
