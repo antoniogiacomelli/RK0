@@ -128,9 +128,11 @@ VOID PublisherTask(VOID *args)
     }
 }
 
+/* RK_TASKENTRY requires void *. The subscription is read-only below. */
+// cppcheck-suppress constParameterCallback
 VOID SubscriberTask(VOID *args)
 {
-    Subscription const *const subscription = (Subscription const *)args;
+    Subscription const *const subscription = args;
 
     while (1)
     {
