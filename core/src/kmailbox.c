@@ -16,7 +16,9 @@
 
 #if (RK_CONF_MAILBOX == ON)
 
-/* Mailbox operands are word-aligned and may hold structs or pointers. */
+/* We define a MAILBOX WORD so it can access objects of types it is unaware of with no aliasing faults 
+   together with the checking for 1, 2, 4 or 8 words objects we should be safe.
+*/
 typedef ULONG RK_MAILBOX_WORD __attribute__((__may_alias__));
 
 static inline VOID kMailboxCopy_(VOID *destination, VOID const *source, ULONG words)
