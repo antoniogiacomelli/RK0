@@ -84,7 +84,9 @@ extern "C" {
 #   define __RK_UINTPTR__ unsigned long
 #   define __RK_SCHAR__ signed char
 #   define __RK_BYTE__ unsigned char
-#   define __RK_PROCESSOR_DEFINED
+#   define __RK_PROCESSOR_DEFINED__
+
+#ifdef __RK_PROCESSOR_DEFINED__
 
 
 typedef __RK_INT__ INT;
@@ -100,6 +102,8 @@ typedef __RK_CHAR__ CHAR;
 typedef __RK_FLOAT__ FLOAT;
 typedef __RK_DOUBLE__ DOUBLE;
 typedef __RK_UINTPTR__ UINTPTR;
+
+
 
 /* by default in ARMv6/7 char is unsigned */
 /* but as one can change it via compiler  */
@@ -133,6 +137,7 @@ typedef __RK_BYTE__ BYTE;
 #define __RK_OPTION__ UINT
 #define __RK_TASK_EVENT__ ULONG
 #define __RK_ADDR__ VOID *
+#define __RK_MAIL_TYPE_ATTR__ ULONG __attribute__((__may_alias__))
 
 typedef __RK_TID__ RK_TID;
 typedef RK_TID RK_PID;
@@ -149,12 +154,15 @@ typedef __RK_BOOL__ RK_BOOL;
 typedef __RK_TASK_EVENT__ RK_TASK_EVENT;
 typedef __RK_OPTION__ RK_OPTION;
 typedef __RK_ADDR__ RK_ADDR;
+typedef  __RK_MAIL_TYPE_ATTR__ RK_MAIL;
+
+
 
 #else
 #error "RK0 kernel primitive types are not defined"
 
 #endif
-
+#endif
 /*** KERNEL OBJECTS TYPEDEFS ***/
 
 

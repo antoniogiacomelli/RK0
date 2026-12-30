@@ -16,15 +16,11 @@
 
 #if (RK_CONF_MAILBOX == ON)
 
-/* We define a MAILBOX WORD so it can access objects of types it is unaware of with no aliasing faults 
-   together with the checking for 1, 2, 4 or 8 words objects we should be safe.
-*/
-typedef ULONG RK_MAILBOX_WORD __attribute__((__may_alias__));
 
 static inline VOID kMailboxCopy_(VOID *destination, VOID const *source, ULONG words)
 {
-    RK_MAILBOX_WORD *dst = destination;
-    RK_MAILBOX_WORD const *src = source;
+    RK_MAIL *dst = destination;
+    RK_MAIL const *src = source;
     while (words != 0UL)
     {
         *dst++ = *src++;

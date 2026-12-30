@@ -403,7 +403,7 @@ static tasks through kSleepRelease(). */
 #undef RK_CONF_ERR_CHECK
 #define RK_CONF_ERR_CHECK (ON)
 #elif !defined(NDEBUG) && !defined(RK_CONF_ERR_CHECK)
-#define RK_CONF_ERR_CHECK (OFF)
+#define RK_CONF_ERR_CHECK (ON)
 #endif
 
 /* Enables kernel fault capture and fault-handler dispatch. */
@@ -413,7 +413,7 @@ static tasks through kSleepRelease(). */
 
 /* Prints captured fault information to stderr. */
 #if !defined(RK_CONF_FAULT_PRINT_STDERR) && (RK_CONF_ERR_CHECK == ON)
-#define RK_CONF_FAULT_PRINT_STDERR (OFF)
+#define RK_CONF_FAULT_PRINT_STDERR (ON)
 #endif
 
 /*************/
