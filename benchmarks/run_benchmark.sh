@@ -174,7 +174,7 @@ if [ -z "$log_dir" ]; then
 fi
 mkdir -p "$log_dir"
 
-defs="-DNDEBUG -U__KDEF_STACKOVFLW -DRK_CONF_TRACE=OFF -DRK_CONF_N_USRTASKS_MAX=6U"
+defs="-DNDEBUG -U__KDEF_STACKOVFLW -DRK_CONF_TRACE=OFF"
 defs="$defs -DRK_THREAD_METRIC_TEST_DURATION_MS=${duration_ms}UL"
 defs="$defs -DRK_THREAD_METRIC_CYCLES=${cycles}UL"
 summary_txt="$log_dir/summary.txt"

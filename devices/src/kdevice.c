@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <limits.h>
 
+/* Dispatch through the device's operation table. Each driver protects its
+ * own state so it can release the interrupt mask during slow hardware waits. */
 #if (RK_CONF_ERR_CHECK == ON)
 static RK_BOOL DeviceValid_(RK_DEVICE const *devicePtr)
 {

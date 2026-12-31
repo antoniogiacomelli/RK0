@@ -164,6 +164,7 @@ static RK_ERR USARTOpen_(USART_PORT *portPtr, RK_TTY *ttyPtr,
     USART_BRR(portPtr) = (ULONG)brr;
     USART_CR2(portPtr) = (linePtr->stopBits == 2U) ? (2UL << 12) : 0UL;
     USART_CR3(portPtr) = 0UL;
+    /* With parity enabled the ninth bit carries parity, leaving eight data bits. */
     ULONG cr1 = USART_CR1_UE | (1UL << 3) | (1UL << 2);
     if (linePtr->parity != RK_TTY_PARITY_NONE)
     {
@@ -306,6 +307,7 @@ static RK_ERR TIM2Configure_(VOID *contextPtr, RK_TIMER_DEVICE *timerPtr,
     UINT const priority = IRQPriority_(contextPtr);
     if (!IRQPrioritySupported_(priority))
         return (RK_ERR_INVALID_PRIO);
+    /* TIM2 receives twice the APB1 clock when APB1 is prescaled. */
     ULONG const divider = APBDivider_(8U);
     ULONG const clock = (RK_gSysCoreClock / divider) * ((divider == 1UL) ? 1UL : 2UL);
     if ((clock == 0UL) || (configPtr->periodUs == 0UL))
@@ -313,6 +315,8 @@ static RK_ERR TIM2Configure_(VOID *contextPtr, RK_TIMER_DEVICE *timerPtr,
     ULLONG const cycles = ((ULLONG)clock * configPtr->periodUs + 999999ULL) / 1000000ULL;
     if (cycles > (65536ULL * 65536ULL))
         return (RK_ERR_INVALID_PARAM);
+    /* Choose the smallest prescaler that fits the 16-bit counter. Round up
+     * so the programmed interval covers the requested number of cycles. */
     ULONG const psc = (ULONG)((cycles + 65535ULL) / 65536ULL);
     ULONG count = (ULONG)((cycles + psc - 1ULL) / psc);
     /* ARR = 0 blocks the counter on STM32F1. */
@@ -330,7 +334,7 @@ static RK_ERR TIM2Configure_(VOID *contextPtr, RK_TIMER_DEVICE *timerPtr,
     TIM2_CR1 = TIM_CR1_URS | (configPtr->periodic ? 0UL : TIM_CR1_OPM);
     TIM2_PSC = psc - 1UL;
     TIM2_ARR = count - 1UL;
-    TIM2_EGR = TIM_UPDATE; /* Transfer PSC and initialize CNT. */
+    TIM2_EGR = TIM_UPDATE; /* Transfer PSC and initialise CNT. */
     TIM2_SR = 0UL;
     tim2OwnerPtr = timerPtr;
     *actualUsPtr = (ULONG)rounded;
@@ -395,6 +399,7 @@ static RK_ERR IWDGOpen_(VOID *contextPtr, RK_WATCHDOG_CONFIG const *configPtr,
         return (RK_ERR_INVALID_PARAM);
 
     ULLONG const cycles = ((ULLONG)clock * configPtr->timeoutMs + 999ULL) / 1000ULL;
+    /* Use the finest LSI divisor that fits the 12-bit reload register. */
     ULONG divisor = 4UL;
     ULONG prescaler = 0UL;
     while ((cycles > (ULLONG)divisor * 4096ULL) && (prescaler < 6UL))
@@ -432,6 +437,7 @@ static RK_ERR IWDGStart_(VOID *contextPtr, RK_BOOL *runningPtr)
     }
 
     RK_CR_ENTER
+    /* Once started, the IWDG stays armed even if register updates time out. */
     IWDG_KR = IWDG_START;
     *runningPtr = RK_TRUE;
     IWDG_KR = IWDG_UNLOCK;

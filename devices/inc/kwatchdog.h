@@ -45,6 +45,9 @@ typedef struct
     RK_BOOL opened;
 } RK_WATCHDOG;
 
+/* Open with an RK_WATCHDOG_CONFIG to select the timeout. START arms the
+ * hardware. Each non-empty write refreshes it once, regardless of the data.
+ * Read an RK_WATCHDOG_STATUS to check whether the hardware is running. */
 RK_ERR kWatchdogInit(RK_WATCHDOG *watchdogPtr,
                      RK_WATCHDOG_PORT_OPS const *portOpsPtr, VOID *contextPtr);
 

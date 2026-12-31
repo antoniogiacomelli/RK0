@@ -68,6 +68,7 @@ static RK_ERR WatchdogStart_(RK_WATCHDOG *watchdogPtr)
         RK_CR_EXIT
         return (RK_DEV_ERR_BUSY);
     }
+    /* Exclude close, refresh and a second start while the port waits for LSI. */
     watchdogPtr->status.starting = RK_TRUE;
     RK_CR_EXIT
 
@@ -76,6 +77,7 @@ static RK_ERR WatchdogStart_(RK_WATCHDOG *watchdogPtr)
     RK_ERR const err = watchdogPtr->portOpsPtr->start(watchdogPtr->contextPtr, &running);
 
     RK_CR_ENTER
+    /* A configuration error can occur after the hardware has been armed. */
     watchdogPtr->status.running = running;
     watchdogPtr->status.startResult = err;
     watchdogPtr->status.starting = RK_FALSE;

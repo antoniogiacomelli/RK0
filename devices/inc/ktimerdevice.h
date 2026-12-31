@@ -48,6 +48,9 @@ struct RK_TIMER_DEVICE
     RK_BOOL opened;
 };
 
+/* Open with an RK_TIMER_DEVICE_CONFIG, then issue START. A successful read
+ * copies one ULONG of pending expiries and clears the count. GET_STATUS
+ * takes a snapshot without consuming expiries. */
 RK_ERR kTimerDeviceInit(RK_TIMER_DEVICE *timerPtr,
                         RK_TIMER_DEVICE_PORT_OPS const *portOpsPtr, VOID *contextPtr);
 /* Called once for each expiration observed in the hardware ISR.

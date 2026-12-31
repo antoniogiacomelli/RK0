@@ -34,12 +34,16 @@ typedef struct
     RK_ERR (*ioctl)(VOID *contextPtr, RK_OPTION command, VOID *argPtr);
 } RK_DEVICE_OPS;
 
+/* The generic interface passes contextPtr to every operation. The supplied
+ * drivers use it to recover the enclosing device and its hardware port. */
 struct RK_DEVICE
 {
     RK_DEVICE_OPS const *opsPtr;
     VOID *contextPtr;
 };
 
+/* A port may notify from an ISR or a polling task, possibly with interrupts
+ * masked. Keep the callback short and non-blocking. Events form a bit mask. */
 typedef VOID (*RK_DEVICE_CALLBACK)(RK_DEVICE const *devicePtr, ULONG events, VOID *argPtr);
 
 typedef struct
@@ -54,6 +58,8 @@ RK_ERR kDevClose(RK_DEVICE const *devicePtr);
 /* Nonblocking. Return bytes transferred, zero, or a negative error. */
 LONG kDevRead(RK_DEVICE const *devicePtr, VOID *bufPtr, ULONG bytes);
 LONG kDevWrite(RK_DEVICE const *devicePtr, VOID const *bufPtr, ULONG bytes);
+/* GET_STATUS copies a device-specific status record to argPtr. SET_NOTIFY
+ * copies an RK_DEVICE_NOTIFY into a supporting device, or clears it on NULL. */
 RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr);
 
 #ifdef __cplusplus

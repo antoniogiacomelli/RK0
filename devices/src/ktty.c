@@ -19,6 +19,7 @@ static RK_ERR TTYOpen_(VOID *contextPtr, VOID const *configPtr)
         RK_CR_EXIT
         return (RK_DEV_ERR_BUSY);
     }
+    /* Reset the FIFOs only after the port accepts the line settings. */
     RK_ERR const err = ttyPtr->portOpsPtr->open(ttyPtr->contextPtr, ttyPtr, linePtr);
     if (err == RK_ERR_SUCCESS)
     {
@@ -43,6 +44,7 @@ static RK_ERR TTYClose_(VOID *contextPtr)
     if (ttyPtr->opened)
     {
         err = RK_DEV_ERR_BUSY;
+        /* The last byte can still be in the shift register after the FIFO drains. */
         if (kFIFOIsEmpty(&ttyPtr->tx) && ttyPtr->portOpsPtr->txIdle(ttyPtr->contextPtr))
         {
             ttyPtr->portOpsPtr->close(ttyPtr->contextPtr);
@@ -166,6 +168,7 @@ ULONG kTTYReceiveFromISR(RK_TTY *ttyPtr, VOID const *bufPtr, ULONG bytes)
         return (0UL);
     }
     ULONG const count = kFIFOWrite(&ttyPtr->rx, bufPtr, bytes);
+    /* A partial transfer can signal both data available and overflow. */
     ULONG const dropped = bytes - count;
     ttyPtr->rxDropped += (dropped > ULONG_MAX - ttyPtr->rxDropped) ?
                       ULONG_MAX - ttyPtr->rxDropped : dropped;
@@ -188,6 +191,7 @@ RK_BOOL kTTYTransmitFromISR(RK_TTY *ttyPtr, BYTE *bytePtr)
         RK_CR_EXIT
         return (RK_FALSE);
     }
+    /* Wake writers only on the transition from full to available space. */
     RK_BOOL const wasFull = kFIFOIsFull(&ttyPtr->tx);
     RK_BOOL const sent = (RK_BOOL)(kFIFORead(&ttyPtr->tx, bytePtr, 1UL) == 1UL);
     if (kFIFOIsEmpty(&ttyPtr->tx))

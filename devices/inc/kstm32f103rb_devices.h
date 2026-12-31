@@ -30,6 +30,8 @@ extern RK_WATCHDOG_PORT_OPS const RK_STM32F103_IWDG_OPS;
 /* Service the open TTY ports from task context. Each poll transfers
  * at most one byte per direction and port. */
 VOID kSTM32F103USARTPoll(VOID);
+/* Forward TIM2_IRQHandler here. The handler acknowledges the update before
+ * notifying the open timer device. */
 VOID kSTM32F103TIM2IRQ(VOID);
 
 /* USART2 shares the ST-LINK console. Keep interrupts masked while using the owner. */

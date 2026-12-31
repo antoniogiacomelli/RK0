@@ -75,6 +75,7 @@ static LONG TimerRead_(VOID *contextPtr, VOID *bufPtr, ULONG bytes)
         count = 0L;
         if (timerPtr->status.pending != 0UL)
         {
+            /* Keep the copy and clear together so an ISR cannot lose an expiry. */
             memcpy(bufPtr, &timerPtr->status.pending, sizeof(ULONG));
             timerPtr->status.pending = 0UL;
             count = (LONG)sizeof(ULONG);
@@ -178,6 +179,7 @@ VOID kTimerDeviceExpiredFromISR(RK_TIMER_DEVICE *timerPtr)
         RK_CR_EXIT
         return;
     }
+    /* Commit the count and one-shot state before the callback observes them. */
     if (timerPtr->status.pending != ULONG_MAX)
         timerPtr->status.pending++;
     if (!timerPtr->status.config.periodic)
