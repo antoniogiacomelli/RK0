@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.95.0 | DocBook: 0950.0.0.2">
+<meta name="author" content="System: V0.95.0 | DocBook: 0950.0.0.3">
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -559,6 +559,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#fifo">9.2. FIFO (Ring Buffer)</a>
 <ul class="sectlevel3">
 <li><a href="#blocking_pipe">9.2.1. Usage Example: Blocking Pipe Using a Monitor</a></li>
+<li><a href="#word_pipe">9.2.2. Usage Example: Blocking Pipe for Word Bursts</a></li>
 </ul>
 </li>
 <li><a href="#messages_and_their_role_in_rk0">9.3. Messages and their role in RK0</a>
@@ -576,7 +577,6 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#dynamic_mailboxes">9.3.2.3. Dynamic Mailboxes</a></li>
 <li><a href="#notification_callbacks_and_selecting_mailboxes">9.3.2.4. Notification callbacks and selecting Mailboxes</a></li>
 <li><a href="#mailbox_linked_list">9.3.2.5. Example: Application-managed linked message list (N:1)</a></li>
-<li><a href="#word_pipe">9.3.2.6. Example: A blocking pipe for word bursts</a></li>
 </ul>
 </li>
 <li><a href="#broadcast_mesg">9.3.3. Broadcast Messenger</a>
@@ -4559,6 +4559,87 @@ ULONG readSome(VOID *bufPtr, ULONG capacity)
 <div class="paragraph">
 <p>A consumer reading from an empty pipe suspends on <code>canRead</code> until a producer writes data or the last writer detaches. A producer filling the pipe suspends on <code>canWrite</code> when it next tries to write, and resumes when a consumer makes space or the last reader detaches. The Mutex is released during these waits, so even a transfer larger than the pipe capacity can make progress in successive portions. When a producer finishes participating, it calls <code>PipeDetachWriter_(&amp;pipe)</code>. A consumer calls <code>PipeDetachReader_(&amp;pipe)</code> when it decides to stop reading. They can resume participation with <code>PipeAttachWriter_(&amp;pipe)</code> and <code>PipeAttachReader_(&amp;pipe)</code>, respectively. If an operation returned zero because its peer was absent, a subsequent operation can make progress once that peer attaches again.</p>
 </div>
+</div>
+<div class="sect3">
+<h4 id="word_pipe">9.2.2. Usage Example: Blocking Pipe for Word Bursts</h4>
+<div class="paragraph">
+<p>For a stream of small values, a pipe can be faster than the linked list. A producer copies several words into a circular buffer while holding the Mutex once. The consumer copies them out in FIFO order. This avoids allocating and freeing a node for each value, publishing head addresses and running a receive callback. The benefit depends on the burst size and the cost of copying the payload twice.</p>
+</div>
+<div class="paragraph">
+<p>This variant of the <a href="#blocking_pipe">blocking pipe</a> uses a fixed buffer of 16 <code>ULONG</code> words. Each assignment copies one word. The application keeps the number of queued words in <code>used</code> and protects it and both positions with the same Mutex. The example assumes one producer and one consumer that remain connected. Initialise the pipe before starting either Task. It uses <code>PipeRequire_()</code> and <code>PipeWake_()</code> from the earlier example.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">#define PIPE_WORDS 16UL
+
+typedef struct
+{
+    RK_MUTEX lock;
+    RK_CONDVAR canRead;
+    RK_CONDVAR canWrite;
+    ULONG data[PIPE_WORDS];
+    ULONG readPos;
+    ULONG writePos;
+    ULONG used;
+} WORD_PIPE;
+
+static WORD_PIPE wordPipe;
+
+static VOID initWordPipe(WORD_PIPE *pipePtr)
+{
+    PipeRequire_(kCondVarInit(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock));
+    PipeRequire_(kSleepQueueInit(&amp;pipePtr-&gt;canWrite, RK_WAIT_PRIORITY));
+}
+
+static ULONG writeWords(WORD_PIPE *pipePtr, ULONG const *srcPtr, ULONG words)
+{
+    if (words == 0UL)
+        return 0UL;
+
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    while (pipePtr-&gt;used == PIPE_WORDS)
+        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canWrite, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+
+    ULONG const space = PIPE_WORDS - pipePtr-&gt;used;
+    ULONG const count = (words &lt; space) ? words : space;
+    for (ULONG i = 0UL; i &lt; count; i++)
+    {
+        pipePtr-&gt;data[pipePtr-&gt;writePos] = srcPtr[i];
+        if (++pipePtr-&gt;writePos == PIPE_WORDS)
+            pipePtr-&gt;writePos = 0UL;
+    }
+    pipePtr-&gt;used += count;
+    PipeWake_(&amp;pipePtr-&gt;canRead);
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
+    return count;
+}
+
+static ULONG readWords(WORD_PIPE *pipePtr, ULONG *dstPtr, ULONG words)
+{
+    if (words == 0UL)
+        return 0UL;
+
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    while (pipePtr-&gt;used == 0UL)
+        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+
+    ULONG const count = (words &lt; pipePtr-&gt;used) ? words : pipePtr-&gt;used;
+    for (ULONG i = 0UL; i &lt; count; i++)
+    {
+        dstPtr[i] = pipePtr-&gt;data[pipePtr-&gt;readPos];
+        if (++pipePtr-&gt;readPos == PIPE_WORDS)
+            pipePtr-&gt;readPos = 0UL;
+    }
+    pipePtr-&gt;used -= count;
+    PipeWake_(&amp;pipePtr-&gt;canWrite);
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
+    return count;
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Call <code>initWordPipe(&amp;wordPipe)</code> once on the zero-initialised object. Each transfer returns a word count. For example, if only three positions are free, a write of eight words copies three and returns 3. The producer can then call <code>writeWords(&amp;wordPipe, srcPtr + 3, 5UL)</code> and repeat until it has sent all eight. A reader can similarly assemble a fixed-size record across several reads. With multiple producers, a record split across calls can interleave with another producer&#8217;s words.</p>
+</div>
 <div class="paragraph">
 <p>Discussing Circular Buffers, or PIPEs were necessary as you often need to use them. But they do not carry messages as we define: discrete and structured information. A message can convey meta-data, say, what is the size of the payload it carries and the address to read from.</p>
 </div>
@@ -5118,87 +5199,6 @@ RK_ERR receiveValue(ULONG *valuePtr, RK_TICK timeout)
 </div>
 <div class="paragraph">
 <p><code>advanceHead()</code> updates the list during the committed receive, even when a producer delivers directly to a waiting receiver. It releases the removed node from the list, while the receiver retains ownership of that node until it calls <code>kMemPartitionFree()</code>. The next node is available through the same Mailbox. A send callback may also be installed to notify a selecting task when the next head is published.</p>
-</div>
-</div>
-<div class="sect4">
-<h5 id="word_pipe">9.3.2.6. Example: A blocking pipe for word bursts</h5>
-<div class="paragraph">
-<p>For a stream of small values, a pipe can be faster than the linked list. A producer copies several words into a circular buffer while holding the Mutex once. The consumer copies them out in FIFO order. This avoids allocating and freeing a node for each value, publishing head addresses and running a receive callback. The benefit depends on the burst size and the cost of copying the payload twice.</p>
-</div>
-<div class="paragraph">
-<p>This variant of the <a href="#blocking_pipe">blocking pipe</a> uses a fixed buffer of 16 <code>ULONG</code> words. Each assignment copies one word. The application keeps the number of queued words in <code>used</code> and protects it and both positions with the same Mutex. The example assumes one producer and one consumer that remain connected. Initialise the pipe before starting either Task. It uses <code>PipeRequire_()</code> and <code>PipeWake_()</code> from the earlier example.</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">#define PIPE_WORDS 16UL
-
-typedef struct
-{
-    RK_MUTEX lock;
-    RK_CONDVAR canRead;
-    RK_CONDVAR canWrite;
-    ULONG data[PIPE_WORDS];
-    ULONG readPos;
-    ULONG writePos;
-    ULONG used;
-} WORD_PIPE;
-
-static WORD_PIPE wordPipe;
-
-static VOID initWordPipe(WORD_PIPE *pipePtr)
-{
-    PipeRequire_(kCondVarInit(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock));
-    PipeRequire_(kSleepQueueInit(&amp;pipePtr-&gt;canWrite, RK_WAIT_PRIORITY));
-}
-
-static ULONG writeWords(WORD_PIPE *pipePtr, ULONG const *srcPtr, ULONG words)
-{
-    if (words == 0UL)
-        return 0UL;
-
-    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
-    while (pipePtr-&gt;used == PIPE_WORDS)
-        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canWrite, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
-
-    ULONG const space = PIPE_WORDS - pipePtr-&gt;used;
-    ULONG const count = (words &lt; space) ? words : space;
-    for (ULONG i = 0UL; i &lt; count; i++)
-    {
-        pipePtr-&gt;data[pipePtr-&gt;writePos] = srcPtr[i];
-        if (++pipePtr-&gt;writePos == PIPE_WORDS)
-            pipePtr-&gt;writePos = 0UL;
-    }
-    pipePtr-&gt;used += count;
-    PipeWake_(&amp;pipePtr-&gt;canRead);
-    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
-    return count;
-}
-
-static ULONG readWords(WORD_PIPE *pipePtr, ULONG *dstPtr, ULONG words)
-{
-    if (words == 0UL)
-        return 0UL;
-
-    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
-    while (pipePtr-&gt;used == 0UL)
-        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
-
-    ULONG const count = (words &lt; pipePtr-&gt;used) ? words : pipePtr-&gt;used;
-    for (ULONG i = 0UL; i &lt; count; i++)
-    {
-        dstPtr[i] = pipePtr-&gt;data[pipePtr-&gt;readPos];
-        if (++pipePtr-&gt;readPos == PIPE_WORDS)
-            pipePtr-&gt;readPos = 0UL;
-    }
-    pipePtr-&gt;used -= count;
-    PipeWake_(&amp;pipePtr-&gt;canWrite);
-    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
-    return count;
-}</code></pre>
-</div>
-</div>
-<div class="paragraph">
-<p>Call <code>initWordPipe(&amp;wordPipe)</code> once on the zero-initialised object. Each transfer returns a word count. For example, if only three positions are free, a write of eight words copies three and returns 3. The producer can then call <code>writeWords(&amp;wordPipe, srcPtr + 3, 5UL)</code> and repeat until it has sent all eight. A reader can similarly assemble a fixed-size record across several reads. With multiple producers, a record split across calls can interleave with another producer&#8217;s words.</p>
 </div>
 </div>
 </div>
@@ -6683,7 +6683,7 @@ So I kept the <em>MRM</em> name.
 <h2 id="device_drivers">10. Device Drivers</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>The application-level device interface permits tasks to operate peripherals through a common set of functions. A device consists of an <code>RK_DEVICE</code> with a table of operations (<code>RK_DEVICE_OPS</code>) and a context pointer. The application allocates and initializes the concrete device and its storage. Drivers reside in <code>devices/</code>, outside the kernel services.</p>
+<p>The application-level device interface permits tasks to operate peripherals through a common set of functions. A device consists of an <code>RK_DEVICE</code> with a table of operations (<code>RK_DEVICE_OPS</code>) and a context pointer. The application allocates and initialises the concrete device and its storage. Keep the device, its port context and any backing buffers valid throughout use. Drivers reside in <code>devices/</code>, outside the kernel services.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -6695,23 +6695,23 @@ RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr);</
 </div>
 </div>
 <div class="paragraph">
-<p><code>kDevRead()</code> and <code>kDevWrite()</code> return the number of bytes transferred, zero when no transfer is possible, or a negative error. Transfers are nonblocking. Open and close are task-context operations. The configuration and status types depend on the concrete device. <code>RK_DEV_IOCTL_GET_STATUS</code> copies its current status into a caller-provided structure. <code>RK_DEV_IOCTL_SET_NOTIFY</code> installs a configurable <code>RK_DEVICE_NOTIFY</code> callback on devices which support notifications. Passing <code>NULL</code> removes the callback.</p>
+<p><code>kDevRead()</code> and <code>kDevWrite()</code> return the number of bytes transferred, zero when no transfer is possible, or a negative error. Transfers are non-blocking. Open and close are task-context operations. The configuration and status types depend on the concrete device. <code>RK_DEV_IOCTL_GET_STATUS</code> copies its current status into a caller-provided structure. <code>RK_DEV_IOCTL_SET_NOTIFY</code> installs a configurable <code>RK_DEVICE_NOTIFY</code> callback on devices which support notifications. Passing <code>NULL</code> removes the callback.</p>
 </div>
 <div class="paragraph">
-<p>An application can suspend on task events when it needs to wait for I/O. A peripheral ISR updates the device and invokes its notification callback. The callback can use <code>kEventSet()</code> to ready the interested task. Device state and FIFO transfers use the kernel&#8217;s interrupt critical sections. The size of the FIFO and the number of bytes requested determine the maximum amount of data copied while interrupts are masked. Applications can use a mutex with priority inheritance or priority ceiling when a higher-level I/O transaction must be serialized between tasks.</p>
+<p>An application can suspend on task events when it needs to wait for interrupt-driven I/O. A peripheral ISR updates the device and invokes its notification callback. A polling port can invoke the same callback from task context. The callback can use <code>kEventSet()</code> to ready the interested task. Keep it short and avoid blocking, since the caller may still have interrupts masked. Device state and FIFO transfers use the kernel&#8217;s interrupt critical sections. The size of the FIFO and the number of bytes requested determine the maximum amount of data copied while interrupts are masked. Applications can use a mutex with priority inheritance or priority ceiling when a higher-level I/O transaction must be serialised between tasks.</p>
 </div>
 <div class="sect2">
 <h3 id="tty_device">10.1. TTY (USART byte stream)</h3>
 <div class="paragraph">
-<p><code>RK_TTY</code> combines two <code>RK_FIFO</code> objects, one for reception and one for transmission. The application supplies independently word-aligned backing storage and an <code>RK_TTY_PORT_OPS</code> table. The hardware implementation configures the USART, controls its transmit-empty interrupt and reports when transmission is physically complete. <code>RK_TTY_LINE</code> selects the baud rate, parity (none, even or odd) and one or two stop bits for an eight-bit payload.</p>
+<p><code>RK_TTY</code> combines two <code>RK_FIFO</code> objects, one for reception and one for transmission. The application supplies independently word-aligned backing storage and an <code>RK_TTY_PORT_OPS</code> table. The port configures the USART and reports when transmission is physically complete. An interrupt-driven port uses the transmit-empty interrupt. The STM32F103RB port uses polling. <code>RK_TTY_LINE</code> selects the baud rate, parity (none, even or odd) and one or two stop bits for an eight-bit payload.</p>
 </div>
 <div class="ulist">
 <ul>
 <li>
-<p>A receive ISR calls <code>kTTYReceiveFromISR()</code> to enqueue incoming bytes. When RX storage is full, excess incoming bytes are discarded and counted. <code>kDevRead()</code> copies the available bytes into the application&#8217;s buffer.</p>
+<p>The receive handler calls <code>kTTYReceiveFromISR()</code> to enqueue incoming bytes. When RX storage is full, excess incoming bytes are discarded and counted. <code>kDevRead()</code> copies the available bytes into the application&#8217;s buffer.</p>
 </li>
 <li>
-<p><code>kDevWrite()</code> enqueues as many bytes as will fit and enables the transmit interrupt. The transmit ISR calls <code>kTTYTransmitFromISR()</code> to obtain the next byte and writes that byte to the USART data register. The TTY disables the transmit-empty interrupt once the FIFO is empty.</p>
+<p><code>kDevWrite()</code> enqueues as many bytes as will fit and requests transmit service. The transmit handler calls <code>kTTYTransmitFromISR()</code> to obtain the next byte and writes that byte to the USART data register. The TTY requests that the port disable transmit interrupts when the FIFO becomes empty.</p>
 </li>
 <li>
 <p>A port reports parity, framing, noise or overrun errors through <code>kTTYReportRxErrorFromISR()</code>. <code>RK_TTY_STATUS</code> contains the line configuration, both FIFO occupancies and capacities, dropped-byte and hardware-error counts, accumulated error flags and transmission-idle state.</p>
@@ -6725,7 +6725,7 @@ RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr);</
 </ul>
 </div>
 <div class="paragraph">
-<p>For an application which uses the USART2 implementation for the STM32F103RB through the ST-LINK virtual COM port, the initialization can be written as follows. The two backing buffers belong to the application.</p>
+<p>For an application which uses the USART2 implementation for the STM32F103RB through the ST-LINK virtual COM port, the initialisation can be written as follows. The two backing buffers belong to the application.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -6735,51 +6735,59 @@ RK_ERR kDevIoctl(RK_DEVICE const *devicePtr, RK_OPTION command, VOID *argPtr);</
 static RK_TTY tty;
 static BYTE rxBuf[128] K_ALIGN(RK_WORD_SIZE);
 static BYTE txBuf[128] K_ALIGN(RK_WORD_SIZE);
-static RK_STM32F103_IRQ_CONFIG irqConfig = {5U};
 
-VOID InitTTY(VOID)
+RK_ERR InitTTY(VOID)
 {
     RK_TTY_INIT const init = {
         .opsPtr = &amp;RK_STM32F103_USART2_OPS,
-        .contextPtr = &amp;irqConfig,
+        .contextPtr = NULL,
         .rxBufPtr = rxBuf, .rxCapacity = sizeof(rxBuf),
         .txBufPtr = txBuf, .txCapacity = sizeof(txBuf)
     };
     RK_TTY_LINE const line = {115200UL, RK_TTY_PARITY_NONE, 1U};
-    kTTYInit(&amp;tty, &amp;init);
-    kDevOpen(&amp;tty.device, &amp;line);
+    /* Bind the storage before taking ownership of the USART. */
+    RK_ERR const err = kTTYInit(&amp;tty, &amp;init);
+    if (err != RK_ERR_SUCCESS)
+        return err;
+    return kDevOpen(&amp;tty.device, &amp;line);
 }</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>A TTY consumer can install a callback that posts an event to its task handle. When it reads zero bytes, it waits on the receive event and checks the FIFO again upon awakening. Similarly, a writer retries a partial transfer using the remaining source bytes and waits on a transmit-space event if there is no room. Task events retain notifications posted before the task starts waiting.</p>
+<p>With an interrupt-driven port, a TTY consumer can install a callback that posts an event to its task handle. When it reads zero bytes, it waits on the receive event and checks the FIFO again upon awakening. Similarly, a writer retries a partial transfer using the remaining source bytes and waits on a transmit-space event if there is no room. Task events retain notifications posted before the task starts waiting.</p>
 </div>
 </div>
 <div class="sect2">
 <h3 id="hardware_timer_device">10.2. Hardware Timer Device</h3>
 <div class="paragraph">
-<p><code>RK_TIMER_DEVICE</code> uses a peripheral timer to generate interrupts at a programmed period, independently of the kernel system tick. The application supplies the <code>RK_TIMER_DEVICE_PORT_OPS</code> implementation. The <code>RK_TIMER_DEVICE_CONFIG</code> structure contains <code>periodUs</code> and a <code>periodic</code> flag. Open configures a stopped timer, <code>RK_DEV_IOCTL_START</code> starts it, and <code>RK_DEV_IOCTL_STOP</code> stops it. Writing an <code>RK_TIMER_DEVICE_CONFIG</code> record reconfigures a stopped timer. Closing stops the peripheral and releases it.</p>
+<p><code>RK_TIMER_DEVICE</code> uses a peripheral timer to generate interrupts at a programmed interval, independently of the kernel system tick. The application supplies the <code>RK_TIMER_DEVICE_PORT_OPS</code> implementation. The <code>RK_TIMER_DEVICE_CONFIG</code> structure contains <code>periodUs</code> and a <code>periodic</code> flag. Open configures a stopped timer, <code>RK_DEV_IOCTL_START</code> starts it, and <code>RK_DEV_IOCTL_STOP</code> stops it. Writing an <code>RK_TIMER_DEVICE_CONFIG</code> record reconfigures a stopped timer. Closing stops the peripheral and releases it.</p>
 </div>
 <div class="paragraph">
-<p>The port calls <code>kTimerDeviceExpiredFromISR()</code> for each hardware expiration observed by the ISR. This increments a pending count and delivers <code>RK_TIMER_DEVICE_EVENT_EXPIRED</code> to the installed callback. A read with room for an <code>ULONG</code> returns the accumulated expiration count and clears it atomically, or returns zero if no expiration is pending. The count is saturated at <code>ULONG_MAX</code>. A one-shot timer automatically changes to the stopped state after its expiration. <code>RK_TIMER_DEVICE_STATUS</code> includes the requested configuration, actual period, pending count and running state. If several hardware updates occur before the interrupt is serviced, the peripheral&#8217;s update flag can coalesce them.</p>
+<p>The port calls <code>kTimerDeviceExpiredFromISR()</code> for each expiry observed by the ISR. This increments a pending count and delivers <code>RK_TIMER_DEVICE_EVENT_EXPIRED</code> to the installed callback. A read with room for a word returns the accumulated count of expiries and clears it atomically, or returns zero if no expiry is pending. The count saturates at <code>ULONG_MAX</code>. A one-shot timer automatically changes to the stopped state after it expires. <code>RK_TIMER_DEVICE_STATUS</code> includes the requested configuration, actual period, pending count and running state. If several hardware updates occur before the interrupt is serviced, the peripheral&#8217;s update flag can coalesce them.</p>
 </div>
 </div>
 <div class="sect2">
 <h3 id="watchdog_device">10.3. Watchdog Device</h3>
 <div class="paragraph">
-<p><code>RK_WATCHDOG</code> is initialized with an <code>RK_WATCHDOG_PORT_OPS</code> implementation and opened with an <code>RK_WATCHDOG_CONFIG</code> containing the requested timeout in milliseconds. <code>RK_DEV_IOCTL_START</code> arms the watchdog explicitly. The task can subsequently write any nonempty byte buffer to refresh the watchdog once, or issue <code>RK_DEV_IOCTL_REFRESH</code>. A read returns an <code>RK_WATCHDOG_STATUS</code> record, including the requested timeout, actual nominal timeout, running and starting state, start result and previous watchdog reset flag. The STM32 independent watchdog cannot be stopped in software after arming. Close is therefore permitted before start, and returns <code>RK_DEV_ERR_BUSY</code> once the hardware is running. A task responsible for monitoring application health can decide when the watchdog should be refreshed.</p>
+<p><code>RK_WATCHDOG</code> is initialised with an <code>RK_WATCHDOG_PORT_OPS</code> implementation and opened with an <code>RK_WATCHDOG_CONFIG</code> containing the requested timeout in milliseconds. <code>RK_DEV_IOCTL_START</code> arms the watchdog explicitly. The task can subsequently write any non-empty byte buffer to refresh the watchdog once, or issue <code>RK_DEV_IOCTL_REFRESH</code>. A read returns an <code>RK_WATCHDOG_STATUS</code> record, including the requested timeout, the nominal timeout calculated by the port, running and starting states, start result and previous watchdog reset flag. The STM32 independent watchdog cannot be stopped in software after arming. Close is therefore permitted before start, and returns <code>RK_DEV_ERR_BUSY</code> once the hardware is running. A task responsible for monitoring application health can decide when the watchdog should be refreshed.</p>
 </div>
 </div>
 <div class="sect2">
 <h3 id="stm32f103rb_devices">10.4. STM32F103RB Implementation</h3>
 <div class="paragraph">
-<p>The supplied board port supports USART1 (PA9 TX, PA10 RX), USART2 (PA2 TX, PA3 RX), TIM2 and IWDG. USART2 connects to the Nucleo-F103RB ST-LINK virtual COM port. The existing <code>USART2_IRQHandler()</code> dispatches to the TTY when USART2 is open and to the legacy console receiver otherwise. Closing the TTY restores the previous console configuration. While the TTY owns USART2, the trace console input and framed trace replies are suspended, and legacy console output uses the TTY FIFO on a partial-transfer basis. Applications should use <code>kDevWrite()</code> and handle partial transfers for reliable output. USART1 requires an application <code>USART1_IRQHandler()</code> forwarding to <code>kSTM32F103USART1IRQ()</code>, and the timer requires <code>TIM2_IRQHandler()</code> forwarding to <code>kSTM32F103TIM2IRQ()</code>. The corresponding IRQ priority must be at least as urgent as PendSV so that a context switch requested by an ISR occurs after the ISR returns. The default priority is 5 on STM32F103RB.</p>
+<p>The supplied board port supports USART1 (PA9 TX, PA10 RX), USART2 (PA2 TX, PA3 RX), TIM2 and IWDG. USART2 connects to the Nucleo-F103RB ST-LINK virtual COM port. While the TTY owns USART2, trace console input and framed trace replies are suspended. Legacy console output uses the TTY FIFO and may transfer only part of a buffer. Closing the TTY restores the console configuration.</p>
+</div>
+<div class="paragraph">
+<p>The application calls <code>kSTM32F103USARTPoll()</code> from task context to service both open USARTs. Each poll transfers at most one byte in each direction per port. Poll often enough to avoid overruns. At 115200 baud with 8N1 framing, consecutive bytes can arrive about 87 microseconds apart. A task waiting for a receive event needs another task to keep polling.</p>
+</div>
+<div class="paragraph">
+<p>The application supplies <code>TIM2_IRQHandler()</code> and forwards the interrupt to <code>kSTM32F103TIM2IRQ()</code>. The timer interrupt must be at least as urgent as PendSV so that a context switch requested by the ISR occurs after it returns. The default TIM2 priority is 5.</p>
 </div>
 <div class="paragraph">
 <p>The USART and timer clocks are derived from the configured core clock and the APB prescalers. TIM2 uses its 16-bit prescaler and auto-reload register, including the doubled timer clock when APB1 is prescaled. IWDG uses the LSI clock. The application can provide its measured LSI frequency in <code>RK_STM32F103_IWDG_CONFIG</code> (the default is 40 kHz). Watchdog timeouts are nominal because the LSI frequency varies. The watchdog port assumes the software-start option byte is selected. See the <a href="https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-and-stm32f107xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf">STM32F1 reference manual (RM0008)</a>.</p>
 </div>
 <div class="paragraph">
-<p>The complete example <code>app/examples/37_stm32f103rb_devices.c</code> receives and echoes bytes through USART2 on the ST-LINK virtual COM port (115200 baud, 8N1), wakes a task on periodic TIM2 interrupts and configures a watchdog with a nominal timeout of two seconds. Sending the character <code>w</code> in the same serial terminal arms the watchdog. The task subsequently refreshes it on each 250 ms timer expiration. Approximately once per second the task prints the accumulated timer expirations, echoed bytes, receive errors, watchdog state and refresh count through the USART2 TTY.</p>
+<p>The complete example <code>app/examples/37_stm32f103rb_devices.c</code> receives and echoes bytes through USART2 on the ST-LINK virtual COM port (115200 baud, 8N1), counts periodic TIM2 interrupts and configures a watchdog with a nominal timeout of two seconds. Sending the character <code>w</code> in the same serial terminal arms the watchdog. The task subsequently refreshes it when it reads a non-zero count of 250 ms timer expiries. Approximately once per second the task prints the total number of timer expiries, echoed bytes, receive errors, watchdog state and refresh count through the USART2 TTY.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -6995,7 +7003,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-31 00:55:51 -0300
+Last updated 2026-12-31 11:54:42 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
