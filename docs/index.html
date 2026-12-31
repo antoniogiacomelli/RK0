@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="generator" content="Asciidoctor 2.0.23">
-<meta name="author" content="System: V0.95.0 | DocBook: 0950.0.0.0">
+<meta name="author" content="System: V0.95.0 | DocBook: 0950.0.0.2">
 <title>RK0: The Real-Time Kernel '0'</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:300,300italic,400,400italic,600,600italic%7CNoto+Serif:400,400italic,700,700italic%7CDroid+Sans+Mono:400,700">
 <style>
@@ -443,7 +443,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <div id="header">
 <h1>RK0: The Real-Time Kernel '0'</h1>
 <div class="details">
-<span id="author" class="author">System: V0.95.0 | DocBook: 0950.0.0.0</span><br>
+<span id="author" class="author">System: V0.95.0 | DocBook: 0950.0.0.2</span><br>
 </div>
 <div id="toc" class="toc2">
 <div id="toctitle">Table of Contents</div>
@@ -576,6 +576,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#dynamic_mailboxes">9.3.2.3. Dynamic Mailboxes</a></li>
 <li><a href="#notification_callbacks_and_selecting_mailboxes">9.3.2.4. Notification callbacks and selecting Mailboxes</a></li>
 <li><a href="#mailbox_linked_list">9.3.2.5. Example: Application-managed linked message list (N:1)</a></li>
+<li><a href="#word_pipe">9.3.2.6. Example: A blocking pipe for word bursts</a></li>
 </ul>
 </li>
 <li><a href="#broadcast_mesg">9.3.3. Broadcast Messenger</a>
@@ -2378,9 +2379,9 @@ VOID inspectObject(VOID const *objPtr)
 #endif
 #if (RK_CONF_MAILBOX == ON)
         case RK_MAILBOX_KOBJ_ID:
-            printf("Full: %u, items: %lu\n",
-                   info.data.mailbox.full,
-                   info.data.mailbox.nItems);
+            printf("Full: %u, waiting senders: %lu\n",
+                   (UINT)info.data.mailbox.full,
+                   info.data.mailbox.waitingSenders);
             break;
 #endif
         default:
@@ -3210,6 +3211,20 @@ Bottom half: TaskD           | ISR-to-task latency
 </tr>
 </tbody>
 </table>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<div class="paragraph">
+<p>Sleep Queues here are a very simple public service not an internal structure as in UNIX/BSD for wait channels and turnstiles.</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
 <div class="paragraph">
 <p>The other pure signal mechanism are the Sleep Queues (aka Condition Queues).</p>
 </div>
@@ -3222,20 +3237,6 @@ Bottom half: TaskD           | ISR-to-task latency
 <div class="paragraph">
 <p>The main reason Sleep Queues exist is to provide a <em>Building Block</em> for synchronising tasks on a conditional waiting construction. This condition we regard as a predicate; sometimes we are better off expressing it as a <em>guard</em> on a critical section, than using a signal token or a message.
 That is the Monitor pattern, whose most well-known form is a Condition Variable.</p>
-</div>
-<div class="admonitionblock note">
-<table>
-<tr>
-<td class="icon">
-<i class="fa icon-note" title="Note"></i>
-</td>
-<td class="content">
-<div class="paragraph">
-<p>Sleep Queues <em>are not standalone Condition Variables as we know them (e.g, from Pthreads)</em> .</p>
-</div>
-</td>
-</tr>
-</table>
 </div>
 <div class="paragraph">
 <p>Sleep Queue names usually reflect the <em>condition</em> associated with the monitor wait loop, or the <em>action</em> tasks will execute once signalled.</p>
@@ -4781,9 +4782,6 @@ the application.</p>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Send and Receive Callbacks</p></td>
 </tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Application-managed Item Count (<code>nItems</code>)</p></td>
-</tr>
 </tbody>
 </table>
 <div class="paragraph">
@@ -4836,7 +4834,7 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mboxPtr);</code></pre>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Query</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">The object state, owner, message size, callbacks, waiters and application item count are copied into <code>info.data.mailbox</code>.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The slot state, owner, message size, callbacks and waiter counts are copied into <code>info.data.mailbox</code>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -4847,7 +4845,7 @@ RK_ERR kMailboxDeinit(RK_MAILBOX *mboxPtr);</code></pre>
 <p>For <code>kMailboxSend()</code> and <code>kMailboxRecv()</code>, <code>RK_NO_WAIT</code> returns <code>RK_ERR_BUFFER_FULL</code> or <code>RK_ERR_BUFFER_EMPTY</code>, respectively, when the operation cannot complete immediately. A finite timeout returns <code>RK_ERR_TIMEOUT</code> if the transfer is still pending at its deadline. <code>RK_WAIT_FOREVER</code> waits indefinitely. The transfer buffers must be word-aligned, have room for the entire configured message and remain valid until the corresponding operation returns.</p>
 </div>
 <div class="paragraph">
-<p>The Mailbox includes an application-managed <code>nItems</code> field, initialised to zero by <code>kMailboxInit()</code>. It can record the number of pending nodes in an external linked list. The application updates it under the same critical section that protects the list. The kernel&#8217;s slot occupancy remains in <code>full</code>. Both fields are returned by <code>kMailboxQuery()</code>.</p>
+<p>The <code>full</code> field returned by <code>kMailboxQuery()</code> tells whether the slot holds a message. If that message is the address of a linked list, the application keeps the count of pending nodes with the list. Read the count under the same protection used to update the list.</p>
 </div>
 <div class="sect4">
 <h5 id="priority_inheritance">9.3.2.1. Priority inheritance</h5>
@@ -5010,7 +5008,7 @@ that removing the Message Queue as an integral service was a reasonable design c
 <p>This pattern is particularly suited to N:1 communication. Several producers append nodes, and a single designated receiver consumes them. Each successful receive invokes a callback that removes the current head using <code>kListRemoveHead()</code> and publishes the next head address, if present. The receiver obtains ownership of the removed node and returns it to the pool after processing its payload. Only the producer&#8217;s empty-to-nonempty transition needs to publish an initial head.</p>
 </div>
 <div class="paragraph">
-<p>The shared list and the Mailbox publication are updated together in a short critical section. The application maintains <code>listMailbox.nItems</code> from the list size so a query also reports the number of pending nodes. The receive callback also executes with interrupts masked. It uses a nonblocking send to publish the next head. Because this example has one designated receiver, that send fills the slot and completes without recursively delivering to another waiting receiver. With N:N communication, several consumers could be waiting at once, and a callback that refills the slot can trigger successive direct deliveries. Responsibility for consuming and releasing nodes also becomes distributed among those consumers.</p>
+<p>The shared list and the Mailbox publication are updated together in a short critical section. The application&#8217;s <code>pending.size</code> counts the nodes still on the list. List insertion and removal update it automatically, including when a producer rolls back an unsuccessful publication. The receive callback also executes with interrupts masked. It uses a nonblocking send to publish the next head. Because this example has one designated receiver, that send fills the slot and completes without recursively delivering to another waiting receiver. With N:N communication, several consumers could be waiting at once, and a callback that refills the slot can trigger successive direct deliveries. Responsibility for consuming and releasing nodes also becomes distributed among those consumers.</p>
 </div>
 <div class="paragraph">
 <p>All producers use <code>postValue()</code>, and the designated receiver uses <code>receiveValue()</code>. This preserves the invariant that the address in the Mailbox corresponds to the first pending list node. A producer encountering an exhausted node pool receives <code>RK_ERR_MEM_EMPTY</code>; the application can define its own resource-waiting policy.</p>
@@ -5051,7 +5049,6 @@ static VOID advanceHead(RK_MAILBOX *mboxPtr)
 {
     RK_NODE *removedPtr = NULL;
     requireSuccess(kListRemoveHead(&amp;pending, &amp;removedPtr));
-    mboxPtr-&gt;nItems = pending.size;
 
     if (pending.size != 0UL)
     {
@@ -5091,18 +5088,11 @@ RK_ERR postValue(ULONG value)
     RK_CR_ENTER
     RK_BOOL const wasEmpty = (RK_BOOL)(pending.size == 0UL);
     RK_ERR err = kListAddTail(&amp;pending, &amp;mesgPtr-&gt;link);
-    if (err == RK_ERR_SUCCESS)
+    if ((err == RK_ERR_SUCCESS) &amp;&amp; (wasEmpty == RK_TRUE))
     {
-        listMailbox.nItems = pending.size;
-        if (wasEmpty == RK_TRUE)
-        {
-            err = kMailboxSend(&amp;listMailbox, &amp;mesgPtr, RK_NO_WAIT);
-            if (err != RK_ERR_SUCCESS)
-            {
-                requireSuccess(kListRemove(&amp;pending, &amp;mesgPtr-&gt;link));
-                listMailbox.nItems = pending.size;
-            }
-        }
+        err = kMailboxSend(&amp;listMailbox, &amp;mesgPtr, RK_NO_WAIT);
+        if (err != RK_ERR_SUCCESS)
+            requireSuccess(kListRemove(&amp;pending, &amp;mesgPtr-&gt;link));
     }
     RK_CR_EXIT
 
@@ -5128,6 +5118,87 @@ RK_ERR receiveValue(ULONG *valuePtr, RK_TICK timeout)
 </div>
 <div class="paragraph">
 <p><code>advanceHead()</code> updates the list during the committed receive, even when a producer delivers directly to a waiting receiver. It releases the removed node from the list, while the receiver retains ownership of that node until it calls <code>kMemPartitionFree()</code>. The next node is available through the same Mailbox. A send callback may also be installed to notify a selecting task when the next head is published.</p>
+</div>
+</div>
+<div class="sect4">
+<h5 id="word_pipe">9.3.2.6. Example: A blocking pipe for word bursts</h5>
+<div class="paragraph">
+<p>For a stream of small values, a pipe can be faster than the linked list. A producer copies several words into a circular buffer while holding the Mutex once. The consumer copies them out in FIFO order. This avoids allocating and freeing a node for each value, publishing head addresses and running a receive callback. The benefit depends on the burst size and the cost of copying the payload twice.</p>
+</div>
+<div class="paragraph">
+<p>This variant of the <a href="#blocking_pipe">blocking pipe</a> uses a fixed buffer of 16 <code>ULONG</code> words. Each assignment copies one word. The application keeps the number of queued words in <code>used</code> and protects it and both positions with the same Mutex. The example assumes one producer and one consumer that remain connected. Initialise the pipe before starting either Task. It uses <code>PipeRequire_()</code> and <code>PipeWake_()</code> from the earlier example.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-C hljs" data-lang="C">#define PIPE_WORDS 16UL
+
+typedef struct
+{
+    RK_MUTEX lock;
+    RK_CONDVAR canRead;
+    RK_CONDVAR canWrite;
+    ULONG data[PIPE_WORDS];
+    ULONG readPos;
+    ULONG writePos;
+    ULONG used;
+} WORD_PIPE;
+
+static WORD_PIPE wordPipe;
+
+static VOID initWordPipe(WORD_PIPE *pipePtr)
+{
+    PipeRequire_(kCondVarInit(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock));
+    PipeRequire_(kSleepQueueInit(&amp;pipePtr-&gt;canWrite, RK_WAIT_PRIORITY));
+}
+
+static ULONG writeWords(WORD_PIPE *pipePtr, ULONG const *srcPtr, ULONG words)
+{
+    if (words == 0UL)
+        return 0UL;
+
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    while (pipePtr-&gt;used == PIPE_WORDS)
+        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canWrite, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+
+    ULONG const space = PIPE_WORDS - pipePtr-&gt;used;
+    ULONG const count = (words &lt; space) ? words : space;
+    for (ULONG i = 0UL; i &lt; count; i++)
+    {
+        pipePtr-&gt;data[pipePtr-&gt;writePos] = srcPtr[i];
+        if (++pipePtr-&gt;writePos == PIPE_WORDS)
+            pipePtr-&gt;writePos = 0UL;
+    }
+    pipePtr-&gt;used += count;
+    PipeWake_(&amp;pipePtr-&gt;canRead);
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
+    return count;
+}
+
+static ULONG readWords(WORD_PIPE *pipePtr, ULONG *dstPtr, ULONG words)
+{
+    if (words == 0UL)
+        return 0UL;
+
+    PipeRequire_(kMutexLock(&amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+    while (pipePtr-&gt;used == 0UL)
+        PipeRequire_(kCondVarWait(&amp;pipePtr-&gt;canRead, &amp;pipePtr-&gt;lock, RK_WAIT_FOREVER));
+
+    ULONG const count = (words &lt; pipePtr-&gt;used) ? words : pipePtr-&gt;used;
+    for (ULONG i = 0UL; i &lt; count; i++)
+    {
+        dstPtr[i] = pipePtr-&gt;data[pipePtr-&gt;readPos];
+        if (++pipePtr-&gt;readPos == PIPE_WORDS)
+            pipePtr-&gt;readPos = 0UL;
+    }
+    pipePtr-&gt;used -= count;
+    PipeWake_(&amp;pipePtr-&gt;canWrite);
+    PipeRequire_(kMutexUnlock(&amp;pipePtr-&gt;lock));
+    return count;
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Call <code>initWordPipe(&amp;wordPipe)</code> once on the zero-initialised object. Each transfer returns a word count. For example, if only three positions are free, a write of eight words copies three and returns 3. The producer can then call <code>writeWords(&amp;wordPipe, srcPtr + 3, 5UL)</code> and repeat until it has sent all eight. A reader can similarly assemble a fixed-size record across several reads. With multiple producers, a record split across calls can interleave with another producer&#8217;s words.</p>
 </div>
 </div>
 </div>
@@ -6924,7 +6995,7 @@ general rule when any of those conditions is uncertain.</p>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-28 09:28:50 -0300
+Last updated 2026-12-31 00:55:51 -0300
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.18.3/highlight.min.js"></script>
