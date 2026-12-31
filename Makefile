@@ -1006,4 +1006,15 @@ help:
 .PHONY: run-priority-withdrawal-regression run-priority-withdrawal-release-regression
 .PHONY: run-mrm-owner-regression run-mrm-owner-release-regression
 public-qemu-benches: run-mrm-owner-regression run-mrm-owner-release-regression
+
+PARTITION_DEFS := -DRK_CONF_DYNAMIC_OBJECTS=ON -DRK_CONF_MUTEX=ON -DRK_CONF_SLEEP_QUEUE=ON -DRK_CONF_BROADCAST_MESG=ON -DRK_CONF_CALLOUT_TIMER=ON -DRK_CONF_MRM=ON -DRK_CONF_FAULT=OFF -DRK_CONF_N_USRTASKS_MAX=2U
+
+run-partition-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,partition-regression,build/$(ARCH)_partition,app/examples/38_partition.c,rk0_partition,$(PARTITION_DEFS) -DRK_CONF_ERR_CHECK=ON,MP PASS partitions and dynamic objects)
+
+run-partition-release-regression:
+	$(call RUN_PUBLIC_QEMU_BENCH,partition-release-regression,build/$(ARCH)_partition_release,app/examples/38_partition.c,rk0_partition,$(PARTITION_DEFS) -DRK_CONF_ERR_CHECK=OFF,MP PASS partitions and dynamic objects,RELEASE)
+
+.PHONY: run-partition-regression run-partition-release-regression
+public-qemu-benches: run-partition-regression run-partition-release-regression
 .PHONY: timeout-budget-regression run-timeout-budget-regression run-timeout-budget-release-regression

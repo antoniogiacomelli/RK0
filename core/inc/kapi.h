@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.1  | www.rkernel0.org                                      */
+/** VERSION: V0.95.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -1965,9 +1965,10 @@ RK_ERR kDelay(RK_TICK const ticks);
 /**
  * @brief Memory Partition Control Block Initialisation
  * @param kobj Pointer to a  control block
- * @param memPoolPtr Address of a word-aligned pool (typically declared with
- *                   RK_DECLARE_MEM_POOL()).
- * @param blkSize Size of each block in bytes; rounded up to a word internally.
+ * @param memPoolPtr Address of the whole word-aligned backing array. Provide
+ *                   at least numBlocks times the rounded block size in bytes.
+ * @param blkSize Positive size in bytes, rounded up to a word. Each rounded
+ *                block must hold a pointer. The total size must fit in ULONG.
  * @param numBlocks Number of blocks; must be at least 1.
  * @return                  Successful:
  *                                   RK_ERR_SUCCESS
@@ -1978,9 +1979,19 @@ RK_ERR kDelay(RK_TICK const ticks);
  */
 RK_ERR kMemPartitionInit(RK_MEM_PARTITION *const kobj, VOID *memPoolPtr,
                          ULONG blkSize, const ULONG numBlocks);
+/**
+ * @brief Declare a word-aligned array of N_BLOCKS objects of type TYPE.
+ * Each block is one array element. Pass &BUFNAME, sizeof(BUFNAME[0]) and
+ * N_BLOCKS to kMemPartitionInit(). Initialise each object after allocation.
+ *
+ * The declaration requires sizeof(TYPE) to be a multiple of RK_WORD_SIZE
+ * and at least sizeof(BYTE *). For smaller or irregular sizes, use a
+ * word-aligned wrapper structure containing the object as a member.
+ */
 #ifndef RK_DECLARE_MEM_POOL
 #define RK_DECLARE_MEM_POOL(TYPE, BUFNAME, N_BLOCKS)                           \
-    ULONG BUFNAME[N_BLOCKS][RK_TYPE_WORD_COUNT(TYPE)] K_ALIGN(4);
+    TYPE BUFNAME[N_BLOCKS] K_ALIGN(RK_WORD_SIZE);                              \
+    RK_MEM_POOL_STRIDE_CHECK(BUFNAME);
 #endif
 /**
  * @brief Allocate memory partition from a pool

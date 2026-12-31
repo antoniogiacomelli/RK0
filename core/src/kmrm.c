@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.1  | www.rkernel0.org                                      */
+/** VERSION: V0.95.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -16,6 +16,7 @@
 #define RK_SOURCE_CODE
 
 #include <kmrm.h>
+#include <kmem.h>
 #include <ksch.h>
 #include <ktrace.h>
 
@@ -34,64 +35,19 @@ static RK_BOOL kMRMPartValid_(RK_MEM_PARTITION const *const partPtr)
                 : RK_FALSE);
 }
 
-/* Check whether a block lies on a boundary of a sufficiently large block in
- * the MRM partition. */
-static RK_BOOL kMRMPartOwnsBlock_(RK_MEM_PARTITION const *const partPtr,
-                                  VOID const *const blockPtr,
-                                  ULONG const minSize)
-{
-    if ((kMRMPartValid_(partPtr) == RK_FALSE) || (blockPtr == NULL) ||
-        (partPtr->blkSize < minSize))
-    {
-        return (RK_FALSE);
-    }
-
-    BYTE const *const poolStartPtr = partPtr->poolPtr;
-    BYTE const *const poolEndPtr =
-        poolStartPtr + (partPtr->blkSize * partPtr->nMaxBlocks);
-    BYTE const *const blockBytePtr = (BYTE const *)blockPtr;
-    if ((blockBytePtr < poolStartPtr) || (blockBytePtr >= poolEndPtr))
-    {
-        return (RK_FALSE);
-    }
-
-    ULONG const diff = (ULONG)(blockBytePtr - poolStartPtr);
-    return (((diff % partPtr->blkSize) == 0UL) ? RK_TRUE : RK_FALSE);
-}
-
-/* Check whether the specified block is still available on the partition's
- * free list. */
-static RK_BOOL kMRMPartFreeListContains_(RK_MEM_PARTITION const *const partPtr,
-                                         VOID const *const blockPtr)
-{
-    BYTE *freeBlockPtr = partPtr->freeListPtr;
-
-    for (ULONG i = 0UL; (i < partPtr->nFreeBlocks) && (freeBlockPtr != NULL);
-         i++)
-    {
-        if ((VOID const *)freeBlockPtr == blockPtr)
-        {
-            return (RK_TRUE);
-        }
-
-        freeBlockPtr = *(BYTE **)freeBlockPtr;
-    }
-
-    return (RK_FALSE);
-}
-
-/* Verify that the block belongs to the partition and is currently
- * allocated. */
+/* Validate the partition and geometry before searching for a free block. */
 static RK_BOOL kMRMPartOwnsAllocatedBlock_(RK_MEM_PARTITION const *const partPtr,
                                            VOID const *const blockPtr,
                                            ULONG const minSize)
 {
-    if (kMRMPartOwnsBlock_(partPtr, blockPtr, minSize) == RK_FALSE)
+    if ((kMRMPartValid_(partPtr) == RK_FALSE) || (blockPtr == NULL) ||
+        (partPtr->blkSize < minSize) ||
+        (kMemPartitionBlockValid_(partPtr, blockPtr) == RK_FALSE))
     {
         return (RK_FALSE);
     }
 
-    return ((kMRMPartFreeListContains_(partPtr, blockPtr) == RK_FALSE)
+    return ((kMemPartitionFreeListContains_(partPtr, blockPtr) == RK_FALSE)
                 ? RK_TRUE
                 : RK_FALSE);
 }

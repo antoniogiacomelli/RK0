@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.1  | www.rkernel0.org                                      */
+/** VERSION: V0.95.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -847,6 +847,12 @@ typedef void (*RK_TIMER_CALLOUT)(void *); /* Callout (timers)             */
 #define RK_IS_WORD_ALIGNED(VALUE)                                              \
   (((VALUE) & ((RK_WORD_SIZE) - 1UL)) == 0UL)
 #endif
+
+/* Each element must fit one rounded block. The typedef also works locally. */
+#define RK_MEM_POOL_STRIDE_CHECK(POOL)                                        \
+    typedef CHAR POOL##StrideCheck[                                           \
+        (sizeof((POOL)[0]) >= sizeof(BYTE *) &&                               \
+         RK_IS_WORD_ALIGNED(sizeof((POOL)[0]))) ? 1 : -1] __attribute__((unused))
 
 /* get the size of a type in bytes and return in words */
 #ifndef RK_TYPE_WORD_COUNT

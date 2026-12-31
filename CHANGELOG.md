@@ -1,5 +1,10 @@
 # CHANGELOG
 
+**0.95.2** (2026-12-31)
+
+- Fixed strict-aliasing and block validation issues in memory partitions, dynamic objects and MRM.
+- Changed `RK_DECLARE_MEM_POOL` to declare typed arrays and check block sizes at compile time.
+
 **0.95.1** (2026-12-29)
 
 - Made PostProc mandatory in every build, including Thread-Metric. 

@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.1  | www.rkernel0.org                                      */
+/** VERSION: V0.95.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -35,49 +35,48 @@ static RK_BOOL dynObjPartitionsInit;
 /* declare the partitions */
 #if ((RK_CONF_SEMAPHORE == ON) && (RK_CONF_DYNAMIC_SEMAPHORES_MAX > 0U))
 static RK_MEM_PARTITION dynSemaPart;
-static ULONG dynSemaPool[RK_CONF_DYNAMIC_SEMAPHORES_MAX]
-                         [RK_TYPE_WORD_COUNT(RK_SEMAPHORE)] K_ALIGN(4);
+static RK_SEMAPHORE dynSemaPool[RK_CONF_DYNAMIC_SEMAPHORES_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynSemaPool);
 #endif
 
 #if ((RK_CONF_MUTEX == ON) && (RK_CONF_DYNAMIC_MUTEXES_MAX > 0U))
 static RK_MEM_PARTITION dynMutexPart;
-static ULONG dynMutexPool[RK_CONF_DYNAMIC_MUTEXES_MAX]
-                          [RK_TYPE_WORD_COUNT(RK_MUTEX)] K_ALIGN(4);
+static RK_MUTEX dynMutexPool[RK_CONF_DYNAMIC_MUTEXES_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynMutexPool);
 #endif
 
 #if ((RK_CONF_SLEEP_QUEUE == ON) && (RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX > 0U))
 static RK_MEM_PARTITION dynSleepqPart;
-static ULONG dynSleepqPool[RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX]
-                           [RK_TYPE_WORD_COUNT(RK_SLEEP_QUEUE)] K_ALIGN(4);
+static RK_SLEEP_QUEUE dynSleepqPool[RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynSleepqPool);
 #endif
 
 #if ((RK_CONF_MAILBOX == ON) && (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U))
 static RK_MEM_PARTITION dynMailboxPart;
-static ULONG dynMailboxPool[RK_CONF_DYNAMIC_MAILBOXES_MAX]
-                           [RK_TYPE_WORD_COUNT(RK_MAILBOX)] K_ALIGN(4);
+static RK_MAILBOX dynMailboxPool[RK_CONF_DYNAMIC_MAILBOXES_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynMailboxPool);
 #endif
 
 #if ((RK_CONF_BROADCAST_MESG == ON) && (RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX > 0U))
 static RK_MEM_PARTITION dynBroadcastPart;
-static ULONG dynBroadcastPool[RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX]
-                              [RK_TYPE_WORD_COUNT(RK_BROADCAST_MESG)] K_ALIGN(4);
+static RK_BROADCAST_MESG dynBroadcastPool[RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynBroadcastPool);
 #endif
 
 #if ((RK_CONF_CALLOUT_TIMER == ON) && (RK_CONF_DYNAMIC_TIMERS_MAX > 0U))
 static RK_MEM_PARTITION dynTimerPart;
-static ULONG dynTimerPool[RK_CONF_DYNAMIC_TIMERS_MAX]
-                          [RK_TYPE_WORD_COUNT(RK_TIMER)] K_ALIGN(4);
+static RK_TIMER dynTimerPool[RK_CONF_DYNAMIC_TIMERS_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynTimerPool);
 #endif
 
 
 #if ((RK_CONF_MRM == ON) && (RK_CONF_DYNAMIC_MRMS_MAX > 0U))
 static RK_MEM_PARTITION dynMrmPart;
-static ULONG dynMrmPool[RK_CONF_DYNAMIC_MRMS_MAX]
-                        [RK_TYPE_WORD_COUNT(RK_MRM)] K_ALIGN(4);
+static RK_MRM dynMrmPool[RK_CONF_DYNAMIC_MRMS_MAX] K_ALIGN(RK_WORD_SIZE);
+RK_MEM_POOL_STRIDE_CHECK(dynMrmPool);
 #endif
 
 
-/* helpers for checking Ready, Valid/Range, Init, Put, Get */
 /* Check that the dynamic-object pools are initialised and the caller is in
  * task context. */
 static RK_ERR kDynObjCheckReady_(VOID)
@@ -124,17 +123,7 @@ static RK_BOOL kDynObjPartOwnsBlock_(RK_MEM_PARTITION const *const partPtr,
         return (RK_FALSE);
     }
 
-    BYTE const *const poolStartPtr = partPtr->poolPtr;
-    BYTE const *const poolEndPtr =
-        poolStartPtr + (partPtr->blkSize * partPtr->nMaxBlocks);
-    BYTE const *const blockBytePtr = (BYTE const *)blockPtr;
-    if ((blockBytePtr < poolStartPtr) || (blockBytePtr >= poolEndPtr))
-    {
-        return (RK_FALSE);
-    }
-
-    ULONG const diff = (ULONG)(blockBytePtr - poolStartPtr);
-    return (((diff % partPtr->blkSize) == 0UL) ? RK_TRUE : RK_FALSE);
+    return (kMemPartitionBlockValid_(partPtr, blockPtr));
 }
 
 /* initialise a dynamic-object partition once and register its trace name. */
@@ -201,24 +190,25 @@ RK_ERR kObjPartitionsInit(VOID)
     RK_ERR err = RK_ERR_SUCCESS;
 
 #if ((RK_CONF_MAILBOX == ON) && (RK_CONF_DYNAMIC_MAILBOXES_MAX > 0U))
-    err = kDynObjInitPart_(&dynMailboxPart, dynMailboxPool,
-                          sizeof(RK_MAILBOX),
-                          RK_CONF_DYNAMIC_MAILBOXES_MAX, "DynMbox");
+    err = kDynObjInitPart_(&dynMailboxPart, &dynMailboxPool,
+                           sizeof(dynMailboxPool[0]), RK_CONF_DYNAMIC_MAILBOXES_MAX,
+                           "DynMbox");
     if (err != RK_ERR_SUCCESS)
         return (err);
 #endif
 
 #if ((RK_CONF_BROADCAST_MESG == ON) && (RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX > 0U))
-    err = kDynObjInitPart_(&dynBroadcastPart, dynBroadcastPool,
-                           sizeof(RK_BROADCAST_MESG),
-                           RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX, "DynBcast");
+    err = kDynObjInitPart_(&dynBroadcastPart, &dynBroadcastPool,
+                           sizeof(dynBroadcastPool[0]), RK_CONF_DYNAMIC_BROADCAST_MESGS_MAX,
+                           "DynBcast");
     if (err != RK_ERR_SUCCESS)
         return (err);
 #endif
 
 #if ((RK_CONF_SEMAPHORE == ON) && (RK_CONF_DYNAMIC_SEMAPHORES_MAX > 0U))
-    err = kDynObjInitPart_(&dynSemaPart, dynSemaPool, sizeof(RK_SEMAPHORE),
-                           RK_CONF_DYNAMIC_SEMAPHORES_MAX, "DynSem");
+    err = kDynObjInitPart_(&dynSemaPart, &dynSemaPool,
+                           sizeof(dynSemaPool[0]), RK_CONF_DYNAMIC_SEMAPHORES_MAX,
+                           "DynSem");
     if (err != RK_ERR_SUCCESS)
     {
         return (err);
@@ -226,8 +216,9 @@ RK_ERR kObjPartitionsInit(VOID)
 #endif
 
 #if ((RK_CONF_MUTEX == ON) && (RK_CONF_DYNAMIC_MUTEXES_MAX > 0U))
-    err = kDynObjInitPart_(&dynMutexPart, dynMutexPool, sizeof(RK_MUTEX),
-                           RK_CONF_DYNAMIC_MUTEXES_MAX, "DynMut");
+    err = kDynObjInitPart_(&dynMutexPart, &dynMutexPool,
+                           sizeof(dynMutexPool[0]), RK_CONF_DYNAMIC_MUTEXES_MAX,
+                           "DynMut");
     if (err != RK_ERR_SUCCESS)
     {
         return (err);
@@ -235,9 +226,9 @@ RK_ERR kObjPartitionsInit(VOID)
 #endif
 
 #if ((RK_CONF_SLEEP_QUEUE == ON) && (RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX > 0U))
-    err = kDynObjInitPart_(&dynSleepqPart, dynSleepqPool,
-                           sizeof(RK_SLEEP_QUEUE),
-                           RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX, "DynSlp");
+    err = kDynObjInitPart_(&dynSleepqPart, &dynSleepqPool,
+                           sizeof(dynSleepqPool[0]), RK_CONF_DYNAMIC_SLEEP_QUEUES_MAX,
+                           "DynSlp");
     if (err != RK_ERR_SUCCESS)
     {
         return (err);
@@ -246,8 +237,9 @@ RK_ERR kObjPartitionsInit(VOID)
 
 
 #if ((RK_CONF_CALLOUT_TIMER == ON) && (RK_CONF_DYNAMIC_TIMERS_MAX > 0U))
-    err = kDynObjInitPart_(&dynTimerPart, dynTimerPool, sizeof(RK_TIMER),
-                           RK_CONF_DYNAMIC_TIMERS_MAX, "DynTmr");
+    err = kDynObjInitPart_(&dynTimerPart, &dynTimerPool,
+                           sizeof(dynTimerPool[0]), RK_CONF_DYNAMIC_TIMERS_MAX,
+                           "DynTmr");
     if (err != RK_ERR_SUCCESS)
     {
         return (err);
@@ -256,8 +248,9 @@ RK_ERR kObjPartitionsInit(VOID)
 
 
 #if ((RK_CONF_MRM == ON) && (RK_CONF_DYNAMIC_MRMS_MAX > 0U))
-    err = kDynObjInitPart_(&dynMrmPart, dynMrmPool, sizeof(RK_MRM),
-                           RK_CONF_DYNAMIC_MRMS_MAX, "DynMRM");
+    err = kDynObjInitPart_(&dynMrmPart, &dynMrmPool,
+                           sizeof(dynMrmPool[0]), RK_CONF_DYNAMIC_MRMS_MAX,
+                           "DynMRM");
     if (err != RK_ERR_SUCCESS)
     {
         return (err);

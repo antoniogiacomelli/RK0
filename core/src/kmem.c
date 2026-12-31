@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.1  | www.rkernel0.org                                      */
+/** VERSION: V0.95.2  | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -17,56 +17,17 @@
 
 #include <kmem.h>
 #include <ksch.h>
+#include <kstring.h>
 #include <ktrace.h>
 
-
-/**
-* @note when err checking is enabled the memory allocator will not honour
-*          o(1)
-*/
-
-#if (RK_CONF_ERR_CHECK == ON)
-
-/* Search the partition's free list to detect a repeated free. */
+/* A free block retains its declared type. Copy the link's representation
+ * and make the partition's alignment guarantee visible to the compiler. */
 RK_FORCE_INLINE
-static inline RK_BOOL kMemPartitionFreeListContains_(RK_MEM_PARTITION const *const kobj,
-                                              VOID const *const blockPtr)
+static inline VOID kMemPartitionSetNext_(BYTE *const blockPtr,
+                                        BYTE *const nextPtr)
 {
-    BYTE *freeBlockPtr = kobj->freeListPtr;
-
-    for (ULONG i = 0UL; (i < kobj->nFreeBlocks) && (freeBlockPtr != NULL);
-         i++)
-    {
-        if ((VOID const *)freeBlockPtr == blockPtr)
-        {
-            return (RK_TRUE);
-        }
-
-        freeBlockPtr = *(BYTE **)freeBlockPtr;
-    }
-
-    return (RK_FALSE);
-}
-#endif
-
-/* Check that a pointer lies on a block boundary within the partition. */
-RK_FORCE_INLINE
-static inline RK_BOOL kMemPartitionBlockValid_(
-    RK_MEM_PARTITION const *const kobj,
-    VOID const *const blockPtr)
-{
-    BYTE const *const poolStartPtr = kobj->poolPtr;
-    BYTE const *const poolEndPtr =
-        poolStartPtr + (kobj->blkSize * kobj->nMaxBlocks);
-    BYTE const *const freeBytePtr = (BYTE const *)blockPtr;
-
-    if ((freeBytePtr < poolStartPtr) || (freeBytePtr >= poolEndPtr))
-    {
-        return (RK_FALSE);
-    }
-
-    ULONG const diff = (ULONG)(freeBytePtr - poolStartPtr);
-    return (((diff % kobj->blkSize) == 0UL) ? RK_TRUE : RK_FALSE);
+    RK_MEMCPY(__builtin_assume_aligned(blockPtr, RK_WORD_SIZE),
+              &nextPtr, sizeof(nextPtr));
 }
 
 RK_ERR kMemPartitionInit(RK_MEM_PARTITION *const kobj, VOID *memPoolPtr,
@@ -107,24 +68,26 @@ RK_ERR kMemPartitionInit(RK_MEM_PARTITION *const kobj, VOID *memPoolPtr,
         return (RK_ERR_INVALID_PARAM);
     }
 
-    /* rounds up to next multiple of 4*/
-    blkSize = ((blkSize + RK_WORD_SIZE - 1) & ~(RK_WORD_SIZE - 1));
-
-    /* initialise freelist of blocks */
-
-    ULONG *blockPtr = (ULONG *)memPoolPtr;
-    VOID **nextAddrPtr = (VOID **)memPoolPtr; /* next block address */
-
-    for (ULONG i = 0; i < numBlocks - 1; i++)
+    /* Round up to a word and check the full extent before writing any links. */
+    blkSize = (blkSize + (RK_WORD_SIZE - 1UL)) & ~(RK_WORD_SIZE - 1UL);
+    if ((blkSize < sizeof(BYTE *)) || (numBlocks > (RK_ULONG_MAX / blkSize)) ||
+        ((UINTPTR)memPoolPtr > (UINTPTR)-1 - (blkSize * numBlocks - 1UL)))
     {
-        ULONG incSizeWord = blkSize / RK_WORD_SIZE;
-        blockPtr += incSizeWord;
-        /* save blockPtr addr as the next */
-        *nextAddrPtr = (VOID *)blockPtr;
-        /* update  */
-        nextAddrPtr = (VOID **)(blockPtr);
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_INVALID_PARAM);
+#endif
+        RK_CR_EXIT
+        return (RK_ERR_INVALID_PARAM);
     }
-    *nextAddrPtr = NULL;
+
+    BYTE *blockPtr = memPoolPtr;
+    for (ULONG i = 1UL; i < numBlocks; i++)
+    {
+        BYTE *const nextPtr = blockPtr + blkSize;
+        kMemPartitionSetNext_(blockPtr, nextPtr);
+        blockPtr = nextPtr;
+    }
+    kMemPartitionSetNext_(blockPtr, NULL);
 
     /* init the control block */
     kobj->blkSize = blkSize;
@@ -192,7 +155,7 @@ VOID *kMemPartitionAlloc(RK_MEM_PARTITION *const kobj)
         allocPtr = kobj->freeListPtr;
         RK_COMPILER_BARRIER
         kobj->nFreeBlocks -= 1;
-        kobj->freeListPtr = *(VOID **)allocPtr;
+        kobj->freeListPtr = kMemPartitionNext_(allocPtr);
         kTraceRecordObject(kobj, RK_TRACE_OP_ALLOC, RK_ERR_SUCCESS,
                            kobj->nFreeBlocks);
     }
@@ -247,7 +210,7 @@ RK_ERR kMemPartitionFree(RK_MEM_PARTITION *const kobj, VOID *blockPtr)
 
 #endif
 
-    *(VOID **)blockPtr = kobj->freeListPtr;
+    kMemPartitionSetNext_(blockPtr, kobj->freeListPtr);
     kobj->freeListPtr = blockPtr;
     kobj->nFreeBlocks += 1;
     kTraceRecordObject(kobj, RK_TRACE_OP_FREE, RK_ERR_SUCCESS,

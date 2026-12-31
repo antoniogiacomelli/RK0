@@ -64,6 +64,34 @@ static VOID CheckPublication_(RK_MRM *const mrm, ULONG const expected)
     CheckErr_(kMRMUnget(mrm, readPtr), "reader unget");
 }
 
+#if (RK_CONF_ERR_CHECK == ON)
+static VOID CheckInvalidBlocks_(RK_MRM *const mrm, RK_MRM_BUF *const bufPtr)
+{
+    static RK_MRM_BUF foreignBuffer;
+    static ULONG foreignPayload;
+    ULONG const value = FOREIGN_VALUE;
+    VOID *const payloadPtr = bufPtr->mrmData;
+
+    Check_((RK_BOOL)(kMRMPublish(mrm, &foreignBuffer, &value) == RK_ERR_MEM_FREE),
+           "foreign descriptor rejected");
+    Check_((RK_BOOL)(kMRMUnget(mrm, &foreignBuffer) == RK_ERR_MEM_FREE),
+           "foreign descriptor unget rejected");
+    bufPtr->mrmData = &foreignPayload;
+    Check_((RK_BOOL)(kMRMPublish(mrm, bufPtr, &value) == RK_ERR_MEM_FREE),
+           "foreign payload rejected");
+    bufPtr->mrmData = mrm->mrmDataMem.freeListPtr;
+    Check_((RK_BOOL)(kMRMPublish(mrm, bufPtr, &value) == RK_ERR_MEM_FREE),
+           "free payload rejected");
+    bufPtr->mrmData = (BYTE *)payloadPtr + 1;
+    Check_((RK_BOOL)(kMRMPublish(mrm, bufPtr, &value) == RK_ERR_MEM_FREE),
+           "misaligned payload rejected");
+    bufPtr->mrmData = payloadPtr;
+    Check_((RK_BOOL)((bufPtr->reserved == RK_TRUE) &&
+                     (*(ULONG *)payloadPtr == RESERVED_VALUE) &&
+                     (mrm->currBufPtr == previous)), "reservation intact");
+}
+#endif
+
 static VOID RunPublishCase_(RK_MRM *const mrm)
 {
     Check_((RK_BOOL)(mrm->publisherHandle == ownerHandle), "initial owner recorded");
@@ -79,6 +107,9 @@ static VOID RunPublishCase_(RK_MRM *const mrm)
     candidate = kMRMReserve(mrm);
     Check_((RK_BOOL)((candidate != NULL) && (candidate != previous)), "owner reserve next");
     *(ULONG *)candidate->mrmData = RESERVED_VALUE;
+#if (RK_CONF_ERR_CHECK == ON)
+    CheckInvalidBlocks_(mrm, candidate);
+#endif
     target = mrm;
     AskReader_(REQUEST_PUBLISH);
     Check_((RK_BOOL)(*(ULONG *)previous->mrmData == OLD_VALUE), "pinned version intact");
@@ -92,6 +123,12 @@ static VOID RunPublishCase_(RK_MRM *const mrm)
     CheckErr_(kMRMPublish(mrm, candidate, &goodValue), "owner publish after reader");
     CheckPublication_(mrm, GOOD_VALUE);
     CheckErr_(kMRMUnget(mrm, previous), "release pinned version");
+#if (RK_CONF_ERR_CHECK == ON)
+    Check_((RK_BOOL)(kMRMUnget(mrm, previous) == RK_ERR_MEM_FREE),
+           "released descriptor unget rejected");
+    Check_((RK_BOOL)(kMRMPublish(mrm, previous, &oldValue) == RK_ERR_MEM_FREE),
+           "released descriptor publish rejected");
+#endif
     Check_((RK_BOOL)((mrm->mrmMem.nFreeBlocks == N_BUFS - 1UL) &&
                      (mrm->mrmDataMem.nFreeBlocks == N_BUFS - 1UL)), "pool accounting intact");
 }

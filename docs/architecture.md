@@ -6,7 +6,7 @@ and communication. The ARM port implements exception entry, context switching,
 critical sections, and core hardware initialisation. Application tasks call the
 kernel directly through its C API.
 
-This map describes RK0 0.95.1, updated on 2026-12-29. It covers 23 core C files,
+This map describes RK0 0.95.2, updated on 2026-12-31. It covers 23 core C files,
 28 associated core headers, and both architecture ports. Application files
 appear only where they supply entry points or console hooks.
 

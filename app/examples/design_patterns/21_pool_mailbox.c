@@ -23,7 +23,7 @@ typedef struct
 DECLARE_TASK(ProducerTask, producer)
 DECLARE_TASK(ConsumerTask, consumer)
 static RK_MEM_PARTITION framePool;
-static SENSOR_FRAME frames[BLOCK_COUNT];
+static RK_DECLARE_MEM_POOL(SENSOR_FRAME, frames, BLOCK_COUNT)
 static RK_MAILBOX frameBox;
 static SENSOR_FRAME *pendingFrame;
 
@@ -87,7 +87,7 @@ VOID kApplicationInit(VOID)
 {
     INIT_TASK(ProducerTask, producer, 3U);
     INIT_TASK(ConsumerTask, consumer, 5U);
-    DesignPattRequire(kMemPartitionInit(&framePool, frames, sizeof(SENSOR_FRAME), BLOCK_COUNT),
+    DesignPattRequire(kMemPartitionInit(&framePool, &frames, sizeof(frames[0]), BLOCK_COUNT),
                       "kMemPartitionInit");
     DesignPattRequire(kMailboxInit(&frameBox, &pendingFrame, 1UL, consumerHandle),
                       "kMailboxInit");
