@@ -118,7 +118,7 @@ This building environment also supports real STM32 Nucleo boards:
 
 The board support uses direct peripheral register access. 
 
-### STM32F103RB 
+### STM32F103RB support
 
 This board based on a Cortex M3, with 20KiB RAM and 128KiB flash was chosen to demonstrate RK0 design patterns and for this reason has more driver coverage (following the RK0 device model, that is decoupled from the kernel, i,e., you do need to follow it.)
 
@@ -141,10 +141,20 @@ approximately once per second.
 The TTY owns the USART2 receive stream while open, and closing it restores
 the previous console receiver.
 
+***
+
+## Dependencies
+
 The debugging/run environment works independently of any IDE. The real
 dependencies are ARM-GCC and the GNU Debugger.
 
-### Code Quality
+* _RK0 compiles only with ARM GCC_.
+
+* _The C code standard is C99_.
+
+***
+
+## Code Quality
 
 RK0 source code compiles cleanly with the following GCC flags:
 
@@ -156,16 +166,6 @@ Static Analysis (Cppcheck)  is clean with no warnings, errors, or style issues.
 make cppcheck
 make cppcheck-report
 ```
-
-***
-
-### Dependencies
-
-* _RK0 compiles only with ARM GCC_.
-
-* _The C code standard is C99_.
-
-***
 
 > ⚠️ **Authorship.** I have formulated the interaction-driven design approach for real-time kernels. It is formally documented under my name. RK0 is an artefact that uses this design approach, under an open-source license. The design approach exists as a concept in its own right, separate from RK0/RK01. The concept is not the artefact; reproducing it without referencing its origin is plagiarism.
 
