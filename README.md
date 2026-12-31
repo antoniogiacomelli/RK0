@@ -116,8 +116,13 @@ This building environment also supports real STM32 Nucleo boards:
 
 * `PLATFORM=stm32f401re` selects the Nucleo-F401RE Cortex-M4F target.
 
-The board support uses direct peripheral register access. The STM32F103RB
-also has a FIFO-backed USART1/USART2 TTY, a TIM2 timer device and an independent
+The board support uses direct peripheral register access. 
+
+### STM32F103RB 
+
+This board based on a Cortex M3, with 20KiB RAM and 128KiB flash was chosen to demonstrate RK0 design patterns and for this reason has more driver coverage (following the RK0 device model, that is decoupled from the kernel, i,e., you do need to follow it.)
+
+Yet the available devices are modest: a FIFO-backed USART1/USART2 TTY, a TIM2 timer device and an independent
 watchdog device. The portable device interfaces are in `devices/inc` and
 the STM32F103RB implementations are in `devices/stm32f103rb`.
 
