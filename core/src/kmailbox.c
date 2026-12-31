@@ -124,7 +124,6 @@ RK_ERR kMailboxInit(RK_MAILBOX *const mboxPtr, VOID *const bufPtr,
     mboxPtr->bufPtr = bufPtr;
     mboxPtr->mesgWords = mesgWords;
     mboxPtr->full = RK_FALSE;
-    mboxPtr->nItems = 0UL;
     mboxPtr->sendNotifyCbk = NULL;
     mboxPtr->recvNotifyCbk = NULL;
     mboxPtr->objID = RK_MAILBOX_KOBJ_ID;

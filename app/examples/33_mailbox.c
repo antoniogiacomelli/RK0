@@ -230,7 +230,6 @@ VOID HTask(VOID *argsPtr)
     Check_((RK_BOOL)((query.objID == RK_MAILBOX_KOBJ_ID) &&
                      (query.objPtr == &publicMailbox) &&
                      (query.data.mailbox.full == RK_FALSE) &&
-                     (query.data.mailbox.nItems == 0UL) &&
                      (query.data.mailbox.mesgWords == 2UL) &&
                      (query.data.mailbox.owner == NULL)), "empty mailbox snapshot");
     Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_BUFFER_EMPTY, "empty peek");
@@ -239,8 +238,7 @@ VOID HTask(VOID *argsPtr)
     Expect_(kMailboxSend(&publicMailbox, publicFirstBuf, RK_NO_WAIT), RK_ERR_SUCCESS,
             "deposit first");
     Expect_(kQuery(&publicMailbox, &query), RK_ERR_SUCCESS, "generic mailbox query");
-    Check_((RK_BOOL)((query.data.mailbox.full == RK_TRUE) &&
-                     (query.data.mailbox.nItems == 0UL)), "slot and application count");
+    Check_((RK_BOOL)(query.data.mailbox.full == RK_TRUE), "occupied slot");
     Expect_(kMailboxPeek(&publicMailbox, dataBuf), RK_ERR_SUCCESS, "peek occupied");
     ExpectPublic_(dataBuf, publicFirstBuf);
     Expect_(kMailboxSend(&publicMailbox, publicSecondBuf, RK_NO_WAIT), RK_ERR_BUFFER_FULL,

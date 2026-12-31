@@ -180,7 +180,6 @@ static RK_ERR kQuery_(VOID const *const kobjPtr, RK_OBJ_ID const expectedID,
             infoPtr->data.mailbox.bufPtr = objPtr->bufPtr;
             infoPtr->data.mailbox.mesgWords = objPtr->mesgWords;
             infoPtr->data.mailbox.full = objPtr->full;
-            infoPtr->data.mailbox.nItems = objPtr->nItems;
             infoPtr->data.mailbox.waitingSenders = objPtr->waitingSenders.size;
             infoPtr->data.mailbox.waitingReceivers = objPtr->waitingReceivers.size;
             infoPtr->data.mailbox.sendNotifyCbk = objPtr->sendNotifyCbk;

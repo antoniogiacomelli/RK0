@@ -132,12 +132,11 @@ VOID QueryTask(VOID *argsPtr)
 #endif
 #if (RK_CONF_MAILBOX == ON)
     Require_(kMailboxInit(&mailbox, mailboxBuf, 1UL, queryHandle), "mailbox init");
-    mailbox.nItems = 7UL;
     ULONG const value = 11UL;
     Require_(kMailboxSend(&mailbox, &value, RK_NO_WAIT), "mailbox send");
     Query_(&mailbox, RK_MAILBOX_KOBJ_ID, &query);
     Check_((RK_BOOL)((query.data.mailbox.full == RK_TRUE) &&
-                     (query.data.mailbox.nItems == 7UL) &&
+                     (query.data.mailbox.mesgWords == 1UL) &&
                      (query.data.mailbox.owner == queryHandle)), "mailbox");
 #endif
 #if (RK_CONF_BROADCAST_MESG == ON)

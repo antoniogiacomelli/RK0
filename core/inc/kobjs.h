@@ -260,7 +260,6 @@ struct RK_OBJ_MAILBOX
     VOID *bufPtr;
     ULONG mesgWords;
     RK_BOOL full;
-    ULONG nItems; /* Application-managed external list count. */
     RK_MAILBOX_CALLBACK sendNotifyCbk;
     RK_MAILBOX_CALLBACK recvNotifyCbk;
 } K_ALIGN(4);
@@ -472,7 +471,6 @@ struct RK_STRUCT_QUERY_INFO
             VOID *bufPtr;
             ULONG mesgWords;
             RK_BOOL full;
-            ULONG nItems;
             ULONG waitingSenders;
             ULONG waitingReceivers;
             RK_MAILBOX_CALLBACK sendNotifyCbk;

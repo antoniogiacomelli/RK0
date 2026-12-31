@@ -90,7 +90,6 @@ static VOID AdvanceHead_(RK_MAILBOX *const mboxPtr)
 {
     RK_NODE *removedPtr = NULL;
     Expect_(kListRemoveHead(&pending, &removedPtr), RK_ERR_SUCCESS, "remove pending head");
-    mboxPtr->nItems = pending.size;
     if (pending.size != 0UL)
     {
         MESSAGE_NODE *headPtr = K_GET_CONTAINER_ADDR(pending.listDummy.nextPtr,
@@ -115,7 +114,6 @@ static VOID CheckLinked_(VOID)
     {
         nodes[i].value = i;
         Expect_(kListAddTail(&pending, &nodes[i].link), RK_ERR_SUCCESS, "append node");
-        linked.nItems = pending.size;
     }
     MESSAGE_NODE *headPtr = &nodes[0];
     Expect_(kMailboxSend(&linked, &headPtr, RK_NO_WAIT), RK_ERR_SUCCESS, "publish initial head");
@@ -123,14 +121,15 @@ static VOID CheckLinked_(VOID)
     {
         RK_QUERY_INFO query;
         Expect_(kMailboxQuery(&linked, &query), RK_ERR_SUCCESS, "query linked list");
-        Check_((RK_BOOL)((query.data.mailbox.nItems == 3UL - i) &&
+        Check_((RK_BOOL)((pending.size == 3UL - i) &&
                          (query.data.mailbox.full == RK_TRUE) &&
                          (query.data.mailbox.recvNotifyCbk == AdvanceHead_)), "linked count");
         MESSAGE_NODE *mesgPtr = NULL;
         Expect_(kMailboxRecv(&linked, &mesgPtr, RK_NO_WAIT), RK_ERR_SUCCESS, "consume list node");
         Check_((RK_BOOL)((mesgPtr == &nodes[i]) && (mesgPtr->value == i) &&
                          (pending.size == 2UL - i) &&
-                         (linked.nItems == pending.size)), "head advanced during receive");
+                         (linked.full == (RK_BOOL)(pending.size != 0UL))),
+               "head advanced during receive");
     }
     Expect_(kMailboxPeek(&linked, &headPtr), RK_ERR_BUFFER_EMPTY, "linked mailbox drained");
     Expect_(kMailboxDeinit(&linked), RK_ERR_SUCCESS, "destroy drained linked mailbox");

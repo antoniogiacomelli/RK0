@@ -899,9 +899,8 @@ RK_ERR kMailboxPeek(RK_MAILBOX const *const mboxPtr, VOID *const mesgPtr);
 
 /**
  * @brief Snapshot the mailbox owner, slot state, message size, waiter counts,
- * callbacks and application-managed nItems. The tag is RK_MAILBOX_KOBJ_ID
- * and the data member is mailbox. The application updates nItems under the
- * same critical section that protects its external message list.
+ * and callbacks. The tag is RK_MAILBOX_KOBJ_ID and the data member is mailbox.
+ * Applications that publish a list head keep the pending count with the list.
  */
 RK_ERR kMailboxQuery(RK_MAILBOX const *const mboxPtr, RK_QUERY_INFO *const infoPtr);
 
