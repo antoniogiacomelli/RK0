@@ -172,7 +172,7 @@ make cppcheck-report
 
 ***
 
-For the vampires:
+
  
 > ⚠️ **Authorship.** I have formulated the interaction-driven design approach for real-time kernels. It is formally documented under my name. RK0 is an artefact that uses this design approach, under an open-source license. The design approach exists as a concept in its own right, separate from RK0/RK01. The concept is not the artefact; reproducing it without referencing its origin is plagiarism.
 
