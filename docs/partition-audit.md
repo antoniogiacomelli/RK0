@@ -97,15 +97,15 @@ as the partition allocator.
   before destruction. The owner regression exercised static and dynamic
   publication, pinned versions and release on both cores.
 
-## Other outstanding storage risks
+## Other storage findings
 
-* **Asynchronous messages** — `core/inc/kapi.h:1295–1317` declares a
-  word array. `core/src/kmesg.c:254` accesses an `RK_MESG` header in it.
-  The payload address at lines 929–943 is computed after the header.
-  Direct structure access through `RK_MESG_PAYLOAD`, for example in
-  `app/examples/11_gatekeeper_ceiling_pi.c:406,445`, has the same declared
-  type issue. The word-aligned stride also cannot guarantee a payload
-  requiring stronger alignment.
+* **Asynchronous messages** — The audited implementation declared a word
+  array and accessed it through incompatible header and payload types.
+  The subsequent fix in [kapi.h](../core/inc/kapi.h) declares an array
+  of blocks with an `RK_MESG` header and a typed payload. It checks the
+  member offset and stride at compile time. Pass the address of the
+  entire array to `kMesgPoolInit`. [kmesg.c](../core/src/kmesg.c) now
+  locates the payload within that array and reports its declared size.
 * **Dynamic stacks** — `core/inc/kapi.h:229–232` declares `RK_STACK`
   rows. `RK_STACK` is `UINT`, matching the writes in both ports'
   `kInitStack_` (`arch/armv6m/kernel/inc/kcoredefs.h:151` and

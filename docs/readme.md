@@ -1,8 +1,11 @@
 
 # In this dir
 
-- [RK0 C99 coding rules](c99.md) cover storage, arithmetic, interrupt
-  safety, compiler extensions and verification.
+- [RK0 C99 engineering profile](c99.md) defines the language, operational
+  and temporal contracts for kernel code, ports and examples.
+
+- [Partition and dynamic object audit](partition-audit.md) documents the
+  allocator investigation, ownership checks and regression results.
 
 - [Kernel architecture](architecture.md): module and file dependency diagrams,
   header relationships, and architecture-port boundaries.
