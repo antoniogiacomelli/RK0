@@ -14,7 +14,6 @@
 /******************************************************************************/
 
 #define RK_SOURCE_CODE
-
 #include <kmem.h>
 #include <ksch.h>
 #include <kstring.h>
@@ -26,8 +25,7 @@ RK_FORCE_INLINE
 static inline VOID kMemPartitionSetNext_(BYTE *const blockPtr,
                                         BYTE *const nextPtr)
 {
-    RK_MEMCPY(__builtin_assume_aligned(blockPtr, RK_WORD_SIZE),
-              &nextPtr, sizeof(nextPtr));
+    RK_MEMCPY(K_ASSUME_ALIGNED(blockPtr, RK_WORD_SIZE), &nextPtr, sizeof(nextPtr));
 }
 
 RK_ERR kMemPartitionInit(RK_MEM_PARTITION *const kobj, VOID *memPoolPtr,

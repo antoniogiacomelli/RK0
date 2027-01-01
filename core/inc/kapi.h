@@ -18,7 +18,6 @@
 
 #include <kexecutive.h>
 
-
 /******************************************************************************/
 /**
  * @brief              Initialise a new task. Task prototype:

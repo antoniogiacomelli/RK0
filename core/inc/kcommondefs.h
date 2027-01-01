@@ -35,6 +35,10 @@ extern "C" {
 #   define K_ALIGN(x) __attribute__((aligned(x)))
 #endif
 
+#ifndef K_ASSUME_ALIGNED
+#   define K_ASSUME_ALIGNED(ptr, alignment) __builtin_assume_aligned((ptr), (alignment))
+#endif
+
 #ifndef RK_FUNC_WEAK
 #   define RK_FUNC_WEAK __attribute__((weak))
 #endif
@@ -48,6 +52,10 @@ extern "C" {
 #endif
 
 #endif /* __GNUC__*/
+
+#ifndef K_ASSUME_ALIGNED
+#define K_ASSUME_ALIGNED(ptr, alignment) (ptr)
+#endif
 
 /*** PRIMITIVES  ***/
 

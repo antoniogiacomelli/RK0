@@ -32,8 +32,7 @@ RK_FORCE_INLINE
 static inline BYTE *kMemPartitionNext_(BYTE const *const blockPtr)
 {
     BYTE *nextPtr;
-    RK_MEMCPY(&nextPtr, __builtin_assume_aligned(blockPtr, RK_WORD_SIZE),
-              sizeof(nextPtr));
+    RK_MEMCPY(&nextPtr, K_ASSUME_ALIGNED(blockPtr, RK_WORD_SIZE), sizeof(nextPtr));
     return (nextPtr);
 }
 
