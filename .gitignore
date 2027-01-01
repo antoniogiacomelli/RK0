@@ -80,6 +80,9 @@ tests/.DS_Store
 tools/
 bumpvs.sh
 docs/gatekeeper-ceiling-pi.md
+docs/c99.md
+docs/partition-audit.md
+docs/readme.md
 tlabar/
 app/application_examples.md
 cppcheck.suppressions
