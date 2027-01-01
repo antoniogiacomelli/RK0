@@ -94,6 +94,7 @@ extern "C" {
 #   define __RK_BYTE__ unsigned char
 #   define __RK_PROCESSOR_DEFINED__
 
+#endif /* (RK_ARMV6M == 1) || (RK_ARMV7M == 1) */
 
 #ifdef __RK_PROCESSOR_DEFINED__
 
@@ -164,7 +165,6 @@ typedef  __RK_MAIL_TYPE_ATTR__ RK_MAIL;
 #else
 # error "Professor unidefined"
 #endif /* __RK_PROCESSOR_DEFINED__ */
-#endif /* (RK_ARMV6M == 1) || (RK_ARMV7M == 1) */
 #endif /* __RK_C_PRIMITIVES__ */
 
 
