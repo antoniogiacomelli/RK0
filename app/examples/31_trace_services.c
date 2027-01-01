@@ -237,7 +237,7 @@ VOID kApplicationInit(VOID)
     Require_(kChannelInit(&convert, &samplerHandle, SYNCH_INVOCATION), "bind conversion channel");
     Require_(kMesgEndpointInit(&sender, samplerHandle, RK_MESG_SEND_ONLY), "bind sender endpoint");
     Require_(kMesgEndpointInit(&inbox, controlHandle, RK_MESG_SEND_RECV), "bind Control inbox");
-    Require_(kMesgPoolInit(&reports, reportStorage, sizeof(ULONG), 2UL, RK_MESG_PRIO_CEILING_NONE),
+    Require_(kMesgPoolInit(&reports, &reportStorage, sizeof(ULONG), 2UL, RK_MESG_PRIO_CEILING_NONE),
              "initialise report pool");
     Require_(kMemPartitionInit(&scratch, scratchStorage, sizeof(scratchStorage[0]), 1UL),
              "initialise scratch pool");

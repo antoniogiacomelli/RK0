@@ -81,11 +81,11 @@ VOID kApplicationInit(VOID)
     Expect_(kTaskInit(&plainHandle, PlainTask, RK_NO_ARGS, "MEplain",
                       plainStack, STACKSIZE, 10U, RK_PREEMPT),
              RK_ERR_SUCCESS, "plain task init");
-    Expect_(kMesgPoolInit(&messagePool, messageStorage, sizeof(ULONG), 1UL,
+    Expect_(kMesgPoolInit(&messagePool, &messageStorage, sizeof(ULONG), 1UL,
                           RK_MESG_PRIO_CEILING_NONE),
              RK_ERR_SUCCESS, "pool init");
 #if defined(QEMU_MACHINE_LM3S6965EVB)
-    Expect_(kMesgPoolInit(&isrCeilingPool, isrCeilingStorage, sizeof(ULONG), 1UL,
+    Expect_(kMesgPoolInit(&isrCeilingPool, &isrCeilingStorage, sizeof(ULONG), 1UL,
                           3U), RK_ERR_SUCCESS, "interrupt ceiling pool init");
 #endif
 }

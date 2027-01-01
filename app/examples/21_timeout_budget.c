@@ -689,7 +689,7 @@ VOID kApplicationInit(VOID)
 {
     Expect_(kBroadcastMesgInitCeiling(&broadcast, broadcastStorage, 1UL, 2U),
              RK_ERR_SUCCESS);
-    Expect_(kMesgPoolInit(&pool, poolStorage, sizeof(ULONG), 1UL,
+    Expect_(kMesgPoolInit(&pool, &poolStorage, sizeof(ULONG), 1UL,
                           RK_MESG_PRIO_CEILING_NONE), RK_ERR_SUCCESS);
     Expect_(kTaskInit(&controlHandle, ControlTask, RK_NO_ARGS, "TBctrl",
                       controlStack, STACKSIZE, 2U, RK_PREEMPT), RK_ERR_SUCCESS);

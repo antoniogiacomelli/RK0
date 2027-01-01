@@ -342,7 +342,7 @@ VOID kApplicationInit(VOID)
     CheckErr_(kSemaCountInit(&orderGate, 0U, RK_WAIT_PRIORITY), "priority gate");
     CheckErr_(kMutexInit(&mutex, RK_PRIO_INHERITANCE, RK_NO_CEILING), "mutex");
     CheckErr_(kMesgEndpointInit(&aEndpoint, aHandle, RK_MESG_SEND_ONLY), "A endpoint");
-    CheckErr_(kMesgPoolInit(&bufferPool, bufferStorage, sizeof(ULONG), 1UL,
+    CheckErr_(kMesgPoolInit(&bufferPool, &bufferStorage, sizeof(ULONG), 1UL,
                            BUFFER_CEILING), "ceiling pool");
 }
 

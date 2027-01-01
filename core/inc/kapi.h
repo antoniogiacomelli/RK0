@@ -1173,8 +1173,8 @@ RK_ERR kMesgEndpointDestroy(RK_MESG_ENDPOINT *const kobj);
  *        is freed, or the allocation wait ends.
  *
  * @param poolPtr       Memory partition object used as the message pool.
- * @param memPoolPtr    Aligned backing storage.
- * @param payloadBytes  Payload bytes available after the RK_MESG header.
+ * @param memPoolPtr    Address of the complete typed block array (&storage).
+ * @param payloadBytes  Size of one payload member, excluding tail padding.
  * @param nMesg         Number of message blocks in the pool.
  * @param ceilingPrio   Highest priority required while owning or waiting to
  *                      allocate pool messages, or RK_MESG_PRIO_CEILING_NONE.
@@ -1229,7 +1229,7 @@ VOID *kMesgPayload(RK_MESG *const mesgPtr);
 VOID const *kMesgPayloadConst(RK_MESG const *const mesgPtr);
 
 /**
- * @brief Return payload capacity in bytes for this message block.
+ * @brief Return the configured payload size in bytes, excluding padding.
  */
 ULONG kMesgPayloadBytes(RK_MESG const *const mesgPtr);
 
@@ -1301,8 +1301,19 @@ RK_ERR kMesgWait(RK_TASK_HANDLE const fromTaskHandle,
 #endif
 
 #ifndef RK_DECLARE_MESG_POOL_BUF
+/* Each block starts with a real header and contains a naturally aligned
+ * payload. Reject layouts that the byte-count initialiser cannot describe. */
 #define RK_DECLARE_MESG_POOL_BUF(BUFNAME, MESG_TYPE, N_MESG)                  \
-    ULONG BUFNAME[RK_MESG_POOL_WORDS(MESG_TYPE, N_MESG)] K_ALIGN(4);
+    struct BUFNAME##Block                                                    \
+    {                                                                        \
+        RK_MESG header;                                                      \
+        MESG_TYPE payload;                                                   \
+    } BUFNAME[N_MESG];                                                       \
+    typedef CHAR BUFNAME##LayoutCheck[                                        \
+        (offsetof(struct BUFNAME##Block, payload) == sizeof(RK_MESG) &&       \
+         sizeof(BUFNAME[0]) == RK_MESG_BLOCK_SIZE_BYTES(MESG_TYPE) &&         \
+         (N_MESG) > 0 && (N_MESG) <= RK_ULONG_MAX / sizeof(BUFNAME[0]))       \
+            ? 1 : -1] __attribute__((unused));
 #endif
 
 #ifndef RK_DECLARE_MESG_POOL

@@ -150,7 +150,8 @@ dependencies are ARM-GCC and the GNU Debugger.
 
 * _RK0 compiles only with ARM GCC_.
 
-* _The C code standard is C99_.
+* The [RK0 C99 engineering profile](docs/c99.md) defines the language
+  baseline, permitted compiler extensions and verification obligations.
 
 ***
 

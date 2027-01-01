@@ -164,7 +164,7 @@ VOID kApplicationInit(VOID)
     CheckErr_(kMutexInit(&resourceMutex, RK_PRIO_INHERITANCE,
                          RK_NO_CEILING),
               "mutex init");
-    CheckErr_(kMesgPoolInit(&messagePool, messagePoolBuf,
+    CheckErr_(kMesgPoolInit(&messagePool, &messagePoolBuf,
                             sizeof(GatekeeperPayload), 1U, CEILING_PRIO),
               "message pool init");
 }
@@ -387,7 +387,7 @@ VOID kApplicationInit(VOID)
     AppCheck_(kMesgEndpointInit(&producerEndpoint, taskChandle,
                                RK_MESG_SEND_ONLY));
 
-    AppCheck_(kMesgPoolInit(&resultPool, resultStorage,
+    AppCheck_(kMesgPoolInit(&resultPool, &resultStorage,
                            sizeof(Result), 2U,
                            MESSAGE_CEILING));
 }

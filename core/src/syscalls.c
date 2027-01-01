@@ -21,37 +21,53 @@
 /* INFO: The below back end syscalls are a copy from the STM32CubeMX auto
 generated sys calls */
 
-extern int errno;
 char *__env[1] = {0};
 char **environ = __env;
-static uint8_t *__sbrk_heap_end = NULL;
+
+/* The ARM linker exports flat addresses and an absolute stack size.
+ * Keep the break as an offset from _end, including the one-past limit. */
+static UINTPTR heapUsed;
+
 void *_sbrk(ptrdiff_t incr)
 {
-    extern uint8_t _end;             /* Symbol defined in the linker script */
-    extern uint8_t _estack;          /* Symbol defined in the linker script */
-    extern uint32_t _Min_Stack_Size; /* Symbol defined in the linker script */
-    const uint32_t stack_limit =
-        (uint32_t)&_estack - (uint32_t)&_Min_Stack_Size;
-    const uint8_t *max_heap = (uint8_t *)stack_limit;
-    uint8_t *prev_heap_end;
+    extern BYTE _end;
+    extern BYTE _estack;
+    extern BYTE _Min_Stack_Size;
+    UINTPTR const base = (UINTPTR)&_end;
+    UINTPTR const top = (UINTPTR)&_estack;
+    UINTPTR const reserved = (UINTPTR)&_Min_Stack_Size;
 
-    /* initialise heap end at first call */
-    if (NULL == __sbrk_heap_end)
-    {
-        __sbrk_heap_end = &_end;
-    }
-
-    /* Protect heap from growing into the reserved MSP stack */
-    if (__sbrk_heap_end + incr > max_heap)
+    if ((top < base) || (reserved > top - base))
     {
         errno = ENOMEM;
         return (void *)-1;
     }
 
-    prev_heap_end = __sbrk_heap_end;
-    __sbrk_heap_end += incr;
+    UINTPTR const capacity = top - base - reserved;
+    UINTPTR const previous = base + heapUsed;
+    if (incr < 0)
+    {
+        /* Avoid negating PTRDIFF_MIN in the signed type. */
+        UINTPTR const amount = (UINTPTR)(-(incr + 1)) + 1UL;
+        if (amount > heapUsed)
+        {
+            errno = ENOMEM;
+            return (void *)-1;
+        }
+        heapUsed -= amount;
+    }
+    else
+    {
+        UINTPTR const amount = (UINTPTR)incr;
+        if (amount > capacity - heapUsed)
+        {
+            errno = ENOMEM;
+            return (void *)-1;
+        }
+        heapUsed += amount;
+    }
 
-    return (void *)prev_heap_end;
+    return (void *)previous;
 }
 
 extern int __io_putchar(int ch) __attribute__((weak));

@@ -238,7 +238,7 @@ static inline VOID kMesgInitAllocatedBuf_(RK_MESG *const mesgPtr,
     mesgPtr->poolPtr = poolPtr;
     mesgPtr->sender = NULL;
     mesgPtr->receiver = NULL;
-    mesgPtr->payloadBytes = poolPtr->blkSize - sizeof(RK_MESG);
+    mesgPtr->payloadBytes = poolPtr->mesgPayloadBytes;
     mesgPtr->senderPid = 0U;
     mesgPtr->receiverPid = 0U;
     mesgPtr->state = RK_MESG_STATE_ALLOCATED;
@@ -634,6 +634,8 @@ RK_ERR kMesgPoolInit(RK_MEM_PARTITION *const poolPtr,
         return (err);
     }
 
+    poolPtr->mesgPayloadBytes = payloadBytes;
+
     /*
      * kMemPartitionInit() leaves the generic partition ceiling-disabled.
      * Message pools opt in here when the caller supplied a real ceiling.
@@ -683,13 +685,6 @@ RK_ERR kMesgAlloc(RK_MEM_PARTITION *const poolPtr,
         return (RK_ERR_OBJ_NOT_INIT);
     }
 
-    if (poolPtr->blkSize <= sizeof(RK_MESG))
-    {
-        K_ERR_HANDLER(RK_FAULT_MEM_SIZE);
-        RK_CR_EXIT
-        return (RK_ERR_MEM_SIZE);
-    }
-
     if (K_BLOCKING_ON_ISR(timeout))
     {
         K_ERR_HANDLER(RK_FAULT_INVALID_ISR_PRIMITIVE);
@@ -722,6 +717,16 @@ RK_ERR kMesgAlloc(RK_MEM_PARTITION *const poolPtr,
 #endif
 
     *mesgPPtr = NULL;
+
+    /* A plain partition does not establish the header and payload types. */
+    if (poolPtr->mesgPayloadBytes == 0UL)
+    {
+#if (RK_CONF_ERR_CHECK == ON)
+        K_ERR_HANDLER(RK_FAULT_MEM_SIZE);
+#endif
+        RK_CR_EXIT
+        return (RK_ERR_MEM_SIZE);
+    }
 
     if ((kIsISR() != RK_FALSE) &&
         (poolPtr->mesgPrioCeilingEnabled == RK_TRUE))
@@ -926,24 +931,28 @@ RK_ERR kMesgFree(RK_MESG *const mesgPtr)
     return (err);
 }
 
-VOID *kMesgPayload(RK_MESG *const mesgPtr)
+/* Locate the member through the complete backing array. The header alone
+ * ends at the payload address and cannot supply its storage extent. */
+static inline BYTE *kMesgPayloadAddress_(RK_MESG const *const mesgPtr)
 {
     if (kMesgIsValid_(mesgPtr) == RK_FALSE)
     {
         return (NULL);
     }
 
-    return ((VOID *)((BYTE *)mesgPtr + sizeof(RK_MESG)));
+    RK_MEM_PARTITION const *const poolPtr = mesgPtr->poolPtr;
+    UINTPTR const offset = (UINTPTR)mesgPtr - (UINTPTR)poolPtr->poolPtr;
+    return (poolPtr->poolPtr + offset + sizeof(RK_MESG));
+}
+
+VOID *kMesgPayload(RK_MESG *const mesgPtr)
+{
+    return (kMesgPayloadAddress_(mesgPtr));
 }
 
 VOID const *kMesgPayloadConst(RK_MESG const *const mesgPtr)
 {
-    if (kMesgIsValid_(mesgPtr) == RK_FALSE)
-    {
-        return (NULL);
-    }
-
-    return ((VOID const *)((BYTE const *)mesgPtr + sizeof(RK_MESG)));
+    return (kMesgPayloadAddress_(mesgPtr));
 }
 
 ULONG kMesgPayloadBytes(RK_MESG const *const mesgPtr)

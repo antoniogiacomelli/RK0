@@ -123,6 +123,6 @@ VOID kApplicationInit(VOID)
     DesignPattRequire(kMesgEndpointInit(&analysisEndpoint, analysisTaskHandle, RK_MESG_SEND_RECV),
                 "kMesgEndpointInit");
     DesignPattRequire(
-        kMesgPoolInit(&framePool, frameStorage, sizeof(VIBRATION_FRAME), N_BLOCKS, BUFFER_CEILING),
+        kMesgPoolInit(&framePool, &frameStorage, sizeof(VIBRATION_FRAME), N_BLOCKS, BUFFER_CEILING),
         "kMesgPoolInit");
 }

@@ -104,6 +104,7 @@ RK_ERR kMemPartitionInit(RK_MEM_PARTITION *const kobj, VOID *memPoolPtr,
      * A plain memory partition has no message ceiling. kMesgPoolInit()
      * enables these fields only for asynchronous direct-message pools.
      */
+    kobj->mesgPayloadBytes = 0UL;
     kobj->mesgPrioCeiling = RK_MESG_PRIO_CEILING_NONE;
     kobj->mesgPrioCeilingEnabled = RK_FALSE;
 #endif

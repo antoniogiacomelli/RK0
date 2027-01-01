@@ -26,7 +26,7 @@
 
 typedef struct MesgAllocPayload
 {
-    ULONG value;
+    BYTE value; /* Exercise a payload smaller than the word-aligned stride. */
 } MesgAllocPayload;
 
 RK_DECLARE_TASK(controlHandle, ControlTask, controlStack, STACKSIZE)
@@ -111,10 +111,10 @@ VOID kApplicationInit(VOID)
     InitRequire_(kMesgEndpointInit(&controlEndpoint, controlHandle,
                                    RK_MESG_SEND_ONLY));
 
-    InitRequire_(kMesgPoolInit(&preDispatchPool, preDispatchPoolBuf,
+    InitRequire_(kMesgPoolInit(&preDispatchPool, &preDispatchPoolBuf,
                                sizeof(MesgAllocPayload), 1U,
                                RK_MESG_PRIO_CEILING_NONE));
-    InitRequire_(kMesgPoolInit(&timeoutPool, timeoutPoolBuf,
+    InitRequire_(kMesgPoolInit(&timeoutPool, &timeoutPoolBuf,
                                sizeof(MesgAllocPayload), 1U,
                                RK_MESG_PRIO_CEILING_NONE));
 
@@ -143,6 +143,10 @@ VOID ControlTask(VOID *args)
                      (preDispatchHeld->owner == NULL) &&
                      (query.data.memPartition.nFreeBlocks == 0UL)),
            "pre-dispatch ownership");
+    Check_((RK_BOOL)((preDispatchHeld == &preDispatchPoolBuf[0].header) &&
+                     (kMesgPayload(preDispatchHeld) == &preDispatchPoolBuf[0].payload) &&
+                     (kMesgPayloadBytes(preDispatchHeld) == sizeof(MesgAllocPayload))),
+           "typed message layout and payload extent");
     Check_((RK_BOOL)(kMesgFree(preDispatchHeld) == RK_ERR_SUCCESS),
            "pre-dispatch free");
     Query_(&preDispatchPool, &query, "query restored free");

@@ -443,7 +443,7 @@ VOID kApplicationInit(VOID)
                             STACKSIZE, W2_PRIO, RK_PREEMPT),
                   "task W2");
 
-    TestCheckErr_(kMesgPoolInit(&mesgPool, mesgPoolBuf,
+    TestCheckErr_(kMesgPoolInit(&mesgPool, &mesgPoolBuf,
                                 sizeof(AsyncCeilingPayload), 1U,
                                 CEILING_PRIO),
                   "message pool");

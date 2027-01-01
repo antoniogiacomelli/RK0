@@ -179,7 +179,7 @@ VOID kApplicationInit(VOID)
                 "kMesgEndpointInit");
     DesignPattRequire(kMesgEndpointInit(&averageEndpoint, averageTaskHandle, RK_MESG_SEND_RECV),
                 "kMesgEndpointInit");
-    DesignPattRequire(kMesgPoolInit(&samplePool, sampleStorage, sizeof(SENSOR_SAMPLE), N_BLOCKS,
+    DesignPattRequire(kMesgPoolInit(&samplePool, &sampleStorage, sizeof(SENSOR_SAMPLE), N_BLOCKS,
                               RK_MESG_PRIO_CEILING_NONE),
                 "kMesgPoolInit");
 }
