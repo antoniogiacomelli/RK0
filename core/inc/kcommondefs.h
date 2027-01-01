@@ -94,8 +94,8 @@ extern "C" {
 #   define __RK_BYTE__ unsigned char
 #   define __RK_PROCESSOR_DEFINED__
 
-#ifdef __RK_PROCESSOR_DEFINED__
 
+#ifdef __RK_PROCESSOR_DEFINED__
 
 typedef __RK_INT__ INT;
 typedef __RK_UINT__ UINT;
@@ -119,14 +119,10 @@ typedef __RK_UINTPTR__ UINTPTR;
 typedef __RK_SCHAR__ SCHAR;
 typedef __RK_BYTE__ BYTE;
 
-#endif /* (RK_ARMV6M == 1) || (RK_ARMV7M == 1) */
-#endif /* __RK_C_PRIMITIVES__ */
-
 
 
 /*** KERNEL PRIMITIVE TYPE ALIASES ***/
 
-#ifdef __RK_C_PRIMITIVES__
 #define __RK_KERNEL_PRIMITIVES__
 #define __RK_PRIO__ BYTE
 #define __RK_TID__ BYTE
@@ -165,12 +161,14 @@ typedef __RK_ADDR__ RK_ADDR;
 typedef  __RK_MAIL_TYPE_ATTR__ RK_MAIL;
 
 
-
 #else
-#error "RK0 kernel primitive types are not defined"
+# error "Professor unidefined"
+#endif /* __RK_PROCESSOR_DEFINED__ */
+#endif /* (RK_ARMV6M == 1) || (RK_ARMV7M == 1) */
+#endif /* __RK_C_PRIMITIVES__ */
 
-#endif
-#endif
+
+
 /*** KERNEL OBJECTS TYPEDEFS ***/
 
 
