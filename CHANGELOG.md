@@ -1,5 +1,14 @@
 # CHANGELOG
 
+**1.0.0** (2027-01-02)
+
+- Changed `RK_DECLARE_MESG_POOL_BUF` to declare typed message blocks and check
+  their layout at compile time. Pass the address of the complete array to
+  `kMesgPoolInit` and the size of one payload, excluding padding.
+- Made `kMesgAlloc` reject plain memory partitions. `kMesgPayloadBytes` now
+  reports the configured payload size.
+- Added bounds checks to `_sbrk` for both heap growth and shrinkage.
+
 **0.95.2** (2026-12-31)
 
 - Fixed strict-aliasing and block validation issues in memory partitions, dynamic objects and MRM.

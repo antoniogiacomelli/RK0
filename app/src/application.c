@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* RK0 - The Embedded Real-Time Kernel '0' */
-/* (C) 2026 Antonio Giacomelli < > */
-
-/*
+/**
+ * @file app/examples/publisher_subscriber_using_events.c
+ * @brief Demonstrates a publisher/subscriber pattern using only a couple of
+ *        kernel services. 
+ * @details
  * One publisher broadcasts HUMIDITY, TEMPERATURE and AIRFLOW using task events.
  * Each subject has an event bit. A task subscribes by selecting its subject mask
  * in subscriptions[] and waiting for those events:

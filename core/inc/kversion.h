@@ -3,7 +3,7 @@
 /**                                                                           */
 /** RK0 - The Embedded Real-Time Kernel '0'                                   */
 /**                                                                           */
-/** VERSION: V0.95.2  | www.rkernel0.org                                      */
+/** VERSION: V1.0.0   | www.rkernel0.org                                      */
 /**                                                                           */
 /** You may obtain a copy of the License at :                                 */
 /** http://www.apache.org/licenses/LICENSE-2.0                                */
@@ -25,9 +25,9 @@ struct RK_gKversion
     unsigned char patch;
 };
 
-#define RK_VERSION_MAJOR 0
-#define RK_VERSION_MINOR 95
-#define RK_VERSION_PATCH 2
+#define RK_VERSION_MAJOR 1
+#define RK_VERSION_MINOR 0
+#define RK_VERSION_PATCH 0
 
 
 extern struct RK_gKversion const RK_gKversion;

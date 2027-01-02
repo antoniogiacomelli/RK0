@@ -91,3 +91,6 @@ Drivers/
 /knockcome.c
 /rk0-capture.log
 /rk0-events.csv
+docs/c99.md
+docs/partition-audit.md
+docs/IPC-009.md
